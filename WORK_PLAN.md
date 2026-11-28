@@ -10,6 +10,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a h
 
 - **#166**: timing: add pre-route klt sta evidence at the signoff and all 16 sky130 corners
 - **#191**: spec: cite committed FFT256 synthesis report in the Storage row
+- **#206**: chore: resync installed Loom surfaces
 
 ## Very Important
 
@@ -52,6 +53,7 @@ PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
 
 - **#166**: timing: add pre-route klt sta evidence at the signoff and all 16 sky130 corners
 - **#191**: spec: cite committed FFT256 synthesis report in the Storage row
+- **#206**: chore: resync installed Loom surfaces
 
 ## Proposed
 
@@ -75,13 +77,13 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 2 |
+| Operator merge-risk holds | 3 |
 | Very important | 1 |
 | Important | 5 |
 | Ready (`loom:issue`) | 0 |
 | In Progress (`loom:building`) | 2 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 2 |
+| Approved PRs awaiting merge | 3 |
 | Curated | 5 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
