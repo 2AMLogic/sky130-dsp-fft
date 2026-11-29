@@ -3,6 +3,10 @@
 Chronological record of merged PRs and closed issues, newest first.
 Maintained by the Guide triage role.
 
+### 2026-11-29
+
+- **PR #206**: chore: resync installed Loom surfaces
+
 ### 2026-11-26
 
 - **PR #204**: verification: make the FFT256 smoke regen check read-only
