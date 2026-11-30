@@ -50,7 +50,16 @@ Tool versions used for the committed reports (also recorded in
 
 Every corner below has `timing_status: "constrained"`. Setup is negative at
 every corner (design finding, tracked in #165; the 50 MHz target is not
-changed); hold is positive at every corner.
+changed); hold is positive at every corner, but only under an ideal clock
+with zero skew and no uncertainty, so it says nothing about post-CTS hold.
+
+The negative setup slack is dominated by the unbuffered global enable net
+`en` (one `and2_1` driving ~9.6k `edfxtp_1` DE pins, ~31 pF against a
+0.0989 pF `max_capacitance`), not by logic depth or the growth schedule. The
+slack and fmax values are NLDM extrapolations past the library's
+characterized range and no max-cap / max-transition check ran, so treat them
+as order-of-magnitude. The verdict is against a pre-route netlist; no
+post-route Fmax is claimed.
 
 Signoff corners (`timing/fft256.sta.report.json`):
 
