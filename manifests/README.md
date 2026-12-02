@@ -31,15 +31,23 @@ uvx --from "klayout-tools==0.8.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-19.json`, generated from
-`item10-inventory-19.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-20.json`, generated from
+`item10-inventory-20.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
 points at this section instead of naming a file, so it does not go stale at the
 next supersession.
 
-`-19` supersedes `item10-inventory-18.json` / `item10-attestation-18.json`,
+`-20` supersedes `item10-inventory-19.json` / `item10-attestation-19.json`,
+which hashed `README.md` and `.github/workflows/signoff.yml` as of main
+before issue #216 brought the root README's status lines in line with the
+operator's 2026-11-30 ratification of `spec/spec.md` (PR #191: the status
+block, the Target specification heading, the maturity-ladder position and the
+repo-layout entry no longer say the spec is proposed or unratified) and
+repointed that workflow's item-10 step at the `-20` pair, so those two hygiene
+entries' content hashes moved; the same hygiene entries and checks are carried
+unchanged. `-19` supersedes `item10-inventory-18.json` / `item10-attestation-18.json`,
 which hashed `verification/README.md` and `.github/workflows/signoff.yml` as
 of main before issue #203 made `smoke-fft256`'s generated-tree check read-only
 (reusing the generator unit test's filename and content comparison instead of
@@ -145,11 +153,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-19.json \
-    -o manifests/item10-attestation-19.json
+    --inventory manifests/item10-inventory-20.json \
+    -o manifests/item10-attestation-20.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-19.json \
-    --check manifests/item10-attestation-19.json
+    --inventory manifests/item10-inventory-20.json \
+    --check manifests/item10-attestation-20.json
 ```
 
 `klt signoff --manifest` exits `3` when at least one T1 item is `unmet` (a
