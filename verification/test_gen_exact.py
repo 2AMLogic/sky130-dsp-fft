@@ -155,6 +155,32 @@ def run(cmd, cwd):
     return r.returncode, r.stdout + r.stderr
 
 
+def run_bench(d, label, ncap, perturb=None):
+    """Compile and run a prepared Icarus bench, return its captured samples.
+
+    `d` holds the Verilog sources and tb.v; the run must print `ncap` integer
+    pairs, returned as [(re, im), ...] in output order. Exits non-zero on a
+    compile or simulation failure or on a short capture, so a broken run
+    never counts as a passing or "caught" one: these diagnostics never carry
+    MISMATCH_TEXT, which only an arithmetic mismatch may emit.
+    """
+    rc, out = run(["iverilog", "-g2005", "-s", "tb", "-o", "t.vvp"]
+                  + sorted(str(p) for p in Path(d).glob("*.v")), d)
+    if rc:
+        sys.exit(f"iverilog failed for {label}: {out}")
+    args = ["vvp", "t.vvp"] + ([f"+perturb={perturb}"]
+                               if perturb is not None else [])
+    rc, out = run(args, d)
+    if rc:
+        sys.exit(f"vvp failed for {label}: {out}")
+    vals = [tuple(map(int, l.split())) for l in out.splitlines()
+            if l and l[0] in "-0123456789"]
+    if len(vals) != ncap:
+        sys.exit(f"Icarus run captured {len(vals)} of {ncap} output samples "
+                 f"for {label}: {out}")
+    return vals
+
+
 def simulate(size, order, pipeline, data, perturb, widths=None, tw=None):
     """Generate the RTL for one configuration, simulate it in Icarus.
 
@@ -182,20 +208,7 @@ def simulate(size, order, pipeline, data, perturb, widths=None, tw=None):
         (Path(d) / "tb.v").write_text(
             TB % dict(size=size, nfeed=NFRAMES_FED * n, ncap=ncap,
                       ndrain=NFRAMES_FED * n))
-        rc, out = run(["iverilog", "-g2005", "-s", "tb", "-o", "t.vvp"]
-                      + sorted(str(p) for p in Path(d).glob("*.v")), d)
-        if rc:
-            sys.exit(f"iverilog failed for {label}: {out}")
-        args = ["vvp", "t.vvp"] + ([f"+perturb={perturb}"]
-                                   if perturb is not None else [])
-        rc, out = run(args, d)
-        if rc:
-            sys.exit(f"vvp failed for {label}: {out}")
-    vals = [tuple(map(int, l.split())) for l in out.splitlines()
-            if l and l[0] in "-0123456789"]
-    if len(vals) != ncap:
-        sys.exit(f"Icarus run captured {len(vals)} of {ncap} output samples "
-                 f"for {label}: {out}")
+        vals = run_bench(d, label, ncap, perturb)
     return model, vals
 
 
@@ -381,18 +394,7 @@ def run_cmul_unit():
             vec_lines.append('    $display("%0d %0d", p_re, p_im);')
         (Path(d) / "tb.v").write_text(CMUL_TB % dict(
             w=w, ow=ow, tw=tw, m3=1, vecs="\n".join(vec_lines)))
-        rc, out = run(["iverilog", "-g2005", "-s", "tb", "-o", "t.vvp"]
-                      + sorted(str(p) for p in Path(d).glob("*.v")), d)
-        if rc:
-            sys.exit(f"iverilog failed for the cmul unit check: {out}")
-        rc, out = run(["vvp", "t.vvp"], d)
-        if rc:
-            sys.exit(f"vvp failed for the cmul unit check: {out}")
-    vals = [tuple(map(int, l.split())) for l in out.splitlines()
-            if l and l[0] in "-0123456789"]
-    if len(vals) != len(vectors):
-        sys.exit(f"cmul unit check captured {len(vals)} of {len(vectors)} "
-                 f"vectors: {out}")
+        vals = run_bench(d, "the cmul unit check", len(vectors))
     for i, ((ar, ai, wr, wi), got) in enumerate(zip(vectors, vals)):
         want = _cmul_expect(ar, ai, wr, wi, ow, s)
         if tuple(got) != tuple(want):
