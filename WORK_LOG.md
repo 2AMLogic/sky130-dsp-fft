@@ -3,6 +3,14 @@
 Chronological record of merged PRs and closed issues, newest first.
 Maintained by the Guide triage role.
 
+### 2026-12-02
+
+- **PR #223**: refactor(verification): share Icarus compile/run helper in gen-exact
+- **PR #222**: docs: mark the README spec ratified and supersede item-10 attestation
+- **Issue #221** (closed): Retire schedule_sweep.score_frames and share all-sets evaluation across schedule_sweep and model_sizes
+- **Issue #219** (closed): Share Icarus compilation and sample capture in the bit-exact generator tests
+- **Issue #216** (closed): Top-level README.md still says the spec is not ratified after the 2026-11-30 operator ratification (PR #191)
+
 ### 2026-11-30
 
 - **PR #191**: spec: cite committed FFT256 synthesis report in the Storage row
