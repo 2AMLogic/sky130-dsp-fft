@@ -318,23 +318,23 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-19.json",
+        "file": "manifests/item10-attestation-20.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:494e642adb3208497cc5c22a7256cff24e3e0f7e7342eab9fedf7a23668db444",
+        "content_hash": "sha256:158fafa1813310998bddf983d7f06ca0a3f53c383a0bed008f409cbeae6436e1",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-19.json",
+            "path": "manifests/item10-inventory-20.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:494e642adb3208497cc5c22a7256cff24e3e0f7e7342eab9fedf7a23668db444",
+          "content_hash": "sha256:158fafa1813310998bddf983d7f06ca0a3f53c383a0bed008f409cbeae6436e1",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-19.json",
+          "source": "manifests/item10-inventory-20.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
