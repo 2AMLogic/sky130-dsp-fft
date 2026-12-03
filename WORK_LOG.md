@@ -3,8 +3,11 @@
 Chronological record of merged PRs and closed issues, newest first.
 Maintained by the Guide triage role.
 
+## Entries
+
 ### 2026-12-02
 
+- **Issue #196** (closed): Remove superseded item-1/9/10 attestation and inventory pairs (50 files) from manifests/
 - **PR #223**: refactor(verification): share Icarus compile/run helper in gen-exact
 - **PR #222**: docs: mark the README spec ratified and supersede item-10 attestation
 - **Issue #221** (closed): Retire schedule_sweep.score_frames and share all-sets evaluation across schedule_sweep and model_sizes
