@@ -7,6 +7,8 @@ Maintained by the Guide triage role.
 
 ### 2026-12-03
 
+- **PR #217**: docs: record the operator ratification of spec.md and decision 0007 in the spec index
+- **Issue #215** (closed): Record status: decision 0007 was ratified by operator on 2026-11-30 (PR #191); file still reads proposed
 - **Issue #230** (closed): Track the upstream fix for Loom’s post-merge test rewriting the enclosing Git remote
 
 ### 2026-12-02
