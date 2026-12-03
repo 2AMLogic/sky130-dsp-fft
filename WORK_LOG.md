@@ -7,6 +7,8 @@ Maintained by the Guide triage role.
 
 ### 2026-12-03
 
+- **PR #240**: docs: narrow the spec index's spec.md entry to the reviews it cites
+- **Issue #237** (closed): Narrow the spec.md ratification claim in spec/README.md to what #191's reviews covered
 - **PR #166**: timing: add pre-route klt sta evidence at the signoff and all 16 sky130 corners
 - **Issue #158** (closed): Pre-route multi-corner klt sta on the committed gate-level netlist at the three signoff corners (toward T1 item 5)
 - **PR #217**: docs: record the operator ratification of spec.md and decision 0007 in the spec index
