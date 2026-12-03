@@ -1,9 +1,20 @@
 # spec
 
-- [`spec.md`](spec.md) — target specification. Ratified by the operator
-  (rjwalters) on 2026-11-30 via PR #191 (merge `493fa7939`) after the EE and
-  market key reviews and the operator's ruling, all posted on that PR
-  (`/fleet:decide` round 20261126-r21, question r21-rat6). Record: #215.
+- [`spec.md`](spec.md) — target specification. PR #191 (merged 2026-11-30 as
+  `493fa7939`) changed one Status cell in it: the Storage row's evidence
+  citation, from the smoke netlist to the committed FFT256 synthesis report
+  for flop storage with zero SRAM macros. The
+  [EE key review](https://github.com/2AMLogic/sky130-dsp-fft/pull/191#issuecomment-7184510361)
+  approved the evidence supporting the Storage row. The
+  [market key review](https://github.com/2AMLogic/sky130-dsp-fft/pull/191#issuecomment-7184764744)
+  judged flop storage at 256 points competitive and limited its verdict to
+  that change, reserving a whole-spec verdict for a separate market key run
+  against the full table. The
+  [operator ruling](https://github.com/2AMLogic/sky130-dsp-fft/pull/191#issuecomment-7291010512)
+  (rjwalters, `/fleet:decide` round 20261126-r21, question r21-rat6)
+  authorized the merge at the reviewed head `ce040add`, for that commit
+  only. Neither key reviewed the full table, and no whole-spec ratification
+  is recorded here. Record: #215.
 - [`decisions/`](decisions/) — append-only decision records
   - [0001 generator](decisions/0001-generator.md)
   - [0002 numerics](decisions/0002-numerics.md)
@@ -15,9 +26,13 @@
     by the operator (rjwalters) on 2026-11-30 via PR #191 (merge
     `493fa7939`), the same ruling and merge as `spec.md`; record: #215.
 
-Records are not edited after ratification; a change is a new record that
-supersedes the old one. `spec.md` and 0007 keep the `Proposed` status lines
-they were merged with; the entries above record their ratification.
+Decision records are not edited after ratification; a change is a new record
+that supersedes the old one. That rule is why 0007 keeps the `Proposed`
+status line it was merged with, and why its entry above carries the
+operator's ratification. `spec.md` is not a decision record: #191 changed
+one Status cell in it, the Storage row's evidence citation, and the
+`spec.md` entry above records that change with the reviews behind it, not a
+whole-spec ratification.
 
 ## Regenerating the RTL
 
