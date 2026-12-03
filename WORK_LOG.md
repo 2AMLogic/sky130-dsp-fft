@@ -5,6 +5,10 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-03
+
+- **Issue #230** (closed): Track the upstream fix for Loom’s post-merge test rewriting the enclosing Git remote
+
 ### 2026-12-02
 
 - **Issue #196** (closed): Remove superseded item-1/9/10 attestation and inventory pairs (50 files) from manifests/
