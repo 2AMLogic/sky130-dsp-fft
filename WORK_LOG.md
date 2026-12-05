@@ -5,6 +5,10 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-05
+
+- **PR #248**: chore(loom): resync installed Loom to v0.20.92
+
 ### 2026-12-03
 
 - **PR #240**: docs: narrow the spec index's spec.md entry to the reviews it cites
