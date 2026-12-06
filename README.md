@@ -8,11 +8,15 @@ GDS by AI agents driving
 open-source digital flow: cocotb + Icarus for verification, Yosys for
 synthesis, OpenROAD for place-and-route.
 
-**Status: spec ratified (operator ruling 2026-11-30, PR #191); growth/scaling
-schedule still an open target; simulation-stage evidence only.**
-The target specification ([`spec/spec.md`](spec/spec.md)) was ratified by the
-operator on 2026-11-30 (PR #191); its growth and scaling schedule is still an
-open target. On `main`: the project's own Apache-2.0 generator
+**Status: spec proposed, not ratified (only the storage-evidence decision 0007
+was ratified, via PR #191 on 2026-11-30); growth/scaling schedule still an open
+target; simulation-stage evidence only.**
+The target specification ([`spec/spec.md`](spec/spec.md)) is still proposed, not
+ratified: PR #191's EE and market key reviews covered the Storage row's evidence
+citation only, the operator's 2026-11-30 ruling released that merge and ratified
+decision [0007](spec/decisions/0007-storage-evidence.md), and no whole-spec
+ratification is recorded ([`spec/README.md`](spec/README.md)). Its growth and scaling
+schedule is still an open target. On `main`: the project's own Apache-2.0 generator
 ([`rtl/gen/`](rtl/gen/), decisions
 [0001](spec/decisions/0001-generator.md) and
 [0004](spec/decisions/0004-fft-architecture-survey.md)), generated RTL and a
@@ -27,7 +31,7 @@ record [`manifests/sky130-dsp-fft.signoff.json`](manifests/sky130-dsp-fft.signof
 and [`manifests/README.md`](manifests/README.md) for how it is regenerated.
 
 **Built agent-native.** Every specification, decision record, testbench, and
-line of documentation here is produced by AI agents working from a ratified
+line of documentation here is produced by AI agents working from the target
 spec and an append-only evidence trail — not human-authored work that agents
 merely assisted with. Verification is the product: every claim traces to a
 recorded result. Where the agents hit friction with the open-source tooling —
@@ -63,7 +67,7 @@ parameters".
 - **Memory**: v1 uses register/flop storage. Compiled SRAM macros are a
   later spec change, not a v1 dependency.
 
-## Target specification (RATIFIED 2026-11-30 by operator ruling, PR #191; full spec in [`spec/spec.md`](spec/spec.md))
+## Target specification (PROPOSED, not ratified: only the storage-evidence decision 0007 is ratified, via PR #191 on 2026-11-30) — full spec in [`spec/spec.md`](spec/spec.md)
 
 | Parameter | Target | Fallback | Stretch |
 |---|---|---|---|
@@ -83,13 +87,14 @@ Maturity ladder: generator chosen and pinned → spec ratified → generated
 RTL bit-exact against the reference model → numerics meet the SQNR target
 → layout DRC/LVS-clean → timing closed across corners → shuttle seat →
 measured silicon. **Current position: generated RTL bit-exact against the model in simulation;
-spec ratified; growth schedule still a placeholder (open target); no layout
-(held, #17), no timing closure, no silicon.**
+spec proposed, not ratified (storage-evidence decision 0007 ratified via PR #191); growth
+schedule still a placeholder (open target); no layout (held, #17), no timing closure, no
+silicon.**
 
 ## Repo layout
 
 ```
-spec/          ratified spec + decision records (generator choice first)
+spec/          proposed spec (not ratified) + decision records (generator choice first)
 rtl/           generated RTL + the pinned generator invocation that produced it
 verification/  cocotb testbenches against the reference model
 sim/           numerics: reference model, SQNR sweeps, scaling studies
