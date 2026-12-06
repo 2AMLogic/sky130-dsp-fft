@@ -117,5 +117,12 @@ results.xml
 # klt scratch (klt synthesize run trees)
 .klt/
 
+# layout/out: only the routed stream and its P&R response are evidence; the
+# per-stage checkpoints, generated Tcl, metrics, reports and engine logs a
+# run writes beside them are scratch (layout/README.md)
+layout/out/*
+!layout/out/fft256_stream.gds
+!layout/out/pnr_response.json
+
 # Loom daemon account-rotation runtime state (per runtime flavor, e.g. .codex)
 .loom/account-ranking.*
