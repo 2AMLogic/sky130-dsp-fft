@@ -46,11 +46,11 @@ klt 0.8.0: **3 of 11 met**.
 | 7 | Post-layout verification | unmet | no issue; needs the routed netlist and SDF |
 | 8 | Characterization report | unmet | no issue; needs items 5 and 7 |
 | 9 | Testbenches shipped | met | `manifests/item9-attestation-11.json` |
-| 10 | Repo hygiene | met | `manifests/item10-attestation-20.json` |
+| 10 | Repo hygiene | met | `manifests/item10-attestation-21.json` |
 | 11 | Power delivery (structural) | unmet | #20, behind #17 |
 
-Evidence pointers refreshed 2026-12-02 (`main` @ `809a4dc`, after issue #216's
-item 10 `-20` supersession; item 9 stays at `-11`) to the live
+Evidence pointers refreshed 2026-12-06 (`main` @ `b6c6fe7`, after issue #252's
+item 10 `-21` supersession; item 9 stays at `-11`) to the live
 attestations the manifest and signoff record cite; the header's 2026-11-13
 snapshot still dates the measurements.
 
