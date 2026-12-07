@@ -85,8 +85,8 @@ Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 (today: 11 items, 3 `met` — items 1, 9 and 10 — and 8 `unmet`, each with a
 stated reason in the same record).
 
-Item 1 is cited from `item1-attestation-3.json`, generated from
-`item1-inventory-3.json` (RTL generator, parameter file, generated RTL,
+Item 1 is cited from `item1-attestation-4.json`, generated from
+`item1-inventory-4.json` (RTL generator, parameter file, generated RTL,
 streaming wrapper, synthesis request, and the derived gate-level netlist with
 its freshness checks). The superseded files are
 recorded evidence and stay unchanged. Item 1 attests under
@@ -99,11 +99,11 @@ regeneration is needed or wanted:
 
 ```console
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-3.json \
-    -o manifests/item1-attestation-3.json
+    --inventory manifests/item1-inventory-4.json \
+    -o manifests/item1-attestation-4.json
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-3.json \
-    --check manifests/item1-attestation-3.json
+    --inventory manifests/item1-inventory-4.json \
+    --check manifests/item1-attestation-4.json
 ```
 
 Item 9 is cited from `item9-attestation-11.json`, generated from
