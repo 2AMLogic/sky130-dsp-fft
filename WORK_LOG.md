@@ -5,6 +5,11 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #253**: refactor: derive signoff re-attest pair paths from the manifest
+- **PR #255**: docs: narrow the README spec status and supersede item-10 attestation
+
 ### 2026-12-05
 
 - **PR #248**: chore(loom): resync installed Loom to v0.20.92
