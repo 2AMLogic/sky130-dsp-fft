@@ -11,8 +11,8 @@
       "content_hash": "sha256:8ff6965e088008986ef449db784792aa5ae6031737ea4c038ea396884d215878"
     },
     "10": {
-      "file": "manifests/item10-attestation-21.json",
-      "content_hash": "sha256:126278d9239c74b822ec0f811e3d9f756148a686e4e33fa250b137186311dc6a"
+      "file": "manifests/item10-attestation-22.json",
+      "content_hash": "sha256:352f753c7329447b8f295da2a4357dcf89658474dff246126b7fd721905c5226"
     }
   }
 }
