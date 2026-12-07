@@ -1,14 +1,19 @@
 # 0006 — FFT growth schedule: confirm the placeholder (1 bit/stage)
 
-- **Status**: Proposed. Agents do not ratify it.
+- **Status**: Ruled — the operator confirmed this record as proposed (option
+  `confirm`: 1 bit/stage, `stage_widths=17..24`, `twiddle_width=16`) on
+  2026-12-06, #163: [ruling comment](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473367625),
+  [recorded resolution](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473348442).
+  Ratification is the EE and market key reviews at the head that carries the
+  ruling (see "Ruling"), not this status line.
 - **Date**: 2026-11-20
 - **Scope**: select the growth schedule for the spec's "Internal growth and
-  scaling" row (`spec/spec.md`), the one FFT row still marked **open target:
-  schedule not selected**. The measurement half was done (#76's
+  scaling" row (`spec/spec.md`), the one FFT row left without a selected
+  schedule before this record. The measurement half was done (#76's
   `sim/schedule_sweep.py` and `measurements/schedule-sweep.json`; #77's
-  `measurements/model-sizes.json`); this record is the selection. It is
-  **Proposed status only**: no spec row is edited here, nothing is relaxed,
-  and the swap (if any) is #163, after the ruling.
+  `measurements/model-sizes.json`); this record is the selection. The record
+  edits no spec row and relaxes nothing; #163 applies the ruling to the spec
+  row (see "Ruling").
 - **Numbering**: `spec/decisions/` holds 0001-0005; 0006 is the next free
   number (re-checked at write time on `feature/issue-160` from
   `origin/main` @ `761f763`).
@@ -174,13 +179,29 @@ variant saves nothing the schedule axis doesn't and loses 0.3 dB; tw=20
 costs multiplier width for 0.0145 dB. Front-loaded growth fails the 60 dB
 row outright (−6.5736 dB) despite the largest width sum.
 
+## Ruling (operator, 2026-12-06)
+
+The operator ruled for the recommendation: option `confirm` — this record
+as proposed, 1 bit/stage, `stage_widths=17..24`, `twiddle_width=16`
+([ruling comment](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473367625),
+attended `/fleet:decide` round `20261206-r27`;
+[recorded resolution](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473348442),
+effect `proceed`). The runner-up swap is not ruled. Per the ruling, #163 is
+the docs-only update. Its approved scope: the spec's Internal growth and
+scaling row carries the selected schedule, this record's status reflects the
+ruling, and `rtl/params/fft256.candidate.params` is kept as the ruling
+artifact (`rtl/params/fft256.params` is unchanged). Ratification applies at a
+head carrying current EE-key approval and market-key approval where the
+procedure requires it; if the keys are not current, they are re-requested,
+and the ruling stands for that head.
+
 ## Consequences and open questions
 
-1. On the ruling, #163 updates the spec row from **open target** to the
-   selected schedule (citing this record) and disposes of
-   `rtl/params/fft256.candidate.params`; nothing else moves — the committed
-   RTL, netlist, smoke and overflow evidence already describe the
-   recommended schedule.
+1. On the ruling, #163 updates the spec row to the selected schedule (citing
+   this record) and disposes of `rtl/params/fft256.candidate.params`;
+   nothing else moves — the committed RTL, netlist, smoke and overflow
+   evidence already describe the recommended schedule. #163's approved scope
+   keeps the candidate file as the ruling artifact rather than retiring it.
 2. Generator defect #162 stays open regardless of the ruling: the parser
    accepts schedules the emitter cannot realize, and
    `sim/schedule_sweep.py` records them as `generator_legal: true` on parse
@@ -206,5 +227,5 @@ row outright (−6.5736 dB) despite the largest width sum.
 | `verification/test_gen_exact.py` (`GEN_EXACT_PARAMS`) | the bit-exact check path used for both finalists and the #162 controls; the six committed configurations unchanged | this PR |
 | `sim/fixedpoint_model.py` (`_reduce`) | the arithmetic contract the RTL must match: one convergent reduction per stage of `max(0, w[i-1]+1−w[i])` LSBs plus twiddle fraction | committed |
 | #162 | the generator defect: no mid-pipeline width reduction; 2^drops divergence | filed |
-| #163 | the post-ruling follow-up (spec-row update; swap path if ruled otherwise) | filed |
+| #163 | the post-ruling follow-up; the operator ruled option `confirm` on 2026-12-06 (ruling and resolution comments there): spec-row update, this status line, candidate file kept | ruled |
 | `spec/decisions/0002-numerics.md` | the 60 dB row, the vector set, the overflow row this selection is judged against | committed |

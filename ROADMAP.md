@@ -12,15 +12,16 @@ the T1 verdict of record
 ## Where it stands
 
 On the README's maturity ladder: generated RTL bit-exact against the reference
-model, on a placeholder growth schedule; the spec is still **proposed, not
-ratified** ([`spec/spec.md`](spec/spec.md)). Evidenced on `main`:
+model, on the selected growth schedule (decision 0006, operator ruling
+2026-12-06); the spec is still **proposed, not ratified**
+([`spec/spec.md`](spec/spec.md)). Evidenced on `main`:
 
 - **Generator and RTL.** Own radix-2^2 SDF generator in `rtl/gen/` (decisions
   0001, 0004; #27, #29); `rtl/generated/` regenerated from
   `rtl/params/fft256.params`; valid/ready wrapper in `rtl/wrapper/` (PR #49).
 - **Numerics.** Double-precision reference and bit-accurate fixed-point model
   in `sim/` (#16, #31); simulated SQNR minimum 65.65 dB over the spec's vector
-  sets and zero overflow, on the placeholder schedule
+  sets and zero overflow, on the selected schedule (0006)
   (`measurements/fft256-smoke.json`); no-overflow amplitude range in
   `measurements/overflow-range.json` (#56).
 - **Verification.** cocotb bench checks the wrapper bit-exactly against the
@@ -63,19 +64,21 @@ the header above, which dates the measurements, not these pointers. The
 numbering is kept stable so the Next section's "after Now 1" still resolves.
 
 1. **Growth-schedule study** — #76, **done** (closed completed, PR #87).
-   The spec's "Internal growth and scaling" row is still an open target:
-   `stage_widths=17..24`, `twiddle_width=16` is a placeholder and every SQNR
-   and overflow figure rests on it. `sim/schedule_sweep.py`, with tests in
+   The spec's "Internal growth and scaling" row is now decided: decision 0006
+   (PR #164) recommended confirming `stage_widths=17..24`, `twiddle_width=16`
+   and the operator ruled `confirm` on 2026-12-06 (#163); every SQNR and
+   overflow figure rests on that schedule. `sim/schedule_sweep.py`, with tests in
    `sim/test_schedule_sweep.py`, now writes `measurements/schedule-sweep.json`
    giving, per candidate schedule, the per-set minimum SQNR, overflow counts
-   and summed stage widths. It surveys and selects nothing; choosing a
-   schedule is the first Next item.
+   and summed stage widths. It surveys and selects nothing; the selection is
+   decision 0006, the first Next item (done).
 2. **Fallback and stretch sizes in the model** — #77, **ready and
    dispatchable** (`loom:issue`). The spec's FFT-size row says
    "64/1024 not run". Done when committed parameter files for 64 and 1024
    points exist and a recorded model run gives simulated SQNR and overflow for
-   each on the spec's vector sets, labelled placeholder-schedule. Blocks:
-   nothing (the generator accepts powers of 4).
+   each on the spec's vector sets, labelled placeholder-schedule (the
+   64/1024-point files keep that label; 0006 selects the 256-point row).
+   Blocks: nothing (the generator accepts powers of 4).
 3. **FIR source survey** — #78, **done** (closed completed, PR #83).
    Every FIR row in the spec reads "target, no evidence: FIR source
    undecided", and the spec asks for a decision record first.
@@ -92,10 +95,11 @@ numbering is kept stable so the Next section's "after Now 1" still resolves.
 
 ## Next
 
-- **Select the schedule** (after Now 1): a decision record naming the chosen
-  `stage_widths` / `twiddle_width` from the sweep, `rtl/params/fft256.params`
-  updated, RTL and netlist regenerated, smoke and overflow records re-run.
-  It changes the netlist that #17 routes, so sequence it before that re-run.
+- **Select the schedule** (after Now 1) — **done**: decision 0006 (PR #164)
+  named `stage_widths=17..24`, `twiddle_width=16` and the operator ruled
+  `confirm` on 2026-12-06 (#163). The chosen schedule is the one
+  `rtl/params/fft256.params` already carried, so no RTL, netlist, smoke or
+  overflow re-run was needed; the netlist #17 routes is unchanged.
 - **#17 place-and-route** (after the decision below): committed
   `layout/pnr_request.json` and run script, routed GDS with hash, P&R response
   with `power.pdn: true`, item 2 reads `met`.
@@ -112,8 +116,9 @@ numbering is kept stable so the Next section's "after Now 1" still resolves.
 ## Later
 
 - **Spec ratification, then items 5 to 8.** Item 5's verdicts require a
-  ratified spec. Question first: which rows are ratified while the schedule,
-  FIR source, area budget and power row are open?
+  ratified spec. Question first: which rows are ratified while the FIR
+  source, area budget and power row are open (the growth schedule is
+  selected, 0006)?
 - **Item 6.** The spec declares no statistical row; question: can the
   manifest record item 6 as not applicable once the spec is ratified?
 - **Items 7 and 8.** Question: does the routed design close 50 MHz at
