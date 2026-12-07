@@ -4,7 +4,7 @@ Prioritized roadmap from current GitHub label state.
 Maintained by the Guide triage role; the region between the markers is generated.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-04T00:24:21Z (snapshot; compare against live labels)_
+_Generated: 2026-12-07T07:09:47Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -25,6 +25,8 @@ _None._
 - **#19**: T1 item 4 (LVS clean): klt lvs of the routed FFT vs the gate-level netlist *(held)*
 - **#20**: T1 item 11 (power delivery): klt erc supply spec and PDN evidence for the routed FFT *(held)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(held)*
+- **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise)
+- **#165**: Timing closure: pre-route STA shows setup slack deeply negative at every corner on the placeholder-schedule netlist (clock-constrained re-synthesis follow-up to #158) *(held)*
 
 ## Ready
 
@@ -42,19 +44,22 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#254**: Share the duplicated stage header, delay line and output register in the RTL emitter
+- **#260**: Remove package.json's hand-copied test target list: it drifted twice and now skips the lint and gen-exact/gen-unit targets CI runs
+- **#261**: Remove the restated attestation supersession history from manifests/README.md: every inventory already carries its own chain
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#256**: refactor: share the stage header, delay line and tail between templates
+- **#263**: docs: trim the restated supersession chain from manifests/README.md
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-_None._
+- **#262**: fix: point npm test at make all and drop the duplicate check:all — closes #260
 
 ## Proposed
 
@@ -62,11 +67,11 @@ Issues carrying `loom:curated`.
 
 - **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(curated)* *(held)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(curated)* *(held)*
-- **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise) *(curated)* *(held)*
+- **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#260**: Remove package.json's hand-copied test target list: it drifted twice and now skips the lint and gen-exact/gen-unit targets CI runs *(hermit)*
 
 ## Epics
 
@@ -78,13 +83,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 4 |
+| Important | 6 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 4 |
-| PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 0 |
+| In Progress (`loom:building`) | 3 |
+| Held, no other bucket | 2 |
+| PRs awaiting review | 2 |
+| Approved PRs awaiting merge | 1 |
 | Curated | 3 |
-| Architect / Hermit proposals | 0 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
