@@ -4,7 +4,7 @@ Prioritized roadmap from current GitHub label state.
 Maintained by the Guide triage role; the region between the markers is generated.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-04T00:24:21Z (snapshot; compare against live labels)_
+_Generated: 2026-12-06T23:08:00Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -15,7 +15,7 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(held)*
+- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT
 
 ## Important
 
@@ -25,6 +25,8 @@ _None._
 - **#19**: T1 item 4 (LVS clean): klt lvs of the routed FFT vs the gate-level netlist *(held)*
 - **#20**: T1 item 11 (power delivery): klt erc supply spec and PDN evidence for the routed FFT *(held)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(held)*
+- **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise) *(held)*
+- **#165**: Timing closure: pre-route STA shows setup slack deeply negative at every corner on the placeholder-schedule netlist (clock-constrained re-synthesis follow-up to #158) *(held)*
 
 ## Ready
 
@@ -42,7 +44,8 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-_None._
+- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT
+- **#241**: Top-level README.md claims a whole-spec ratification that PR #191's key reviews did not make
 
 ## PRs Awaiting Review
 
@@ -60,9 +63,10 @@ _None._
 
 Issues carrying `loom:curated`.
 
-- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(curated)* *(held)*
+- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(curated)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(curated)* *(held)*
 - **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise) *(curated)* *(held)*
+- **#241**: Top-level README.md claims a whole-spec ratification that PR #191's key reviews did not make *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -78,13 +82,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 4 |
+| Important | 6 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 0 |
-| Held, no other bucket | 4 |
+| In Progress (`loom:building`) | 2 |
+| Held, no other bucket | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 3 |
+| Curated | 4 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
