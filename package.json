@@ -4,8 +4,7 @@
   "private": true,
   "scripts": {
     "worktree:return": "./.loom/scripts/worktree-return.sh",
-    "check:all": "make -C verification all",
-    "test": "make -C verification fft-bench fft-bench-negctl sqnr-ref sqnr-ref-negctl fxp-model fxp-model-negctl",
+    "test": "make -C verification all",
     "lint": "make -C verification lint"
   }
 }
