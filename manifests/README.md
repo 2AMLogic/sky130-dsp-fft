@@ -106,8 +106,8 @@ uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
     --check manifests/item1-attestation-4.json
 ```
 
-Item 9 is cited from `item9-attestation-11.json`, generated from
-`item9-inventory-11.json` (the cocotb streaming-FFT bench and its negative
+Item 9 is cited from `item9-attestation-12.json`, generated from
+`item9-inventory-12.json` (the cocotb streaming-FFT bench and its negative
 control, plus the model, reference, amplitude-sweep, schedule-sweep and
 per-size model benches, the tests of the shared append-only record writer, and
 the files the cold_start targets execute around them: `sim/__init__.py`,
@@ -124,9 +124,9 @@ re-verifies the recorded hashes. Pinned `klayout-tools==0.8.0`:
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-11.json \
-    -o manifests/item9-attestation-11.json
+    --inventory manifests/item9-inventory-12.json \
+    -o manifests/item9-attestation-12.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-11.json \
-    --check manifests/item9-attestation-11.json
+    --inventory manifests/item9-inventory-12.json \
+    --check manifests/item9-attestation-12.json
 ```

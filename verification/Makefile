@@ -120,16 +120,19 @@ fft-bench:
 # #4338) both for the negative control's stimulus and so the bench's own
 # PYTHONPATH bootstrap (Runner propagates the caller's sys.path) reaches the
 # sim/ package; 0.8.0 has no request.env. uvx supplies klt with its cocotb
-# extra; the two --with pins hold cocotb and numpy at toolchain.json's
-# versions in the bench process.
+# extra; --with-requirements loads requirements.txt -- the pin source CI and
+# the documented cold start install from -- so cocotb and numpy in the bench
+# process stay at toolchain.json's versions, and because that file is in
+# BENCH_INPUTS a requirements bump re-runs the reports instead of leaving
+# them eligible to be skipped.
 KLT_FV_VERSION ?= 0.9.0
 KLT_FV = $(PYPATH) uvx --from "klayout-tools[functional-verification]==$(KLT_FV_VERSION)" \
-  --with cocotb==2.1.0 --with numpy==2.3.4 klt functional-verification
+  --with-requirements requirements.txt klt functional-verification
 PDK_VERILOG_DIR = $(PDK_ROOT)/ciel/sky130/versions/$(shell $(PYTHON) -c "import json; print(json.load(open('toolchain.json'))['pdk']['revision'])")/sky130A/libs.ref/sky130_fd_sc_hd/verilog
 PDK_HD_VERILOG = sim_build/pdk-verilog/primitives.v sim_build/pdk-verilog/sky130_fd_sc_hd.v
 RTL_SOURCES = ../rtl/wrapper/fft256_stream.sv $(sort $(wildcard ../rtl/generated/*.v))
 BENCH_INPUTS = test_fft256_stream.py ../rtl/params/fft256.params ../sim/__init__.py \
-  ../sim/fixedpoint_model.py ../sim/vectors.py
+  ../sim/fixedpoint_model.py ../sim/vectors.py requirements.txt
 # The gate-level request sources the sky130_fd_sc_hd Verilog cell models from
 # the pinned ciel PDK revision (toolchain.json), materialised under
 # sim_build/ so the committed request carries only repo-relative paths.
