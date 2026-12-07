@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.8.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-21.json`, generated from
-`item10-inventory-21.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-22.json`, generated from
+`item10-inventory-22.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -42,14 +42,21 @@ its re-attest step reads each attestation's path from `sky130-dsp-fft.json`'s
 `evidence` map and the inventory path from that attestation's own `source`, so
 a supersession of item 9 or item 10 edits the manifest and not the workflow.
 
-`-21` supersedes `item10-inventory-20.json` / `item10-attestation-20.json`,
+`-22` supersedes `item10-inventory-21.json` / `item10-attestation-21.json`,
 which hashed `.github/workflows/signoff.yml` as of main before issue #252
 replaced that workflow's two re-attest steps (each naming its item's inventory
-and attestation file by hand) with one step that reads the attestation path
-from the block manifest's `evidence` map and the inventory path from that
-attestation's own `source`, so the workflow hygiene entry's content hash
-moved; the same hygiene entries and checks are carried unchanged.
-`-20` supersedes `item10-inventory-19.json` / `item10-attestation-19.json`,
+and attestation file by hand) with one step that derives both pairs from the
+block manifest, so the workflow hygiene entry's content hash moved; the same
+hygiene entries and checks are carried unchanged. `-21` supersedes `item10-inventory-20.json` / `item10-attestation-20.json`,
+which hashed `README.md` and `.github/workflows/signoff.yml` as of main
+before issue #241 narrowed the root README's spec status to what PR #191's key
+reviews covered (the status block, the Target specification heading, the
+maturity-ladder position and the repo-layout entry say the spec is proposed,
+not ratified, with only the storage-evidence decision 0007 ratified on
+2026-11-30, instead of ratified as a whole, and the Built agent-native
+paragraph no longer calls the spec ratified) and repointed that workflow's
+item-10 step at the `-21` pair, so those two hygiene entries' content hashes
+moved; the same hygiene entries and checks are carried unchanged. `-20` supersedes `item10-inventory-19.json` / `item10-attestation-19.json`,
 which hashed `README.md` and `.github/workflows/signoff.yml` as of main
 before issue #216 brought the root README's status lines in line with the
 operator's 2026-11-30 ratification of `spec/spec.md` (PR #191: the status
@@ -163,11 +170,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-21.json \
-    -o manifests/item10-attestation-21.json
+    --inventory manifests/item10-inventory-22.json \
+    -o manifests/item10-attestation-22.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-21.json \
-    --check manifests/item10-attestation-21.json
+    --inventory manifests/item10-inventory-22.json \
+    --check manifests/item10-attestation-22.json
 ```
 
 `klt signoff --manifest` exits `3` when at least one T1 item is `unmet` (a
