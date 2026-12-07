@@ -122,7 +122,7 @@ fft-bench:
 # sim/ package; 0.8.0 has no request.env. uvx supplies klt with its cocotb
 # extra; --with-requirements loads requirements.txt -- the pin source CI and
 # the documented cold start install from -- so cocotb and numpy in the bench
-# process stay at toolchain.json's versions, and because that file is in
+# process stay at the pinned versions, and because that file is in
 # BENCH_INPUTS a requirements bump re-runs the reports instead of leaving
 # them eligible to be skipped.
 KLT_FV_VERSION ?= 0.9.0

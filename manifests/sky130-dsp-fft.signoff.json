@@ -285,7 +285,7 @@
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:3c3bf4d951f9248315e1f01186473d9741acc22208a4264f81d7bf7cf605557e",
+        "content_hash": "sha256:c85c48be640c512063136aac0b0ed4195ef70db7ea2cb9f7821d659ccafea38e",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
@@ -294,7 +294,7 @@
             "path": "manifests/item9-inventory-12.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:3c3bf4d951f9248315e1f01186473d9741acc22208a4264f81d7bf7cf605557e",
+          "content_hash": "sha256:c85c48be640c512063136aac0b0ed4195ef70db7ea2cb9f7821d659ccafea38e",
           "input_verified": true,
           "summary": "T1 item 9 (Testbenches shipped): 26/26 attestation checks passed (klt signoff --attest)",
           "source": "manifests/item9-inventory-12.json",
