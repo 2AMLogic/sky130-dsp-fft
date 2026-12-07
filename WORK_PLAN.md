@@ -4,12 +4,12 @@ Prioritized roadmap from current GitHub label state.
 Maintained by the Guide triage role; the region between the markers is generated.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-07T07:09:47Z (snapshot; compare against live labels)_
+_Generated: 2026-12-07T14:36:01Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#266**: docs: mark the 0006 growth schedule as selected in spec, ROADMAP and decision record *(held: champion ratification hold)*
 
 ## Very Important
 
@@ -44,22 +44,20 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#254**: Share the duplicated stage header, delay line and output register in the RTL emitter
-- **#260**: Remove package.json's hand-copied test target list: it drifted twice and now skips the lint and gen-exact/gen-unit targets CI runs
-- **#261**: Remove the restated attestation supersession history from manifests/README.md: every inventory already carries its own chain
+- **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise)
+- **#267**: Read functional-verification Python pins from verification/requirements.txt
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#256**: refactor: share the stage header, delay line and tail between templates
-- **#263**: docs: trim the restated supersession chain from manifests/README.md
+- **#270**: chore(verification): read the klt fv bench pins from requirements.txt
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#262**: fix: point npm test at make all and drop the duplicate check:all — closes #260
+- **#266**: docs: mark the 0006 growth schedule as selected in spec, ROADMAP and decision record — closes #163 *(held: champion ratification hold)*
 
 ## Proposed
 
@@ -71,7 +69,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#260**: Remove package.json's hand-copied test target list: it drifted twice and now skips the lint and gen-exact/gen-unit targets CI runs *(hermit)*
+_None._
 
 ## Epics
 
@@ -81,15 +79,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
 | Important | 6 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 3 |
-| Held, no other bucket | 2 |
-| PRs awaiting review | 2 |
+| In Progress (`loom:building`) | 2 |
+| Held, no other bucket | 3 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 3 |
-| Architect / Hermit proposals | 1 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
