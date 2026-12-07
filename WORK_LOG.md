@@ -7,6 +7,18 @@ Maintained by the Guide triage role.
 
 ### 2026-12-07
 
+- **PR #268**: chore(loom): resync installed Loom to v0.20.103
+- **PR #256**: refactor: share the stage header, delay line and tail between templates
+- **PR #263**: docs: trim the restated supersession chain from manifests/README.md
+- **PR #262**: fix: point npm test at make all and drop the duplicate check:all
+- **PR #258**: chore(loom): resync installed Loom to v0.20.101
+- **PR #259**: chore(gitignore): remove analog-template ignore rules for trees this repo never had
+- **Issue #254** (closed): Share the duplicated stage header, delay line and output register in the RTL emitter
+- **Issue #261** (closed): Remove the restated attestation supersession history from manifests/README.md: every inventory already carries its own chain
+- **Issue #260** (closed): Remove package.json's hand-copied test target list: it drifted twice and now skips the lint and gen-exact/gen-unit targets CI runs
+- **Issue #257** (closed): Remove the analog-template ignore rules in .gitignore: they describe a sim harness and flow tree this repo never had
+- **Issue #252** (closed): Remove the hardcoded attestation pairs from signoff.yml: derive them from the block manifest so a supersession stops forcing an item-10 supersession
+- **Issue #241** (closed): Top-level README.md claims a whole-spec ratification that PR #191's key reviews did not make
 - **PR #253**: refactor: derive signoff re-attest pair paths from the manifest
 - **PR #255**: docs: narrow the README spec status and supersede item-10 attestation
 
