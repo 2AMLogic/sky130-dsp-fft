@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 1,
+  "summary": "T1 item 1 (Design sources): 22/22 attestation checks passed (klt signoff --attest)",
+  "source": "manifests/item1-inventory-5.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 22,
+    "passed_count": 22,
+    "checks": [
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/gen/__init__.py",
+        "passed": true,
+        "content_hash": "sha256:0dfa5ff2c72bdcac8b5c5da7376371fc31522ceabc0744bfffb40f88ea05a7c2"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/gen/__main__.py",
+        "passed": true,
+        "content_hash": "sha256:e04f4675fd8538de6c590ce8577218fdd70d15a8048b4d298a4c8056809c1591"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/gen/emit.py",
+        "passed": true,
+        "content_hash": "sha256:f6138ea7def18520c11dd04bd24c9ef1bf0b4cc133ed75b1b21ef225439c807c"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/gen/params.py",
+        "passed": true,
+        "content_hash": "sha256:ea80df903ecfe9d8122fc56eee29b403d32aec1c3449d56b897f2e51d75fdd38"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/params/fft256.params",
+        "passed": true,
+        "content_hash": "sha256:4dc73c1bb9612048801f39a8289993f5d9561307614a5eeaeb0b62cde2e4f856"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/regen.sh",
+        "passed": true,
+        "content_hash": "sha256:ccd8083a681ab25a24fa93d8ed5bfcb14009580b783d3766d685afb3222e1502"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "rtl/wrapper/fft256_stream.sv",
+        "passed": true,
+        "content_hash": "sha256:075276799e14260788b76b84916cb7a8ffae7649db59067bdeb0a667d1c01d73"
+      },
+      {
+        "check": "present",
+        "role": "source",
+        "path": "synth/fft256.synth.json",
+        "passed": true,
+        "content_hash": "sha256:b847eb7fe4033658444de420a0db7f383d55d414572b7090f65a69fe40d9fb71"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "netlist/fft256_stream.sky130_fd_sc_hd.v",
+        "passed": true,
+        "content_hash": "sha256:5a441dc7fa126fbde406230b6f2e489f38d1a288bf9db2a2c649d577dac32185"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "rtl/generated/fft256.v",
+        "passed": true,
+        "content_hash": "sha256:5b3ad773cfeed6e483b2fb0e939d291d4b45ecca27ec9ecf79cf9640158bf180"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "rtl/generated/fft_cmul.v",
+        "passed": true,
+        "content_hash": "sha256:cae012f970e1242e093a3e8d08882dc0f5e12ef8fcf5a100ecb7d2b275ca8d1f"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "rtl/generated/fft_reorder.v",
+        "passed": true,
+        "content_hash": "sha256:c74affc552af21222468377ab6297289a1f8c763194bf71ce3b500665fc8d422"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "rtl/generated/fft_rnd.v",
+        "passed": true,
+        "content_hash": "sha256:d067ca63ba073acbf331b4278926074d5022984821b1306d6aa477e8ad00f7d6"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "rtl/generated/fft_sdf_stage.v",
+        "passed": true,
+        "content_hash": "sha256:33cb91c5de7459d5dbf9e30cd86d29f0093429734e206b943943a581597cf2af"
+      },
+      {
+        "check": "present",
+        "role": "derived",
+        "path": "rtl/generated/fft_twrom.v",
+        "passed": true,
+        "content_hash": "sha256:d0d56ddbc59feb913b52ddc261c5daf3c6bb3cf769e34f1dc8f3c064e417b517"
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "netlist/fft256_stream.sky130_fd_sc_hd.v",
+        "generator": "klt synthesize synth/fft256.synth.json --format json > synth/fft256.synth.report.json",
+        "argv": [
+          "klt",
+          "synthesize",
+          "synth/fft256.synth.json",
+          "--check",
+          "synth/fft256.synth.report.json",
+          "--netlist",
+          "netlist/fft256_stream.sky130_fd_sc_hd.v",
+          "--skip-deck"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "rtl/generated/fft256.v",
+        "generator": "rtl/regen.sh rtl/params/fft256.params",
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "rtl/generated/fft_cmul.v",
+        "generator": "rtl/regen.sh rtl/params/fft256.params",
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "rtl/generated/fft_reorder.v",
+        "generator": "rtl/regen.sh rtl/params/fft256.params",
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "rtl/generated/fft_rnd.v",
+        "generator": "rtl/regen.sh rtl/params/fft256.params",
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "rtl/generated/fft_sdf_stage.v",
+        "generator": "rtl/regen.sh rtl/params/fft256.params",
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      },
+      {
+        "check": "command",
+        "role": "freshness",
+        "target": "rtl/generated/fft_twrom.v",
+        "generator": "rtl/regen.sh rtl/params/fft256.params",
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ]
+  },
+  "provenance": {
+    "klt_version": "0.9.0",
+    "klayout_version": null,
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "paths": [
+        {
+          "path": {
+            "path": "manifests/item1-inventory-5.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:cdac7e397576867babd067609d85404d36838f68e04c253a5f925ac1c90f531d"
+        },
+        {
+          "path": {
+            "path": "netlist/fft256_stream.sky130_fd_sc_hd.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:5a441dc7fa126fbde406230b6f2e489f38d1a288bf9db2a2c649d577dac32185"
+        },
+        {
+          "path": {
+            "path": "rtl/gen/__init__.py",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:0dfa5ff2c72bdcac8b5c5da7376371fc31522ceabc0744bfffb40f88ea05a7c2"
+        },
+        {
+          "path": {
+            "path": "rtl/gen/__main__.py",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:e04f4675fd8538de6c590ce8577218fdd70d15a8048b4d298a4c8056809c1591"
+        },
+        {
+          "path": {
+            "path": "rtl/gen/emit.py",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:f6138ea7def18520c11dd04bd24c9ef1bf0b4cc133ed75b1b21ef225439c807c"
+        },
+        {
+          "path": {
+            "path": "rtl/gen/params.py",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:ea80df903ecfe9d8122fc56eee29b403d32aec1c3449d56b897f2e51d75fdd38"
+        },
+        {
+          "path": {
+            "path": "rtl/generated/fft256.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:5b3ad773cfeed6e483b2fb0e939d291d4b45ecca27ec9ecf79cf9640158bf180"
+        },
+        {
+          "path": {
+            "path": "rtl/generated/fft_cmul.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:cae012f970e1242e093a3e8d08882dc0f5e12ef8fcf5a100ecb7d2b275ca8d1f"
+        },
+        {
+          "path": {
+            "path": "rtl/generated/fft_reorder.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:c74affc552af21222468377ab6297289a1f8c763194bf71ce3b500665fc8d422"
+        },
+        {
+          "path": {
+            "path": "rtl/generated/fft_rnd.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:d067ca63ba073acbf331b4278926074d5022984821b1306d6aa477e8ad00f7d6"
+        },
+        {
+          "path": {
+            "path": "rtl/generated/fft_sdf_stage.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:33cb91c5de7459d5dbf9e30cd86d29f0093429734e206b943943a581597cf2af"
+        },
+        {
+          "path": {
+            "path": "rtl/generated/fft_twrom.v",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:d0d56ddbc59feb913b52ddc261c5daf3c6bb3cf769e34f1dc8f3c064e417b517"
+        },
+        {
+          "path": {
+            "path": "rtl/params/fft256.params",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:4dc73c1bb9612048801f39a8289993f5d9561307614a5eeaeb0b62cde2e4f856"
+        },
+        {
+          "path": {
+            "path": "rtl/regen.sh",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:ccd8083a681ab25a24fa93d8ed5bfcb14009580b783d3766d685afb3222e1502"
+        },
+        {
+          "path": {
+            "path": "rtl/wrapper/fft256_stream.sv",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:075276799e14260788b76b84916cb7a8ffae7649db59067bdeb0a667d1c01d73"
+        },
+        {
+          "path": {
+            "path": "synth/fft256.synth.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:b847eb7fe4033658444de420a0db7f383d55d414572b7090f65a69fe40d9fb71"
+        }
+      ],
+      "content_hash": "sha256:843f5c0caaffa590ffd8f3e055dab78265e5f32c5973bef3281040e364c1fadd"
+    }
+  }
+}
