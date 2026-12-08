@@ -7,6 +7,10 @@ Maintained by the Guide triage role.
 
 ### 2026-12-08
 
+- **PR #279**: chore(spec): gate signoff CI on projection tests; note item 6 blocker
+- **PR #278**: docs(params): re-head fft256 params after 0006 ruling; supersede evidence records
+- **PR #277**: feat(spec): hash-bound not_applicable statement for T1 item 6 (digital)
+- **Issue #276** (closed): Re-head fft256.params / fft256.candidate.params after 0006 ruling (regeneration + record supersession)
 - **PR #273**: chore(loom): resync installed Loom to v0.20.112
 
 ### 2026-12-07
