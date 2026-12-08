@@ -11,8 +11,8 @@
       "content_hash": "sha256:bec59602e2fb8ca234d1cdec82f2d864663a1849483b7a9cf4d36a955e3b6a5a"
     },
     "10": {
-      "file": "manifests/item10-attestation-22.json",
-      "content_hash": "sha256:352f753c7329447b8f295da2a4357dcf89658474dff246126b7fd721905c5226"
+      "file": "manifests/item10-attestation-23.json",
+      "content_hash": "sha256:b660187ed000c7080a914f23b98badc7cc3279013e47035ad6dcd662a173baa8"
     },
     "6.digital": {
       "not_applicable": {
@@ -22,7 +22,7 @@
         },
         "statement": {
           "file": "spec/fft-not-statistical.json",
-          "content_hash": "sha256:29d5304c80cc3aa815b0a3d85cb2c210b9101c4b7794e9984bc79945e8b0dc03"
+          "content_hash": "sha256:a7e4e0e1507cb610b45d55f0c011f811cc1a741ca476c4434b4ad232882f2cde"
         }
       }
     }

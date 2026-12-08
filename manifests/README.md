@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.8.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-22.json`, generated from
-`item10-inventory-22.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-23.json`, generated from
+`item10-inventory-23.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -53,11 +53,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-22.json \
-    -o manifests/item10-attestation-22.json
+    --inventory manifests/item10-inventory-23.json \
+    -o manifests/item10-attestation-23.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-22.json \
-    --check manifests/item10-attestation-22.json
+    --inventory manifests/item10-inventory-23.json \
+    --check manifests/item10-attestation-23.json
 ```
 
 `klt signoff --manifest` exits `3` when at least one T1 item is `unmet` (a
