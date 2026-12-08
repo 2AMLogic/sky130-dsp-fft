@@ -4,7 +4,7 @@ Prioritized roadmap from current GitHub label state.
 Maintained by the Guide triage role; the region between the markers is generated.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-07T14:36:01Z (snapshot; compare against live labels)_
+_Generated: 2026-12-08T17:12:45Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -45,13 +45,12 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise)
-- **#267**: Read functional-verification Python pins from verification/requirements.txt
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#270**: chore(verification): read the klt fv bench pins from requirements.txt
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -66,6 +65,7 @@ Issues carrying `loom:curated`.
 - **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(curated)* *(held)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(curated)* *(held)*
 - **#163**: Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise) *(curated)*
+- **#275**: Item 6: committed not-applicable statement for the digital rows (hash-bound, one-to-one cover) *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
@@ -83,11 +83,11 @@ _None._
 | Very important | 1 |
 | Important | 6 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 3 |
-| PRs awaiting review | 1 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 1 |
-| Curated | 3 |
+| Curated | 4 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
