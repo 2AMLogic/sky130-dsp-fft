@@ -13,6 +13,18 @@
     "10": {
       "file": "manifests/item10-attestation-22.json",
       "content_hash": "sha256:352f753c7329447b8f295da2a4357dcf89658474dff246126b7fd721905c5226"
+    },
+    "6.digital": {
+      "not_applicable": {
+        "spec": {
+          "file": "spec/fft-rows.json",
+          "content_hash": "sha256:62dc0f4d7feba78f03b077f67118c66359a758fab21cdb9c13e9073d006812b6"
+        },
+        "statement": {
+          "file": "spec/fft-not-statistical.json",
+          "content_hash": "sha256:29d5304c80cc3aa815b0a3d85cb2c210b9101c4b7794e9984bc79945e8b0dc03"
+        }
+      }
     }
   }
 }
