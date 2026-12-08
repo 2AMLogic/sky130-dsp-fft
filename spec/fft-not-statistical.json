@@ -4,7 +4,7 @@
     "file": "spec/fft-rows.json",
     "comment": "The row set this statement accounts for, one entry below per row."
   },
-  "scope": "This statement covers every row of the spec.md parameter table as projected in spec/fft-rows.json, and no statistical row exists. The spec is proposed, not ratified: klt signoff grades this item not applicable only against a ratified spec, so until ratification the item stays unmet. Nothing here relaxes a spec value or claims that a row with no evidence is met. Row status stays in spec.md.",
+  "scope": "This statement covers every row of the spec.md parameter table as projected in spec/fft-rows.json, and no statistical row exists. The spec is proposed, not ratified: klt signoff grades this item not applicable only against a ratified spec, so until ratification the item stays unmet. Nothing here relaxes a spec value or claims that a row with no evidence is met. Row status stays in spec.md. Known blocker at ratification, measured on klt 0.8.0 (the signoff.yml pin): once the spec is ratified, klt's statistical-wording scan refuses the target cell of row internal-growth-and-scaling, because that cell uses a word from the scan's list only to disclaim a claim, and the item grades not_applicable_statistical_row on that row. Two routes clear it: a spec/ decision record rewording that cell, or a pin of klt 0.9.0 or later with reviewed_not_statistical set to true on that row's statement entry (klayout-tools issue 4793). Both routes are outside this statement: until one lands, ratification alone leaves the item unmet. Details are in the spec/test_fft_rows.py module docstring.",
   "rows": [
     {
       "id": "fft-size",

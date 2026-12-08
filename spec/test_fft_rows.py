@@ -20,6 +20,19 @@ Regenerate the projection and refresh the hashes after a table edit:
 (`--regenerate` rewrites `spec/fft-rows.json`, keeps the per-row statement,
 and refreshes the manifest's two content hashes. It never edits `spec.md`.
 The statement needs a hand-written entry for any new row.)
+
+Known blocker at ratification (measured 2026-12-08 on scratch copies with
+klt 0.8.0 and 0.9.0): against a ratified projection, klt's statistical
+scan of the spec rows refuses exactly one projected cell, the `target` of
+row `internal-growth-and-scaling`, on the word "accuracy" in "no accuracy
+or overflow claim rests on it", and the item grades
+`unmet` / `not_applicable_statistical_row`. klt 0.8.0 (the signoff.yml
+pin) has no waiver. klt 0.9.0 and later honour `reviewed_not_statistical:
+true` on that row's statement entry (klayout-tools issue 4793, PR 4796)
+and grade `not_applicable` with the cell unchanged. Either that flag on a
+pin of 0.9.0 or later, or a `spec/` decision record rewording the cell,
+clears it. `STATISTICAL_TEXT_RE` below is applied to the statement's
+`class` and `reason` only, so it does not fire on this projection hit.
 """
 
 from __future__ import annotations
