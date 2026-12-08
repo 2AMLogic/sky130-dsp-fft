@@ -171,6 +171,15 @@ for the target design. If a future ruling needs every um² (for example a
 #17 floorplan retry that fails on area), the path back is #162 then the swap
 in #163; the row and its evidence stay recorded.
 
+**Amendment (Doctor, #266 review F3, 2026-12-08).** Ground (1) is stale at
+this head: #162 closed COMPLETED on 2026-11-23 and the emitter now reduces
+width mid-pipeline, so "not realizable" describes only the generator tested
+for this record. The runner-up's rejection rests on ground (2) alone, the
+2.28 % area saving (a lower bound, before the added rounders), against a
+swap that needs full re-verification and re-keyed evidence. The
+recommendation's margin and zero-cost grounds are unchanged, and the
+operator's `confirm` ruling is unchanged.
+
 The other meet-the-rows rows are named, not adopted: the 0002 reference
 point (+5.6179 dB, sum 152) loses to the runner-up on the same two grounds
 with less area saved; "flat at input+1" (+3.4453 dB) and "zero growth"
@@ -195,6 +204,19 @@ head carrying current EE-key approval and market-key approval where the
 procedure requires it; if the keys are not current, they are re-requested,
 and the ruling stands for that head.
 
+## Stale parameter-file headers
+
+`rtl/params/fft256.params` still carries a header reading "PLACEHOLDERS ...
+no accuracy or overflow claim is made", and `rtl/params/fft256.candidate.params`
+still reads "Proposed" and "until 0006 is ruled". Both headers predate this
+ruling and are superseded by it: the schedule is selected, and the SQNR and
+overflow evidence rests on these widths. Rewording either header moves its
+sha256 (the hash is over the raw file bytes), which re-keys the six
+`rtl/generated/` headers, the smoke, overflow and candidate records and the
+manifests. That regeneration and record supersession is outside this
+docs-only ruling (`fft256.params` unchanged), so it is not done here; it is
+tracked as #276. The item 6 not-applicable artifact is tracked as #275.
+
 ## Consequences and open questions
 
 1. On the ruling, #163 updates the spec row to the selected schedule (citing
@@ -202,11 +224,15 @@ and the ruling stands for that head.
    nothing else moves — the committed RTL, netlist, smoke and overflow
    evidence already describe the recommended schedule. #163's approved scope
    keeps the candidate file as the ruling artifact rather than retiring it.
-2. Generator defect #162 stays open regardless of the ruling: the parser
-   accepts schedules the emitter cannot realize, and
-   `sim/schedule_sweep.py` records them as `generator_legal: true` on parse
-   legality alone. Any future schedule study inherits that trap until #162
-   is fixed.
+2. Generator defect #162 was closed COMPLETED on 2026-11-23, after this
+   record's evidence was taken (`rtl/gen` @ `746e8f1`). Regenerating the
+   runner-up at the current head emits the mid-pipeline reduction
+   (`fft_cmul .W(18) .OW(17)`, the `DRP` path in `fft_sdf_stage`), so the
+   emitter no longer cannot realize narrower schedules; that was not
+   re-measured bit-exactly for this record. The runner-up's rejection
+   therefore rests on ground (2), the area saving, alone (see "Decision"
+   amendment below). `sim/schedule_sweep.py` still records `generator_legal`
+   on parse legality alone.
 3. #17's operator decision (floorplan retry, batch routing, or the 64-point
    fallback) is untouched by this record: confirming the placeholder leaves
    #17 routing the committed netlist; ruling for the runner-up would instead
@@ -226,6 +252,6 @@ and the ruling stands for that head.
 | `synth/fft256.synth.report.json` | the placeholder baseline: 60715 cells, 1078566.9312 um², 781969.9712 um² sequential at `tt_025C_1v80` | committed |
 | `verification/test_gen_exact.py` (`GEN_EXACT_PARAMS`) | the bit-exact check path used for both finalists and the #162 controls; the six committed configurations unchanged | this PR |
 | `sim/fixedpoint_model.py` (`_reduce`) | the arithmetic contract the RTL must match: one convergent reduction per stage of `max(0, w[i-1]+1−w[i])` LSBs plus twiddle fraction | committed |
-| #162 | the generator defect: no mid-pipeline width reduction; 2^drops divergence | filed |
+| #162 | the generator defect: no mid-pipeline width reduction; 2^drops divergence | closed COMPLETED 2026-11-23 (after the evidence above) |
 | #163 | the post-ruling follow-up; the operator ruled option `confirm` on 2026-12-06 (ruling and resolution comments there): spec-row update, this status line, candidate file kept | ruled |
 | `spec/decisions/0002-numerics.md` | the 60 dB row, the vector set, the overflow row this selection is judged against | committed |
