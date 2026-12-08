@@ -5,7 +5,15 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-08
+
+- **PR #273**: chore(loom): resync installed Loom to v0.20.112
+
 ### 2026-12-07
+
+- **PR #272**: chore(loom): resync installed Loom to v0.20.108
+- **PR #270**: chore(verification): read the klt fv bench pins from requirements.txt
+- **Issue #267** (closed): Read functional-verification Python pins from verification/requirements.txt
 
 - **PR #268**: chore(loom): resync installed Loom to v0.20.103
 - **PR #256**: refactor: share the stage header, delay line and tail between templates
