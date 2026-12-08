@@ -1,6 +1,8 @@
 # 256-point radix-2^2 SDF parameters (schema: rtl/README.md).
-# stage_widths and twiddle_width are PLACEHOLDERS until the model study (#31)
-# selects them; no accuracy or overflow claim is made by these values.
+# Decision 0006 (spec/decisions/0006-growth-schedule.md) ruled the schedule of
+# record: stage_widths=17,...,24 (1 bit/stage) and twiddle_width=16. The
+# accuracy and overflow evidence for these values is in the 0006 records
+# (measurements/), not in this file.
 size=256
 architecture=r22sdf
 direction=forward
