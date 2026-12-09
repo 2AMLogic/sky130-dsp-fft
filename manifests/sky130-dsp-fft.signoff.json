@@ -29,25 +29,25 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item1-attestation-4.json",
+        "file": "manifests/item1-attestation-5.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:b757d70736239696894b39640d4d79d30179dc664130bfd9e8cd15b2abc1fff1",
+        "content_hash": "sha256:843f5c0caaffa590ffd8f3e055dab78265e5f32c5973bef3281040e364c1fadd",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 1,
           "path": null,
-          "content_hash": "sha256:b757d70736239696894b39640d4d79d30179dc664130bfd9e8cd15b2abc1fff1",
+          "content_hash": "sha256:843f5c0caaffa590ffd8f3e055dab78265e5f32c5973bef3281040e364c1fadd",
           "input_verified": true,
           "members": [
             {
               "path": {
-                "path": "manifests/item1-inventory-4.json",
+                "path": "manifests/item1-inventory-5.json",
                 "scope": "repo"
               },
-              "content_hash": "sha256:55b2e8b31ab7b3ae403e9c6c321a7a30bbb4593b04f6af3d75b90054bc6ccc0e",
+              "content_hash": "sha256:cdac7e397576867babd067609d85404d36838f68e04c253a5f925ac1c90f531d",
               "status": "verified"
             },
             {
@@ -95,7 +95,7 @@
                 "path": "rtl/generated/fft256.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:ceb12ee74760cb9b50920b283a2893e7df0e2ef21d60460c85b4b6e8de5f02de",
+              "content_hash": "sha256:5b3ad773cfeed6e483b2fb0e939d291d4b45ecca27ec9ecf79cf9640158bf180",
               "status": "verified"
             },
             {
@@ -103,7 +103,7 @@
                 "path": "rtl/generated/fft_cmul.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:bf233b3591039dcef3a1c62d2de3496f87fd086274b8f2355498ebede7dda072",
+              "content_hash": "sha256:cae012f970e1242e093a3e8d08882dc0f5e12ef8fcf5a100ecb7d2b275ca8d1f",
               "status": "verified"
             },
             {
@@ -111,7 +111,7 @@
                 "path": "rtl/generated/fft_reorder.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:c2e2896864756ce3676b646725c820581a3b70e39962faf2cc58c229e75f7584",
+              "content_hash": "sha256:c74affc552af21222468377ab6297289a1f8c763194bf71ce3b500665fc8d422",
               "status": "verified"
             },
             {
@@ -119,7 +119,7 @@
                 "path": "rtl/generated/fft_rnd.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:cbc4b314cc5d6ba8b9201afa9baa950f694e4c092f8b0d0baa119aa6e7b66577",
+              "content_hash": "sha256:d067ca63ba073acbf331b4278926074d5022984821b1306d6aa477e8ad00f7d6",
               "status": "verified"
             },
             {
@@ -127,7 +127,7 @@
                 "path": "rtl/generated/fft_sdf_stage.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:df43399c960a383aa621bbca1720a398ff9dc0f2c2fa498209198be01ba1402e",
+              "content_hash": "sha256:33cb91c5de7459d5dbf9e30cd86d29f0093429734e206b943943a581597cf2af",
               "status": "verified"
             },
             {
@@ -135,7 +135,7 @@
                 "path": "rtl/generated/fft_twrom.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:f3ff9bfdd1f9d4c97de35716ba99274290de0494a58303e48938c6a024bcb814",
+              "content_hash": "sha256:d0d56ddbc59feb913b52ddc261c5daf3c6bb3cf769e34f1dc8f3c064e417b517",
               "status": "verified"
             },
             {
@@ -143,7 +143,7 @@
                 "path": "rtl/params/fft256.params",
                 "scope": "repo"
               },
-              "content_hash": "sha256:0016f2bd85c2a7910db3af813e48efba2f082d7d1880d53242d96fc65f1273d8",
+              "content_hash": "sha256:4dc73c1bb9612048801f39a8289993f5d9561307614a5eeaeb0b62cde2e4f856",
               "status": "verified"
             },
             {
@@ -172,7 +172,7 @@
             }
           ],
           "summary": "T1 item 1 (Design sources): 22/22 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item1-inventory-4.json",
+          "source": "manifests/item1-inventory-5.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
@@ -240,9 +240,12 @@
       "text": "any accuracy, offset, or matching spec row is statistical; a corner matrix (or STA corner sweep) cannot validate it. This applies to whichever spec rows are actually statistical, regardless of block kind \u2014 most digital spec rows (functional correctness, Fmax, timing closure) are not, and a block whose spec has no statistical row must say so explicitly rather than omit the item. Where it does apply, MC runs need a recorded seed, sample count, a deterministic negative control, and results combined with (not instead of) process corners (#344). A `klt yield` JSON report \u2014 a yield estimate with its confidence interval, sample-size verdict, and Cpk/sigma-to-spec against the row's own limits \u2014 is the machine-checkable evidence for this item (`klt signoff`'s tier-verdict mode grades it the same way it grades the deterministic items above). **The campaign's own self-report is a grading input, not just a footnote** (issue #2467): a cited report whose `sample_size.verdict` is `insufficient` on any measurement renders `unmet` with `reason: \"undersized_sample\"`, and one whose declared negative control did not show the seeded degradation renders `unmet` with `reason: \"negative_control_not_detected\"` \u2014 the report's passing `status` answers only \"did every declared `target_yield` hold\", which a campaign declaring none can never fail. A campaign that declared **no** negative control at all is still `met`, but says so: `citation.yield_campaign.negative_control` reads `\"not_declared\"`, since `klt yield` itself treats that as a warning rather than a failure and whether it is acceptable for a given spec row is the claimant's call. See [`cli/signoff.md`](cli/signoff.md)'s \"Campaign discipline on item 6\". **This item's evidence verb needs the `yield` extra.** Unlike every other T1 item's evidence verb (`drc`, `lvs`, `extract`, `sim`, `pex`, `sta`, `functional-verification`, `erc`, `place-and-route`), `klt yield` requires the `klt_yield_native` Rust extension. It is published as the prebuilt `klt-yield-native` wheel (Linux x86_64, macOS arm64), reached by `pip install 'klayout-tools[yield]'`; a bare `pip install klayout-tools` and the git-pinned form do not include it. A consumer pinning a release that predates the first `klt-yield-native` publication, or on another platform, still needs a repo checkout with a Rust toolchain; see `docs/cli/yield.md`'s \"What the extra does and does not reach\" callout and `docs/releasing-native.md`. **When \"not applicable\" is legitimate** (issue #2865): a block whose ratified spec has *no* statistical row passes this item by a recorded \"not applicable\", not by a waiver at grant time and not by inventing a statistical claim. That holds only when the spec is ratified, a committed statement accounts for every spec row with the reason its row class is not statistical (for example \"timing rows are corner-bounded by STA at the PDK's characterised corners\"), and both are bound by content hash so editing either invalidates the claim. Any accuracy, offset, matching or yield row is statistical by definition: a spec carrying one \u2014 or a sigma, yield, Cpk or `3\u03c3`-style bound \u2014 cannot use the outcome and needs `klt yield` evidence for that row. The outcome is available to a digital partition only; an analog partition (including the analog half of a mixed-signal block) always requires Monte Carlo evidence. `klt signoff` reports it as `not_applicable`, never as `met`. **Several statistical rows, only some evidenced** (issue #2908): item 6 is a claim about *every* statistical row, so a manifest may declare the row set under `spec_rows.\"6\"` and cite one `klt yield` report per row set (`rows` on each citation). Item 6 grades `met` only when every declared row is covered by a passing citation against a ratified target. A row with no citation (`uncovered_rows`), a row declared a `gap` because no evidence can exist yet (`declared_gaps`), or a row declared `ratified: false` (`unratified_rows`, evidence against a proposed limit is provisional) grades `unmet` / `partial_coverage`, never `met`. Without a declaration the item grades as before; a `not_applicable` entry contradicts a declared row set and is `invalid_evidence`.",
       "notes": [],
       "status": "unmet",
-      "reason": "no_evidence",
+      "reason": "not_applicable_spec_unratified",
       "graded_by_build": true,
-      "citation": null
+      "citation": null,
+      "detail": {
+        "spec_status": "proposed"
+      }
     },
     {
       "tier": "T1",
@@ -281,23 +284,23 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item9-attestation-12.json",
+        "file": "manifests/item9-attestation-13.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:c85c48be640c512063136aac0b0ed4195ef70db7ea2cb9f7821d659ccafea38e",
+        "content_hash": "sha256:bec59602e2fb8ca234d1cdec82f2d864663a1849483b7a9cf4d36a955e3b6a5a",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": {
-            "path": "manifests/item9-inventory-12.json",
+            "path": "manifests/item9-inventory-13.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:c85c48be640c512063136aac0b0ed4195ef70db7ea2cb9f7821d659ccafea38e",
+          "content_hash": "sha256:bec59602e2fb8ca234d1cdec82f2d864663a1849483b7a9cf4d36a955e3b6a5a",
           "input_verified": true,
           "summary": "T1 item 9 (Testbenches shipped): 26/26 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item9-inventory-12.json",
+          "source": "manifests/item9-inventory-13.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
@@ -318,23 +321,23 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-22.json",
+        "file": "manifests/item10-attestation-23.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:352f753c7329447b8f295da2a4357dcf89658474dff246126b7fd721905c5226",
+        "content_hash": "sha256:b660187ed000c7080a914f23b98badc7cc3279013e47035ad6dcd662a173baa8",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-22.json",
+            "path": "manifests/item10-inventory-23.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:352f753c7329447b8f295da2a4357dcf89658474dff246126b7fd721905c5226",
+          "content_hash": "sha256:b660187ed000c7080a914f23b98badc7cc3279013e47035ad6dcd662a173baa8",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-22.json",
+          "source": "manifests/item10-inventory-23.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,

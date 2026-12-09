@@ -1,0 +1,110 @@
+{
+  "comment": "Committed statement for T1 checklist item 6, digital partition: each row of the spec parameter table is deterministic or corner-bounded, so no row is validated by a statistical campaign. Cited from manifests/sky130-dsp-fft.json under evidence.\"6.digital\".not_applicable with the projection it accounts for, spec/fft-rows.json. spec/test_fft_rows.py enforces the one-to-one cover.",
+  "spec": {
+    "file": "spec/fft-rows.json",
+    "comment": "The row set this statement accounts for, one entry below per row."
+  },
+  "scope": "This statement covers every row of the spec.md parameter table as projected in spec/fft-rows.json, and no statistical row exists. The spec is proposed, not ratified: klt signoff grades this item not applicable only against a ratified spec, so until ratification the item stays unmet. Nothing here relaxes a spec value or claims that a row with no evidence is met. Row status stays in spec.md. Known blocker at ratification, measured on klt 0.8.0 (the signoff.yml pin): once the spec is ratified, klt's statistical-wording scan refuses the target cell of row internal-growth-and-scaling, because that cell uses a word from the scan's list only to disclaim a claim, and the item grades not_applicable_statistical_row on that row. Two routes clear it: a spec/ decision record rewording that cell, or a pin of klt 0.9.0 or later with reviewed_not_statistical set to true on that row's statement entry (klayout-tools issue 4793). Both routes are outside this statement: until one lands, ratification alone leaves the item unmet. Details are in the spec/test_fft_rows.py module docstring.",
+  "rows": [
+    {
+      "id": "fft-size",
+      "class": "deterministic-structure",
+      "reason": "FFT length is fixed at generation by a committed generator parameter file, so it is a structural property of the RTL. The reference model run per size and the bit-exact RTL comparison give one reproducible result, not a distribution."
+    },
+    {
+      "id": "direction",
+      "class": "deterministic-structure",
+      "reason": "Transform direction is a generator parameter fixed at elaboration. Model and RTL are compared bit for bit in the stated direction; the property holds or it does not."
+    },
+    {
+      "id": "output-order",
+      "class": "deterministic-structure",
+      "reason": "Output order is a generator parameter. The testbench index check compares each output position against the model, a pass or fail check on a fixed permutation."
+    },
+    {
+      "id": "size-selection",
+      "class": "deterministic-structure",
+      "reason": "Size is fixed at generation in v1; there is no runtime selection to characterise. The row is satisfied by construction of the committed RTL."
+    },
+    {
+      "id": "input-output-width",
+      "class": "deterministic-format",
+      "reason": "Port widths are structural properties of the elaborated RTL, asserted in the testbench and carried unchanged through synthesis. A width is exact; it has no spread."
+    },
+    {
+      "id": "internal-growth-and-scaling",
+      "class": "deterministic-model",
+      "reason": "Internal widths and the scaling schedule are generator parameters, and the reference model defines the expected output for each configuration. RTL is compared bit-exactly with that model and overflow is asserted on a fixed vector set. The row is currently an open target; this statement makes no claim that it is met."
+    },
+    {
+      "id": "rounding",
+      "class": "deterministic-model",
+      "reason": "Rounding mode is a generator parameter and an exact integer operation. The bit-exact model comparison reproduces it on every run."
+    },
+    {
+      "id": "overflow",
+      "class": "deterministic-model",
+      "reason": "Overflow is counted by the bit-accurate model on fixed, seeded vector sets and asserted by the testbench; the no-overflow range is a deterministic sweep of that model, not a sampled population of parts."
+    },
+    {
+      "id": "sqnr-vs-double-precision",
+      "class": "deterministic-model",
+      "reason": "SQNR is computed by simulation of the bit-accurate model against a double-precision transform on a committed vector set with fixed seeds. It is a single reproducible figure per set and is a simulated figure, never a measurement of silicon. It carries no confidence interval because nothing in it is sampled over fabricated parts."
+    },
+    {
+      "id": "fir-taps",
+      "class": "deterministic-structure",
+      "reason": "Tap count is a structural count of the committed FIR configuration, checked coefficient by coefficient against the model. No evidence exists yet; this statement makes no claim that the row is met."
+    },
+    {
+      "id": "fir-coefficient-width",
+      "class": "deterministic-format",
+      "reason": "Coefficient width is a structural property of the RTL, checked against the bit-exact model. No evidence exists yet."
+    },
+    {
+      "id": "fir-coefficient-load",
+      "class": "deterministic-protocol",
+      "reason": "Coefficient load is a register-bus write sequence, checked by a directed cocotb test with exact expected state. No evidence exists yet."
+    },
+    {
+      "id": "fir-options",
+      "class": "deterministic-structure",
+      "reason": "FIR options are elaboration-time choices, each checked against its own bit-exact model. No evidence exists yet."
+    },
+    {
+      "id": "streaming-interface",
+      "class": "deterministic-protocol",
+      "reason": "The valid/ready handshake is checked cycle by cycle by a cocotb protocol test under seeded stalls with a negative control. Pass or fail, bit-exact against the model; simulation only."
+    },
+    {
+      "id": "latency",
+      "class": "deterministic-protocol",
+      "reason": "Latency is an integer clock count for a fixed configuration with no back-pressure, measured in simulation and identical on every run."
+    },
+    {
+      "id": "control-interface",
+      "class": "deterministic-protocol",
+      "reason": "The register bus is checked by directed cocotb register tests with exact expected values. No evidence exists yet."
+    },
+    {
+      "id": "clock",
+      "class": "corner-bounded-timing",
+      "reason": "Timing is bounded by static timing analysis at named liberty corners (the three signoff corners, with all shipped corners reported). Each corner gives one deterministic slack figure for a fixed netlist and constraint set, so the limit is a corner bound, not a spread over a population."
+    },
+    {
+      "id": "area-budget",
+      "class": "deterministic-report",
+      "reason": "Area is a deterministic figure from the synthesis and place-and-route reports of a fixed netlist. No budget is set yet."
+    },
+    {
+      "id": "storage",
+      "class": "deterministic-structure",
+      "reason": "Storage type is read from the netlist: flops, with a count of zero SRAM macros. It is a structural count, with no distribution."
+    },
+    {
+      "id": "signoff",
+      "class": "deterministic-checker",
+      "reason": "DRC and LVS are rule-deck checks on a fixed layout; each is clean or reports specific violations. No layout exists yet."
+    }
+  ]
+}

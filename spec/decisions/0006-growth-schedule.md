@@ -268,3 +268,25 @@ tracked as #276. The item 6 not-applicable artifact is tracked as #275.
 | #162 | the generator defect: no mid-pipeline width reduction; 2^drops divergence | closed COMPLETED 2026-11-23 (after the evidence above) |
 | #163 | the post-ruling follow-up; the operator ruled option `confirm` on 2026-12-06 (ruling and resolution comments there): spec-row update, this status line, candidate file kept | ruled |
 | `spec/decisions/0002-numerics.md` | the 60 dB row, the vector set, the overflow row this selection is judged against | committed |
+
+## Supersession note (2026-12-08, issue #276)
+
+The header comments of `rtl/params/fft256.params` and
+`rtl/params/fft256.candidate.params` stated the pre-ruling position
+("PLACEHOLDERS until the model study", "Proposed ... until 0006 is ruled").
+Issue #276 rewrote the comment lines only; every parameter line is unchanged
+(`stage_widths=17,...,24`, `twiddle_width=16`). Because the generator and the
+records hash raw file bytes, the parameter-file shas moved. Records keyed on
+the old shas are kept unchanged as evidence; the sha-to-sha mapping is:
+
+| File | Old sha256 (recorded evidence) | New sha256 |
+|---|---|---|
+| `rtl/params/fft256.params` | `0016f2bd85c2a7910db3af813e48efba2f082d7d1880d53242d96fc65f1273d8` | `4dc73c1bb9612048801f39a8289993f5d9561307614a5eeaeb0b62cde2e4f856` |
+| `rtl/params/fft256.candidate.params` | `427427419057361f7bcbca9080a317bcaab7c06c434c8c2597e2c0aecf66f397` | `b355c12441554ce8dce4d47f55cdd11b1e33c9183e3e9868c848caa28cc15e1b` |
+
+`rtl/generated/*.v` differ from the earlier tree only in the `sha256` header
+line. The superseding records are `manifests/item1-inventory-5.json` /
+`item1-attestation-5.json` and `manifests/item9-inventory-13.json` /
+`item9-attestation-13.json`. `synth/fft256.synth.report.json` carries the
+re-hashed `provenance.input.content_hash` only (cheap-mode check; the netlist
+is unchanged and was not re-synthesized).
