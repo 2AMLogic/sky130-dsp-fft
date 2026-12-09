@@ -18,7 +18,7 @@
       "not_applicable": {
         "spec": {
           "file": "spec/fft-rows.json",
-          "content_hash": "sha256:62dc0f4d7feba78f03b077f67118c66359a758fab21cdb9c13e9073d006812b6"
+          "content_hash": "sha256:2857185b9e1bd078fe77e04eaedf157b0d789c8e902177f2799d1931eac603a6"
         },
         "statement": {
           "file": "spec/fft-not-statistical.json",
