@@ -126,8 +126,11 @@ sequential** against the placeholder's committed **60715 / 1078566.9312 /
 sequential area** for a 9.8 % cut in summed stage width
 (`measurements/fft256-candidate.json`). The reorder buffer, control and
 wrapper — which stage widths do not touch — hold most of the area. These are
-also **lower bounds**: they exclude the mid-pipeline rounders the #162 fix
-must add before the runner-up can exist at all.
+**upper bounds** on the runner-up's saving, and pre-fix figures: they come
+from the pre-#162 RTL (`rtl/gen` @ `746e8f1`), which is no longer the
+runner-up's netlist, and they exclude the mid-pipeline rounders the #162 fix
+adds. Rounders only add area, so the realizable saving is smaller than
+stated, which strengthens the recommendation.
 
 ## Decision
 
@@ -152,9 +155,11 @@ the ratified target row — it is robustness of the evidence: every committed
 figure (smoke record, spec status cells, #17's route inputs) rests on
 +5.6481 dB, and a schedule that thins it to +1.5785 dB (zero growth) would
 re-base all of those for a one-off area saving measured at 2-4 % for the best
-narrower row. Nothing in the target (256-point at 50 MHz) or the fallback
-(64-point, same schedule family per `measurements/model-sizes.json`) needs
-the thinner margin.
+narrower row. No SQNR-margin pressure in the target (256-point at 50 MHz) or the
+fallback (64-point, same schedule family per `measurements/model-sizes.json`)
+asks for the thinner margin. This is scoped to SQNR margin: the trade does not
+weigh timing, since neither finalist has an arrival time while the Clock row
+is unmet, and timing is a reopen trigger beside area (see the amendment).
 
 **Runner-up: "half bit/stage" (17,17,18,18,19,19,20,20, tw=16).** It is the
 best narrower row: +5.4672 dB (0.1809 dB below the recommendation), the same
@@ -175,8 +180,12 @@ in #163; the row and its evidence stay recorded.
 this head: #162 closed COMPLETED on 2026-11-23 and the emitter now reduces
 width mid-pipeline, so "not realizable" describes only the generator tested
 for this record. The runner-up's rejection rests on ground (2) alone, the
-2.28 % area saving (a lower bound, before the added rounders), against a
-swap that needs full re-verification and re-keyed evidence. The
+2.28 % area saving (a pre-#162 upper bound: the added rounders only reduce
+it), against a swap that needs full re-verification and re-keyed evidence.
+Timing is a second reopen trigger beside area: stage width sets adder and
+multiplier carry depth, both finalists were synthesized clock-unconstrained
+so neither has an arrival time, and the Clock row is unmet (−427.975 ns at
+`ss_100C_1v60`), so this trade is scoped to SQNR margin and area. The
 recommendation's margin and zero-cost grounds are unchanged, and the
 operator's `confirm` ruling is unchanged.
 
@@ -228,8 +237,12 @@ tracked as #276. The item 6 not-applicable artifact is tracked as #275.
    record's evidence was taken (`rtl/gen` @ `746e8f1`). Regenerating the
    runner-up at the current head emits the mid-pipeline reduction
    (`fft_cmul .W(18) .OW(17)`, the `DRP` path in `fft_sdf_stage`), so the
-   emitter no longer cannot realize narrower schedules; that was not
-   re-measured bit-exactly for this record. The runner-up's rejection
+   emitter no longer cannot realize narrower schedules. The bit-exact
+   check now covers it: `verification/test_gen_exact.py` carries the
+   runner-up's `17,17,18,18,19,19,20,20` (tw=16) among its configurations
+   and `make -C verification gen-exact` passed in this PR's CI, so the
+   runner-up is bit-exact at this head (the 2.28 % figure above remains the
+   pre-fix measurement). The runner-up's rejection
    therefore rests on ground (2), the area saving, alone (see "Decision"
    amendment below). `sim/schedule_sweep.py` still records `generator_legal`
    on parse legality alone.
