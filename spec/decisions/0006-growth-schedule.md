@@ -215,16 +215,11 @@ and the ruling stands for that head.
 
 ## Stale parameter-file headers
 
-`rtl/params/fft256.params` still carries a header reading "PLACEHOLDERS ...
-no accuracy or overflow claim is made", and `rtl/params/fft256.candidate.params`
-still reads "Proposed" and "until 0006 is ruled". Both headers predate this
-ruling and are superseded by it: the schedule is selected, and the SQNR and
-overflow evidence rests on these widths. Rewording either header moves its
-sha256 (the hash is over the raw file bytes), which re-keys the six
-`rtl/generated/` headers, the smoke, overflow and candidate records and the
-manifests. That regeneration and record supersession is outside this
-docs-only ruling (`fft256.params` unchanged), so it is not done here; it is
-tracked as #276. The item 6 not-applicable artifact is tracked as #275.
+The pre-ruling headers of `rtl/params/fft256.params` ("PLACEHOLDERS ... no
+accuracy or overflow claim is made") and `rtl/params/fft256.candidate.params`
+("Proposed", "until 0006 is ruled") were superseded by this ruling and have
+since been rewritten by #276; the sha256 mapping is in the supersession note
+below. The item 6 not-applicable artifact is tracked as #275.
 
 ## Consequences and open questions
 
@@ -244,7 +239,7 @@ tracked as #276. The item 6 not-applicable artifact is tracked as #275.
    runner-up is bit-exact at this head (the 2.28 % figure above remains the
    pre-fix measurement). The runner-up's rejection
    therefore rests on ground (2), the area saving, alone (see "Decision"
-   amendment below). `sim/schedule_sweep.py` still records `generator_legal`
+   amendment above). `sim/schedule_sweep.py` still records `generator_legal`
    on parse legality alone.
 3. #17's operator decision (floorplan retry, batch routing, or the 64-point
    fallback) is untouched by this record: confirming the placeholder leaves
