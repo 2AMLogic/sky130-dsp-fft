@@ -37,13 +37,13 @@ the repo root on `PYTHONPATH`, as `verification/Makefile` does.
   fraction below the first overflowing step and the first overflowing stage
   (overflow need not be monotone in amplitude). From the repo root:
   `python3 -m sim.overflow_range rtl/params/fft256.params [--record measurements/overflow-range.json]`.
-  Figures are **simulated** and on the **placeholder** schedule. Narrowing a
-  `stage_widths` entry does not lower the range (the model drops one more LSB,
-  same threshold); widening one raises it.
+  Figures are **simulated** and on the **selected** schedule (decision 0006; its
+  records predate the ruling). Narrowing a `stage_widths` entry does not lower
+  the range (the model drops one more LSB, same threshold); widening one raises it.
 - `test_overflow_range.py`: tests incl. the widened-stage control; run by `make -C verification fxp-model`.
 - `schedule_sweep.py`: candidate growth-schedule survey for the spec's "Internal
-  growth and scaling" row, which is an open target (the committed `stage_widths`
-  and `twiddle_width` are placeholders). Runs `fixedpoint_model` over the
+  growth and scaling" row, since selected by decision 0006 (the operator's
+  2026-12-06 ruling, #163). Runs `fixedpoint_model` over the
   `CANDIDATES` table -- the single place the study is defined -- on all four
   `vectors.VECTOR_SETS`, reporting per candidate the per-set minimum SQNR, the
   per-set overflow component count, the sum of stage widths as a size proxy, and

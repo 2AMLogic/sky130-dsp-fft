@@ -8,23 +8,27 @@ GDS by AI agents driving
 open-source digital flow: cocotb + Icarus for verification, Yosys for
 synthesis, OpenROAD for place-and-route.
 
-**Status: spec proposed, not ratified (only the storage-evidence decision 0007
-was ratified, via PR #191 on 2026-11-30); growth/scaling schedule still an open
-target; simulation-stage evidence only.**
-The target specification ([`spec/spec.md`](spec/spec.md)) is still proposed, not
-ratified: PR #191's EE and market key reviews covered the Storage row's evidence
-citation only, the operator's 2026-11-30 ruling released that merge and ratified
-decision [0007](spec/decisions/0007-storage-evidence.md), and no whole-spec
-ratification is recorded ([`spec/README.md`](spec/README.md)). Its growth and scaling
-schedule is still an open target. On `main`: the project's own Apache-2.0 generator
+**The full specification remains proposed. The operator ratified the selected
+256-point growth schedule (decision 0006) and the storage evidence (decision
+0007). The FFT accuracy evidence comes from simulation.**
+
+The operator selected the 256-point growth and scaling schedule on 2026-12-06
+(#163, decision [0006](spec/decisions/0006-growth-schedule.md)) and ratified it
+on 2026-12-10 after the EE and market reviews on
+[PR #266](https://github.com/2AMLogic/sky130-dsp-fft/pull/266#pullrequestreview-6287263477).
+The 2026-11-30 ratification of decision [0007](spec/decisions/0007-storage-evidence.md)
+in PR #191 covered the Storage row's evidence citation, as recorded in
+[`spec/README.md`](spec/README.md).
+
+On `main`: the project's own Apache-2.0 generator
 ([`rtl/gen/`](rtl/gen/), decisions
 [0001](spec/decisions/0001-generator.md) and
 [0004](spec/decisions/0004-fft-architecture-survey.md)), generated RTL and a
 streaming wrapper, a sky130 gate-level netlist ([`netlist/`](netlist/), [`synth/`](synth/)),
 and a cocotb bench that checks the RTL bit-exactly against the reference
-model in simulation. SQNR is met on the *placeholder* growth schedule only
-(simulated, [`measurements/fft256-smoke.json`](measurements/fft256-smoke.json)). There is no layout,
-no timing closure and no silicon.
+model in simulation. The 256-point smoke simulation meets the SQNR target on
+the selected schedule ([`measurements/fft256-smoke.json`](measurements/fft256-smoke.json)).
+There is no layout, no timing closure and no silicon.
 
 **T1 status.** Graded by `klt signoff`, not restated here: see the verdict of
 record [`manifests/sky130-dsp-fft.signoff.json`](manifests/sky130-dsp-fft.signoff.json)
@@ -67,7 +71,10 @@ parameters".
 - **Memory**: v1 uses register/flop storage. Compiled SRAM macros are a
   later spec change, not a v1 dependency.
 
-## Target specification (PROPOSED, not ratified: only the storage-evidence decision 0007 is ratified, via PR #191 on 2026-11-30) — full spec in [`spec/spec.md`](spec/spec.md)
+## Target specification (proposed)
+
+The full [specification](spec/spec.md) remains proposed. Its selected 256-point
+growth schedule (0006) and storage evidence (0007) have been ratified.
 
 | Parameter | Target | Fallback | Stretch |
 |---|---|---|---|
@@ -86,10 +93,9 @@ figure.
 Maturity ladder: generator chosen and pinned → spec ratified → generated
 RTL bit-exact against the reference model → numerics meet the SQNR target
 → layout DRC/LVS-clean → timing closed across corners → shuttle seat →
-measured silicon. **Current position: generated RTL bit-exact against the model in simulation;
-spec proposed, not ratified (storage-evidence decision 0007 ratified via PR #191); growth
-schedule still a placeholder (open target); no layout (held, #17), no timing closure, no
-silicon.**
+measured silicon. **The generated RTL matches the model bit-exactly in simulation
+on the selected 256-point schedule (0006). The full spec remains proposed.
+Layout is on hold (#17), with timing closure and silicon still ahead.**
 
 ## Repo layout
 
