@@ -50,10 +50,9 @@ klt 0.8.0: **3 of 11 met**.
 | 10 | Repo hygiene | met | `manifests/item10-attestation-24.json` |
 | 11 | Power delivery (structural) | unmet | #20, behind #17 |
 
-Evidence pointers refreshed 2026-12-10 (`main` @ `730b1db`, after issue #269's
-item 10 `-24` supersession; item 9 stays at `-13`) to the live
-attestations the manifest and signoff record cite; the header's 2026-11-13
-snapshot still dates the measurements.
+PR [#282](https://github.com/2AMLogic/sky130-dsp-fft/pull/282) updated the
+item 10 evidence pointer from `-23` to `-24` on 2026-12-10. Item 9 uses `-13`.
+The 2026-11-13 snapshot in the header dates the measurements.
 
 ## Now
 

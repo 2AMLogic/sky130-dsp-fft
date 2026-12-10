@@ -38,7 +38,7 @@
         "role": "hygiene",
         "path": "README.md",
         "passed": true,
-        "content_hash": "sha256:60fc9b87849e44f2e6c853d98bd8b46d8371e2ebc0e8e96b83da9ceac963669d"
+        "content_hash": "sha256:d14a7b7135b090d706d747306d1070963f8222ece43cc896355a42d01fbcaa75"
       },
       {
         "check": "present",
@@ -184,7 +184,7 @@
         "path": "manifests/item10-inventory-24.json",
         "scope": "repo"
       },
-      "content_hash": "sha256:6ef0fdb24eea452f74d3f2fbbc147ccb9330fa0a13ce4f2d8e0501e64c4bd5ef"
+      "content_hash": "sha256:6060b5c44cfecb15c018ce95b4abd12d797ec00f4248c4e2b286ed264fb98cb7"
     }
   }
 }
