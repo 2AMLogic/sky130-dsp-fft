@@ -85,26 +85,31 @@ Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 (today: 11 items, 3 `met` — items 1, 9 and 10 — and 8 `unmet`, each with a
 stated reason in the same record).
 
-Item 1 is cited from `item1-attestation-5.json`, generated from
-`item1-inventory-5.json` (RTL generator, parameter file, generated RTL,
-streaming wrapper, synthesis request, and the derived gate-level netlist with
-its freshness checks). The superseded files are
-recorded evidence and stay unchanged. Item 1 attests under
+Item 1 is cited from `item1-attestation-6.json`, generated from
+`item1-inventory-6.json` (RTL generator, parameter file, generated RTL,
+streaming wrapper, two synthesis requests, and the two derived gate-level
+netlists with their freshness checks: the timing-unconstrained pair, and
+since issue #165 the clock-constrained pair beside it). The superseded files
+are recorded evidence and stay unchanged. Item 1 attests under
 `klayout-tools==0.9.0` (see the two-pin note in "Regenerate"): its netlist
 freshness check needs `klt synthesize --netlist --skip-deck`, which the
 `0.8.0` CI pin does not provide. The committed envelope was generated and
 re-verified under the released pin. Its netlist freshness check shells out to a
-bare `klt` resolved from `PATH`, so put the pinned `klt` first on `PATH` (for
-example a venv with `klayout-tools==0.9.0`) when generating or checking, or the
-recorded outcome comes from whichever `klt` is installed on the host:
+bare `klt` resolved from `PATH`, and the attestation removes its own
+environment's `bin` directory from that `PATH`, so put a `klt` 0.9.0 on `PATH`
+from outside the environment the attestation runs in (for example a venv with
+`klayout-tools==0.9.0`, or a symlink to the `uvx` environment's `klt`) when
+generating or checking. The recorded outcome otherwise comes from whichever
+`klt` is installed on the host, and a klt built from main after 0.10.0 reads
+both netlists `drifted` (klayout-tools#9738):
 
 ```console
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-5.json \
-    -o manifests/item1-attestation-5.json
+    --inventory manifests/item1-inventory-6.json \
+    -o manifests/item1-attestation-6.json
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-5.json \
-    --check manifests/item1-attestation-5.json
+    --inventory manifests/item1-inventory-6.json \
+    --check manifests/item1-attestation-6.json
 ```
 
 Item 9 is cited from `item9-attestation-13.json`, generated from
