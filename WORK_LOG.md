@@ -5,6 +5,12 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-10
+
+- **PR #281**: feat(layout): add low-utilization klt place-and-route request and flow
+- **PR #266**: docs: mark the 0006 growth schedule as selected in spec, ROADMAP and decision record
+- **Issue #163** (closed): Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise)
+
 ### 2026-12-08
 
 - **PR #279**: chore(spec): gate signoff CI on projection tests; note item 6 blocker
