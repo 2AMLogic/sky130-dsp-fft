@@ -41,15 +41,10 @@ trap 'exit 143' TERM
 
 status=0
 for corner in $corners; do
-    python3 - timing/probe-paths.tcl "$stage/probe.tcl" "$netlist" "$libdir" "$corner" "$detail" <<'PY'
-import sys
-src = open(sys.argv[1]).read()
-for key, val in zip(("NETLIST", "LIBDIR", "CORNER", "DETAIL"), sys.argv[3:]):
-    src = src.replace("@%s@" % key, val)
-open(sys.argv[2], "w").write(src)
-PY
     echo "PROBE_CORNER	$corner" >>"$out"
-    openroad -no_init -exit "$stage/probe.tcl" >>"$out" 2>&1 || status=$?
+    FFT_PROBE_NETLIST="$netlist" FFT_PROBE_LIBDIR="$libdir" \
+        FFT_PROBE_CORNER="$corner" FFT_PROBE_DETAIL="$detail" \
+        openroad -no_init -exit timing/probe-paths.tcl >>"$out" 2>&1 || status=$?
 done
 
 if [ "$detail" = 1 ] || [ "$status" -ne 0 ]; then

@@ -1,11 +1,12 @@
-read_liberty @LIBDIR@/lib/sky130_fd_sc_hd__@CORNER@.lib
-read_lef @LIBDIR@/techlef/sky130_fd_sc_hd__nom.tlef
-read_lef @LIBDIR@/lef/sky130_fd_sc_hd.lef
-read_verilog @NETLIST@
+set libdir $::env(FFT_PROBE_LIBDIR)
+read_liberty [file join $libdir lib sky130_fd_sc_hd__$::env(FFT_PROBE_CORNER).lib]
+read_lef [file join $libdir techlef sky130_fd_sc_hd__nom.tlef]
+read_lef [file join $libdir lef sky130_fd_sc_hd.lef]
+read_verilog $::env(FFT_PROBE_NETLIST)
 link_design fft256_stream
 set_cmd_units -time ns -capacitance pF
 create_clock -name clk -period 20.0 [get_ports clk]
-set detail @DETAIL@
+set detail $::env(FFT_PROBE_DETAIL)
 
 proc under {pins pattern} {
     set out {}

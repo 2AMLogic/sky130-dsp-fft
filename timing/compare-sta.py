@@ -7,17 +7,17 @@ timing-unconstrained netlist); the successor is
 under a 20 ns clock target). The before/after tables in `timing/README.md`
 are this script's output, not hand-copied numbers.
 
-Before comparing, the script refuses a report whose assumptions differ from
-the baseline's (ideal 20 ns clock on `clk`, no I/O delays, no wire-load
-override, no parasitics), a netlist that is not the one its synthesis report
-hashed, a mapping delay target that is not the one expected, a corner set
-that is not the one the pinned PDK ships, or any corner that is not
-`constrained`. It exits 1 when such a check fails; the timing verdict itself
-(met or missed) is a result and does not change the exit status.
+Before comparing, the script checks both requests (20 ns clock on `clk`, no
+I/O delays), the reports' assumptions (ideal clock, no wire-load override or
+parasitics), and that STA and synthesis identify the expected netlist and
+mapping target. Each report must cover exactly the pinned PDK's corners,
+with matching Liberty names and hashes, and report 36 unconstrained
+endpoints and no unclocked registers at every constrained corner. It exits
+1 when a check fails; the timing verdict does not change the exit status.
 
 Run from anywhere: python3 timing/compare-sta.py
 Needs the sky130A PDK at the revision `verification/toolchain.json` pins,
-under $PDK_ROOT (default ~/.ciel), to read the shipped corner list.
+under $PDK_ROOT (default ~/.ciel), to read the shipped Liberty files.
 """
 
 import hashlib
@@ -38,6 +38,10 @@ REPORTS = (
      "synth/fft256.clk20ns.synth.report.json", 20000),
 )
 
+# Only these constraints are intended; an added I/O delay changes the analysis.
+REQUEST_CONSTRAINTS = {"clock_port": "clk", "clock_period_ns": 20.0}
+COVERAGE_COUNTS = {"unconstrained_endpoints": 36, "unclocked_registers": 0}
+
 ASSUMPTIONS = {
     "status": "ok",
     "engine": "openroad",
@@ -54,18 +58,26 @@ ASSUMPTIONS = {
 }
 
 
-def sha256(relpath):
-    return hashlib.sha256((ROOT / relpath).read_bytes()).hexdigest()
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def shipped_corners():
-    toolchain = json.loads((ROOT / "verification/toolchain.json").read_text())
-    libdir = (Path(os.environ.get("PDK_ROOT", Path.home() / ".ciel"))
-              / "ciel/sky130/versions" / toolchain["pdk"]["revision"]
-              / "sky130A/libs.ref/sky130_fd_sc_hd/lib")
-    prefix, suffix = "sky130_fd_sc_hd__", ".lib"
-    return {p.name[len(prefix):-len(suffix)] for p in libdir.glob(prefix + "*" + suffix)
-            if not p.name.endswith("_ccsnoise" + suffix)}
+def pinned_liberties(failures, pdk):
+    libdir = (Path(os.environ.get("PDK_ROOT") or Path.home() / ".ciel")
+              / "ciel" / pdk["name"] / "versions" / pdk["revision"]
+              / pdk["variant"] / "libs.ref" / pdk["library"] / "lib")
+    prefix = pdk["library"] + "__"
+    by_corner = {}
+    for path in sorted(libdir.glob(prefix + "*.lib")):
+        if path.stem.endswith("_ccsnoise"):
+            continue
+        try:
+            digest = "sha256:" + sha256(path)
+        except OSError as exc:
+            check(failures, False, f"cannot read {path}: {exc}")
+            continue
+        by_corner[path.stem.removeprefix(prefix)] = (path.stem, digest)
+    return by_corner
 
 
 def check(failures, ok, what):
@@ -81,11 +93,15 @@ def num(value, digits):
 def load(failures):
     reports = {}
     for label, report_path, netlist, synth_path, target_ps in REPORTS:
+        request_path = report_path.removesuffix(".report.json") + ".request.json"
+        request = json.loads((ROOT / request_path).read_text())
+        check(failures, request.get("constraints") == REQUEST_CONSTRAINTS,
+              f"{label}: request constraints specify only a 20 ns clock on clk (no I/O delays)")
         report = json.loads((ROOT / report_path).read_text())
         for key, expected in ASSUMPTIONS.items():
             check(failures, report.get(key) == expected,
                   f"{label}: {key} is {json.dumps(expected)}")
-        digest = sha256(netlist)
+        digest = sha256(ROOT / netlist)
         check(failures, report["verilog_path"]["path"] == netlist,
               f"{label}: report timed {netlist}")
         check(failures, report["provenance"]["input"]["content_hash"] == "sha256:" + digest,
@@ -102,18 +118,42 @@ def load(failures):
 
 
 def corners_by_name(failures, reports):
-    shipped = shipped_corners()
+    pdk = json.loads((ROOT / "verification/toolchain.json").read_text())["pdk"]
+    shipped = pinned_liberties(failures, pdk)
     check(failures, len(shipped) == 16, f"the pinned PDK ships 16 corners ({len(shipped)} found)")
     result = {}
     for label, report in reports.items():
+        recorded_pdk = report["provenance"].get("pdk") or {}
+        check(failures, recorded_pdk.get("name") == pdk["variant"]
+              and recorded_pdk.get("version") == "open_pdks " + pdk["revision"],
+              f"{label}: report identifies the pinned {pdk['variant']} PDK revision")
         corners = {c["corner"]: c for c in report["corners"]}
         result[label] = corners
-        check(failures, set(corners) == shipped, f"{label}: corner set is the shipped set")
+        check(failures, corners.keys() == shipped.keys() and len(corners) == len(report["corners"]),
+              f"{label}: each shipped corner is reported exactly once")
         check(failures, set(SIGNOFF) <= set(corners), f"{label}: the three signoff corners are reported")
         check(failures, all(c["timing_status"] == "constrained" for c in corners.values()),
               f"{label}: timing_status is constrained at every corner")
         check(failures, all(c["engine_log"]["returncode"] == 0 for c in corners.values()),
               f"{label}: every corner's engine run exited 0")
+        for name, corner in corners.items():
+            context = f"{label}: {name}"
+            coverage = corner.get("constraint_completeness") or {}
+            check(failures, coverage.get("status") == "incomplete",
+                  f"{context} constraint completeness is incomplete (no I/O delays)")
+            for field, expected in COVERAGE_COUNTS.items():
+                metric = coverage.get(field) or {}
+                count = metric.get("count")
+                check(failures, metric.get("status") == "ok"
+                      and type(count) is int and count == expected,
+                      f"{context} {field} count is available and equals {expected}")
+            if name in shipped:
+                expected_name, expected_hash = shipped[name]
+                deck = corner.get("deck") or {}
+                check(failures, deck.get("name") == expected_name,
+                      f"{context} Liberty name is {expected_name}")
+                check(failures, deck.get("content_hash") == expected_hash,
+                      f"{context} Liberty SHA-256 matches the pinned library file")
     return result
 
 

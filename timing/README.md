@@ -25,15 +25,19 @@ under the cwd, klayout-tools#5753):
 ```
 ./timing/run-sta.sh                 # baseline: both reports
 ./timing/run-sta-clk20ns.sh         # successor: its one report (about 4 minutes)
-python3 timing/compare-sta.py       # before/after tables from the three reports
+python3 timing/compare-sta.py       # before/after tables from the two all-corner reports
 timing/probe-paths.sh               # worst setup path per register-input class; max-capacitance violators
 ```
 
-`compare-sta.py` exits non-zero if a report's assumptions differ from the
-baseline's, if a netlist is not the one its synthesis report hashed, if a
-mapping delay target is not the expected one, if the corner set is not the 16
-the pinned PDK ships, or if any corner is not `constrained`. The tables under
-"Successor results" are its output.
+`compare-sta.py` checks both requests and reports before printing the tables.
+Both requests must specify only a 20 ns clock on `clk`. Every corner must
+report `constrained` timing with 36 unconstrained I/O endpoints and no
+unclocked registers. The checker verifies the netlist hashes and synthesis
+targets and matches each reported Liberty name and SHA-256 to the actual
+file in the pinned PDK under `$PDK_ROOT` (default `~/.ciel`). The tables under
+"Successor results" are its output. Run the regression tests, including the
+I/O delay and mismatched-deck negative controls, with
+`python3 -m unittest discover -s timing` (no PDK needed for the tests).
 
 Tool versions used for the committed reports (also recorded in the scripts
 and in each report's `provenance`):
