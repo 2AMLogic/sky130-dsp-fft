@@ -43,7 +43,7 @@ klt 0.8.0: **3 of 11 met**.
 
 | # | Item | State | Where the work is |
 |---|---|---|---|
-| 1 | Design sources | met | `manifests/item1-attestation-6.json` |
+| 1 | Design sources | met | `manifests/item1-attestation-7.json` |
 | 2 | Layout | unmet | #17, waiting on a decision (below) |
 | 3 | DRC clean | unmet | #18, behind #17 |
 | 4 | LVS clean | unmet | #19, behind #17 |
@@ -51,13 +51,15 @@ klt 0.8.0: **3 of 11 met**.
 | 6 | Monte Carlo evidence | unmet | no issue; the spec declares no statistical row |
 | 7 | Post-layout verification | unmet | no issue; needs the routed netlist and SDF |
 | 8 | Characterization report | unmet | no issue; needs items 5 and 7 |
-| 9 | Testbenches shipped | met | `manifests/item9-attestation-13.json` |
+| 9 | Testbenches shipped | met | `manifests/item9-attestation-14.json` |
 | 10 | Repo hygiene | met | `manifests/item10-attestation-24.json` |
 | 11 | Power delivery (structural) | unmet | #20, behind #17 |
 
 PR [#282](https://github.com/2AMLogic/sky130-dsp-fft/pull/282) updated the
 item 10 evidence pointer from `-23` to `-24` on 2026-12-10; #165 moved item 1
-to `-6` the same day with its clock-constrained pair. Item 9 uses `-13`.
+to `-6` the same day with its clock-constrained pair, and #286 moved item 1
+to `-7` and item 9 to `-14` (the generator's `pipeline=2` setting and the
+streaming bench's second run).
 The 2026-11-13 snapshot in the header dates the measurements.
 
 ## Now
@@ -117,8 +119,11 @@ numbering is kept stable so the Next section's "after Now 1" still resolves.
   `timing/fft256.clk20ns.sta.report.json` carries the 16-corner `klt sta`
   result. The 20 ns mapping target does not move the miss: the enable net's
   fanout (klayout-tools#9737) and the unpipelined twiddle ROM to multiplier
-  path (#286) limit the netlist. Both are filed; closing 50 MHz waits on
-  them.
+  path (#286) limit the netlist. #286 is delivered as the opt-in
+  `pipeline=2` setting (`rtl/params/fft256.pipeline2.params`): it moves the
+  worst multiplier or stage register path at `ss_100C_1v60` from −17.532 to
+  −9.826 ns, and the multiplier's accumulator add is what remains of that
+  class (#288). Closing 50 MHz waits on klayout-tools#9737 and #288.
 
 ## Later
 

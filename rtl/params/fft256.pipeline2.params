@@ -1,0 +1,23 @@
+# 256-point radix-2^2 SDF parameters with pipeline=2 (schema: rtl/README.md).
+# The schedule of record (rtl/params/fft256.params: stage_widths=17,...,24,
+# twiddle_width=16, decision 0006) with the twiddle ROM to complex multiplier
+# path registered (issue #286): every multiplier is a three-stage enabled
+# pipeline, so the first valid output arrives 529 accepted samples after the
+# first input instead of 523. The arithmetic, and the model's output, are
+# those of pipeline=1.
+# This is the opt-in setting, not the production parameter file:
+# rtl/generated and the committed netlists are pipeline=1. The RTL is
+# generated into a scratch directory by timing/exercise-params.sh and by the
+# streaming bench (verification/test_fft256_stream.py).
+size=256
+architecture=r22sdf
+direction=forward
+input_width=16
+output_width=16
+stage_widths=17,18,19,20,21,22,23,24
+twiddle_width=16
+complex_mult=3mult
+rounding=convergent
+output_order=natural
+pipeline=2
+stall=1

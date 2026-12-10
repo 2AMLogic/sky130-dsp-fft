@@ -150,31 +150,76 @@ _STAGE_RED = _STAGE_HEAD + """\
 
 """ + (_STAGE_TAIL % {"r": "qr", "i": "qi"})
 
-# The arithmetic core shared verbatim by both complex-multiplier templates
-# (issue #197): the three-product and four-product schedules feeding both
-# accumulators into the rounders. The templates differ only around it --
-# ports, widths, the shift S and the output registers -- so an arithmetic
-# fix lands here once for every schedule.
-_CMUL_CORE = """\
+# The complex product's two schedules (issue #197): the operand pre-adders,
+# the products as (name, expression) pairs written over the operands a_re,
+# a_im, w_re and w_im, and the two accumulators. Every complex-multiplier
+# text is assembled from these -- products combinational or registered -- so
+# an arithmetic fix lands here once for every schedule and pipeline depth.
+_M3 = (
+    "      wire signed [W:0]  sa = {a_re} + {a_im};\n"
+    "      wire signed [TW:0] dw = {w_im} - {w_re};\n"
+    "      wire signed [TW:0] sw = {w_re} + {w_im};\n",
+    (("k1", "{w_re} * sa"), ("k2", "{a_re} * dw"), ("k3", "{a_im} * sw")),
+    ("k1 - k3", "k1 + k2"))
+_M4 = (
+    "",
+    (("m1", "{a_re} * {w_re}"), ("m2", "{a_im} * {w_im}"),
+     ("m3", "{a_re} * {w_im}"), ("m4", "{a_im} * {w_re}")),
+    ("m1 - m2", "m3 + m4"))
+_OPERANDS = dict(a_re="a_re", a_im="a_im", w_re="w_re", w_im="w_im")
+_REGISTERED = dict(a_re="ar", a_im="ai", w_re="wr", w_im="wi")
+
+# pipeline 2, register stage 1 of the multiplier (issue #286): the twiddle
+# and the sample it multiplies, taken together under the same enable, so the
+# twiddle address logic and ROM never share a clock with the arithmetic.
+_CMUL_OPERANDS = """\
+  reg signed [W-1:0] ar;
+  reg signed [W-1:0] ai;
+  reg signed [TW-1:0] wr;
+  reg signed [TW-1:0] wi;
+  always @(posedge clk) if (en) begin
+    ar <= a_re;
+    ai <= a_im;
+    wr <= w_re;
+    wi <= w_im;
+  end
+"""
+
+
+def _cmul_core(registered):
+    """The arithmetic core shared by every complex-multiplier text (issue
+    #197): both schedules feeding the accumulators into the rounders, so an
+    arithmetic fix lands here once for every schedule. The products are
+    wires, or with `registered` (pipeline 2, issue #286) enabled registers:
+    register stage 2 of the multiplier, the accumulators and rounders
+    reading them in the next clock. Product widths and rounding are the
+    same either way."""
+    operands = _REGISTERED if registered else _OPERANDS
+
+    def schedule(pre, products, acc):
+        text = pre.format(**operands)
+        if registered:
+            text += "".join("      reg signed [PW-1:0] %s;\n" % name
+                            for name, _ in products)
+            text += "      always @(posedge clk) if (en) begin\n"
+            text += "".join("        %s <= %s;\n" % (name, expr.format(**operands))
+                            for name, expr in products)
+            text += "      end\n"
+        else:
+            text += "".join("      wire signed [PW-1:0] %s = %s;\n"
+                            % (name, expr.format(**operands))
+                            for name, expr in products)
+        return text + ("      assign acc_re = %s;\n"
+                       "      assign acc_im = %s;\n" % acc)
+
+    return (_CMUL_OPERANDS if registered else "") + """\
   wire signed [PW-1:0] acc_re;
   wire signed [PW-1:0] acc_im;
   generate
     if (MULT3 != 0) begin : g_m3
-      wire signed [W:0]  sa = a_re + a_im;
-      wire signed [TW:0] dw = w_im - w_re;
-      wire signed [TW:0] sw = w_re + w_im;
-      wire signed [PW-1:0] k1 = w_re * sa;
-      wire signed [PW-1:0] k2 = a_re * dw;
-      wire signed [PW-1:0] k3 = a_im * sw;
-      assign acc_re = k1 - k3;
-      assign acc_im = k1 + k2;
+""" + schedule(*_M3) + """\
     end else begin : g_m4
-      wire signed [PW-1:0] m1 = a_re * w_re;
-      wire signed [PW-1:0] m2 = a_im * w_im;
-      wire signed [PW-1:0] m3 = a_re * w_im;
-      wire signed [PW-1:0] m4 = a_im * w_re;
-      assign acc_re = m1 - m2;
-      assign acc_im = m3 + m4;
+""" + schedule(*_M4) + """\
     end
   endgenerate
   wire signed [PW-S-1:0] r_re;
@@ -183,32 +228,15 @@ _CMUL_CORE = """\
   fft_rnd #(.W(PW), .S(S), .CONV(1)) u_ri (.x(acc_im), .y(r_im));
 """
 
-_CMUL = """\
-// Twiddles are signed TW-bit fixed point with TW-2 fractional bits.
-module fft_cmul #(
-    parameter W = 18, parameter TW = 16, parameter MULT3 = 0, parameter PIPE = 0
-) (
-    input clk, input en,
-    input  signed [W-1:0]  a_re, input signed [W-1:0] a_im,
-    input  signed [TW-1:0] w_re, input signed [TW-1:0] w_im,
-    output signed [W-1:0]  p_re, output signed [W-1:0] p_im
-);
-  localparam PW = W + TW + 2;
-  localparam S = TW - 2;
-""" + _CMUL_CORE + """\
-  reg signed [W-1:0] o_re;
-  reg signed [W-1:0] o_im;
-  always @(posedge clk) if (en) begin
-    o_re <= r_re[W-1:0];
-    o_im <= r_im[W-1:0];
-  end
-  assign p_re = (PIPE != 0) ? o_re : r_re[W-1:0];
-  assign p_im = (PIPE != 0) ? o_im : r_im[W-1:0];
-endmodule
-"""
 
-_CMUL_RED = """\
-// Twiddles are signed TW-bit fixed point with TW-2 fractional bits.
+_CMUL_COMMENT = "// Twiddles are signed TW-bit fixed point with TW-2 fractional bits.\n"
+_CMUL_PIPE2_COMMENT = """\
+// pipeline 2 (issue #286): a three-stage enabled pipeline -- the operands,
+// the products, the rounded result. Its three enabled clocks of latency are
+// part of the stage timing constants in fft<size>; the arithmetic is the
+// pipeline 1 core's.
+"""
+_CMUL_RED_COMMENT = """\
 // Mid-pipeline width reduction (model _reduce, issue #162): the butterfly
 // result arrives W = WI+1 bits wide (the fft_sdf_stage wide pass-through)
 // and this multiplier performs the single combined rounding -- convergent
@@ -216,27 +244,55 @@ _CMUL_RED = """\
 // down to the reduced width OW. Rounding the operand down to OW before the
 // multiply and the product by TW-2 after would round twice and diverge
 // from the model on ties.
+"""
+
+# The module around the core; the templates differ only in `comment` and
+# the substitutions (parameter list, output width, shift S), so a port or
+# output-register fix lands here once for every multiplier text. `gap` is
+# the plain template's legacy column alignment.
+_CMUL_MODULE = """\
 module fft_cmul #(
-    parameter W = 19, parameter OW = 18, parameter TW = 16, parameter MULT3 = 0, parameter PIPE = 0
+    parameter %(params)s
 ) (
     input clk, input en,
     input  signed [W-1:0]  a_re, input signed [W-1:0] a_im,
     input  signed [TW-1:0] w_re, input signed [TW-1:0] w_im,
-    output signed [OW-1:0] p_re, output signed [OW-1:0] p_im
+    output signed [%(out)s-1:0]%(gap)s p_re, output signed [%(out)s-1:0] p_im
 );
   localparam PW = W + TW + 2;
-  localparam S = TW - 2 + W - OW;
-""" + _CMUL_CORE + """\
-  reg signed [OW-1:0] o_re;
-  reg signed [OW-1:0] o_im;
+  localparam S = %(s)s;
+%(core)s\
+  reg signed [%(out)s-1:0] o_re;
+  reg signed [%(out)s-1:0] o_im;
   always @(posedge clk) if (en) begin
-    o_re <= r_re[OW-1:0];
-    o_im <= r_im[OW-1:0];
+    o_re <= r_re[%(out)s-1:0];
+    o_im <= r_im[%(out)s-1:0];
   end
-  assign p_re = (PIPE != 0) ? o_re : r_re[OW-1:0];
-  assign p_im = (PIPE != 0) ? o_im : r_im[OW-1:0];
+  assign p_re = (PIPE != 0) ? o_re : r_re[%(out)s-1:0];
+  assign p_im = (PIPE != 0) ? o_im : r_im[%(out)s-1:0];
 endmodule
 """
+
+
+def _cmul_module(red, pipe2):
+    """fft_cmul: the reduction-capable multiplier (`red`: parameter OW, the
+    combined rounding) or the plain one, around the combinational core or
+    the pipeline 2 one."""
+    comment = _CMUL_COMMENT
+    if pipe2:
+        comment += _CMUL_PIPE2_COMMENT
+    if red:
+        comment += _CMUL_RED_COMMENT
+    return comment + _CMUL_MODULE % {
+        "params": "W = 19, parameter OW = 18, parameter TW = 16, parameter "
+                  "MULT3 = 0, parameter PIPE = 0" if red else
+                  "W = 18, parameter TW = 16, parameter MULT3 = 0, parameter "
+                  "PIPE = 0",
+        "out": "OW" if red else "W",
+        "gap": " " if not red else "",
+        "s": "TW - 2 + W - OW" if red else "TW - 2",
+        "core": _cmul_core(pipe2)}
+
 
 _REORDER = """\
 // Ping-pong reorder buffer: bit-reversed write order, natural read order.
@@ -370,6 +426,11 @@ def _top(p, nb):
     cur, wcur = "in", iw
     t = 0
     _, cmul_wide = _reduction_kinds(p)
+    # Enabled clocks a sample spends in a stage's output register, and in a
+    # twiddle multiplier: its output register alone (pipeline 0 or 1) or its
+    # three-stage pipeline (pipeline 2, issue #286).
+    sreg = 1 if pipe else 0
+    mreg = 3 if pipe == 2 else sreg
     for i, (w, drop, mul) in enumerate(_stage_drops(p)):
         d = n >> (i + 1)
         lgd = nb - 1 - i
@@ -390,10 +451,10 @@ def _top(p, nb):
         a("  wire signed [%d:0] s%d_re, s%d_im;" % (ws - 1, i, i))
         half = "idx%d[%d]" % (i, lgd + 1) if odd else "1'b0"
         a("  fft_sdf_stage #(.WI(%d), .W(%d), .D(%d), .ROT(%d), .PIPE(%d)) u_s%d (" % (
-            wcur, ws, d, 1 if odd else 0, pipe, i))
+            wcur, ws, d, 1 if odd else 0, sreg, i))
         a("      .clk(clk), .en(en), .phase(idx%d[%d]), .half(%s)," % (i, lgd, half))
         a("      .in_re(%s_re), .in_im(%s_im), .out_re(s%d_re), .out_im(s%d_im));" % (cur, cur, i, i))
-        t += d + pipe
+        t += d + sreg
         cur, wcur = "s%d" % i, ws
         if mul:
             pr = i // 2
@@ -418,13 +479,13 @@ def _top(p, nb):
                 a("  fft_cmul #(.W(%d), .OW(%d), .TW(%d), .MULT3(%d), "
                   ".PIPE(%d)) u_m%d (" % (
                       ws, w, tw, 1 if p["complex_mult"] == "3mult" else 0,
-                      pipe, i))
+                      sreg, i))
             else:
                 a("  fft_cmul #(.W(%d), .TW(%d), .MULT3(%d), .PIPE(%d)) u_m%d (" % (
-                    w, tw, 1 if p["complex_mult"] == "3mult" else 0, pipe, i))
+                    w, tw, 1 if p["complex_mult"] == "3mult" else 0, sreg, i))
             a("      .clk(clk), .en(en), .a_re(s%d_re), .a_im(s%d_im)," % (i, i))
             a("      .w_re(tr%d), .w_im(ti%d), .p_re(m%d_re), .p_im(m%d_im));" % (i, i, i, i))
-            t += pipe
+            t += mreg
             cur = "m%d" % i
             wcur = w
     wl = sw[-1]
@@ -460,13 +521,14 @@ def generate(p):
     n = p["size"]
     nb = n.bit_length() - 1
     # The reduction-capable module texts are emitted only when a stage
-    # actually reduces, so regenerating an unreduced configuration (the
+    # actually reduces, and the registered multiplier only for pipeline 2,
+    # so regenerating an unreduced pipeline 0 or 1 configuration (the
     # production parameter file) stays byte-identical to the legacy
     # emission, shared module text included.
     stage_red, cmul_wide = _reduction_kinds(p)
     files = {
         "fft%d.v" % n: _top(p, nb),
-        "fft_cmul.v": _CMUL_RED if cmul_wide else _CMUL,
+        "fft_cmul.v": _cmul_module(cmul_wide, p["pipeline"] == 2),
         "fft_rnd.v": _RND,
         "fft_sdf_stage.v": _STAGE_RED if stage_red else _STAGE,
     }
