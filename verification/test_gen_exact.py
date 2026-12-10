@@ -12,12 +12,17 @@ pipeline 0/1, with the stimulus shape (4 frames fed, first 2 graded,
 random.Random(7)) inherited from it -- plus, since issue #162, the two
 equal-width growth schedules it was first reported on ("0002 reference
 point" and "half bit/stage" from measurements/schedule-sweep.json), whose
-stage-width transitions drop a growth bit mid-pipeline. A directed
-stimulus (run_directed) stresses the reduction with near-limit and tie
-values, and a standalone multiplier check (run_cmul_unit) pins the single
-combined rounding of twiddle fraction plus stage drop against two
-successive rounds. Run through `make gen-exact`. Exits non-zero on any
-mismatch, naming the configuration, frame and bin.
+stage-width transitions drop a growth bit mid-pipeline, and, since issue
+#286, six pipeline 2 configurations (the registered twiddle ROM to
+multiplier path): the ruled schedule in both output orders, the smallest
+size that has a multiplier, half bit/stage (its multipliers absorb a
+stage drop, so their single combined rounding must survive the product
+registers) and 4mult. A directed stimulus (run_directed) stresses the
+reduction with near-limit and tie values at pipeline 1 and pipeline 2,
+and a standalone multiplier check (run_cmul_unit) pins the single combined
+rounding of twiddle fraction plus stage drop against two successive
+rounds. Run through `make gen-exact`. Exits non-zero on any mismatch,
+naming the configuration, frame and bin.
 Environment: GEN_EXACT_PERTURB=<i> flips the LSB of one captured output
 component per configuration (negative control, used by gen-exact-negctl).
 Environment: GEN_EXACT_ROWS=<file> (e.g. measurements/schedule-sweep.json)
@@ -25,10 +30,11 @@ replaces the built-in list with every schedule row recorded in the file's
 first record (256-point, natural, pipeline 1) -- the issue #162 acceptance
 sweep; nothing in CI sets it.
 Environment: GEN_EXACT_PARAMS=<file> (issue #160) restricts the run to the
-single (256, natural, pipeline=1) configuration and takes every parameter --
-size, widths, output order -- from that parameter file instead of
+single (256, natural) configuration and takes every parameter -- size,
+widths, output order, pipeline -- from that parameter file instead of
 BASE/STAGE_WIDTHS: the decision-0006 candidate check, whose clean and
-perturbed runs are recorded in measurements/fft256-candidate.json.
+perturbed runs are recorded in measurements/fft256-candidate.json, and the
+pipeline=2 check on rtl/params/fft256.pipeline2.params.
 GEN_EXACT_ROWS and GEN_EXACT_PARAMS are mutually exclusive.
 """
 
@@ -55,14 +61,19 @@ MISMATCH_TEXT = "generated RTL output differs from bit-accurate model"
 # Same configurations the removed generator smoke test exercised, plus the
 # two equal-width schedules issue #162 reported (each drops growth bits:
 # the 0002 reference point on its stage A's, half bit/stage on its stage
-# B's including the final stage). Entries are (size, output_order,
-# pipeline, stage_widths, twiddle_width); None takes STAGE_WIDTHS[size]
-# and BASE, so the module globals stay a live override for callers.
-CONFIGS = ((16, "natural", 1, None, None), (16, "bitrev", 0, None, None),
-           (64, "natural", 1, None, None), (256, "natural", 1, None, None),
-           (256, "bitrev", 1, None, None), (4, "natural", 1, None, None),
-           (256, "natural", 1, "17,18,18,19,19,20,20,21", 16),
-           (256, "natural", 1, "17,17,18,18,19,19,20,20", 16))
+# B's including the final stage), plus pipeline 2 (issue #286). Entries are
+# (size, output_order, pipeline, stage_widths, twiddle_width, parameter
+# overrides); None takes STAGE_WIDTHS[size] and BASE, so the module globals
+# stay a live override for callers.
+CONFIGS = ((16, "natural", 1, None, None, {}), (16, "bitrev", 0, None, None, {}),
+           (64, "natural", 1, None, None, {}), (256, "natural", 1, None, None, {}),
+           (256, "bitrev", 1, None, None, {}), (4, "natural", 1, None, None, {}),
+           (256, "natural", 1, "17,18,18,19,19,20,20,21", 16, {}),
+           (256, "natural", 1, "17,17,18,18,19,19,20,20", 16, {}),
+           (256, "natural", 2, None, None, {}), (256, "bitrev", 2, None, None, {}),
+           (16, "natural", 2, None, None, {}), (64, "bitrev", 2, None, None, {}),
+           (256, "natural", 2, "17,17,18,18,19,19,20,20", 16, {}),
+           (256, "natural", 2, None, None, {"complex_mult": "4mult"}))
 STAGE_WIDTHS = {4: "17,18", 16: "17,18,19,20", 64: "17,18,19,20,21,22",
                 256: "17,18,19,20,21,22,23,24"}
 BASE = dict(size=256, architecture="r22sdf", direction="forward",
@@ -72,7 +83,7 @@ BASE = dict(size=256, architecture="r22sdf", direction="forward",
             output_order="natural", pipeline=1, stall=1)
 # With GEN_EXACT_PARAMS set, only this configuration runs, from that file.
 PARAMS_FILE = os.environ.get("GEN_EXACT_PARAMS")
-CANDIDATE_CONFIG = (256, "natural", 1, None, None)
+CANDIDATE_CONFIG = (256, "natural", 1, None, None, {})
 NFRAMES_FED = 4     # frames streamed into the DUT
 NFRAMES_GRADED = 2  # frames captured and compared
 
@@ -141,12 +152,13 @@ endmodule
 """
 
 
-def params_text(size, order, pipeline, widths=None, tw=None):
+def params_text(size, order, pipeline, widths=None, tw=None, over=None):
     d = dict(BASE)
     d.update(size=size, output_order=order, pipeline=pipeline,
              stage_widths=widths if widths is not None else STAGE_WIDTHS[size])
     if tw is not None:
         d["twiddle_width"] = tw
+    d.update(over or {})
     return "".join("%s=%s\n" % kv for kv in d.items())
 
 
@@ -181,8 +193,29 @@ def run_bench(d, label, ncap, perturb=None):
     return vals
 
 
-def simulate(size, order, pipeline, data, perturb, widths=None, tw=None):
-    """Generate the RTL for one configuration, simulate it in Icarus.
+def config_text(size, order, pipeline, widths, tw, over):
+    """The parameter text of one configuration: the GEN_EXACT_PARAMS file's
+    when it is set, else built from the arguments."""
+    if PARAMS_FILE is not None:
+        return Path(PARAMS_FILE).read_text()
+    return params_text(size, order, pipeline, widths, tw, over)
+
+
+def label_of(text, widths, tw, data):
+    """A configuration's name in the output, read from its parameter text."""
+    p = gen_params.parse_params(text)
+    label = f"size={p['size']} order={p['output_order']} pipeline={p['pipeline']}"
+    if p["complex_mult"] != "3mult":
+        label += f" {p['complex_mult']}"
+    if widths is not None:
+        label += f" widths={widths} tw={tw}"
+    if data is not None:
+        label += " directed"
+    return label
+
+
+def simulate(text, label, size, data, perturb):
+    """Generate the RTL for one parameter text, simulate it in Icarus.
 
     Returns (model, captured) where captured is the DUT output stream as
     [(out_re, out_im), ...] in stream order. Exits non-zero on a compile or
@@ -191,12 +224,7 @@ def simulate(size, order, pipeline, data, perturb, widths=None, tw=None):
     """
     n = size
     ncap = NFRAMES_GRADED * n
-    label = f"size={size} order={order} pipeline={pipeline}"
-    if widths is not None:
-        label += f" widths={widths} tw={tw}"
     with tempfile.TemporaryDirectory() as d:
-        text = (Path(PARAMS_FILE).read_text() if PARAMS_FILE is not None
-                else params_text(size, order, pipeline, widths, tw))
         pf = Path(d) / "p.params"
         pf.write_text(text)
         model = fixedpoint_model.FixedPointFFT.from_file(pf)
@@ -213,27 +241,26 @@ def simulate(size, order, pipeline, data, perturb, widths=None, tw=None):
 
 
 def run_config(size, order, pipeline, perturb, widths=None, tw=None,
-               data=None):
+               data=None, over=None):
     """One configuration: simulate and compare bit-exactly. True on mismatch.
 
     `data` overrides the random stimulus (the directed frames); `widths` /
-    `tw` override BASE for equal-width schedules. The captured stream is
+    `tw` override BASE for equal-width schedules and `over` any other
+    parameter (complex_mult). The captured stream is
     compared component for component against the model, so the delayed
     difference branch of every butterfly, the twiddled samples and the
     final stage pair are all graded directly.
     """
     n = size
     ncap = NFRAMES_GRADED * n
-    label = f"size={size} order={order} pipeline={pipeline}"
-    if widths is not None:
-        label += f" widths={widths} tw={tw}"
-    if data is None:
+    text = config_text(size, order, pipeline, widths, tw, over)
+    directed = data is not None
+    if not directed:
         rng = random.Random(7)
         data = [complex(rng.randint(-8000, 8000), rng.randint(-8000, 8000))
                 for _ in range(NFRAMES_FED * n)]
-    else:
-        label += " directed"
-    model, vals = simulate(size, order, pipeline, data, perturb, widths, tw)
+    label = label_of(text, widths, tw, data if directed else None)
+    model, vals = simulate(text, label, n, data, perturb)
     frames_re = np.array([int(z.real) for z in data[:ncap]],
                          dtype=np.int64).reshape(NFRAMES_GRADED, n)
     frames_im = np.array([int(z.imag) for z in data[:ncap]],
@@ -308,17 +335,19 @@ def _assert_directed_properties(data, n):
 
 def run_directed(perturb):
     """Directed stress of the mid-pipeline reduction: the crafted frames
-    through the same generate / Icarus / compare path as the random ones.
-    True on mismatch."""
+    through the same generate / Icarus / compare path as the random ones, at
+    pipeline 1 and at pipeline 2 (issue #286: the reduction-capable
+    multiplier with registered products). True on mismatch."""
     n = 256
     data = directed_data(n)
     _assert_directed_properties(data, n)
     failed = False
-    for widths, tw in DIRECTED:
-        failed |= run_config(n, "natural", 1,
-                             None if perturb is None
-                             else perturb % (NFRAMES_GRADED * n),
-                             widths, tw, data=data)
+    for pipeline in (1, 2):
+        for widths, tw in DIRECTED:
+            failed |= run_config(n, "natural", pipeline,
+                                 None if perturb is None
+                                 else perturb % (NFRAMES_GRADED * n),
+                                 widths, tw, data=data)
     return failed
 
 
@@ -440,11 +469,11 @@ def main():
     if PARAMS_FILE is not None:
         print(f"candidate parameter file: {PARAMS_FILE}")
     failed = False
-    for size, order, pipeline, widths, tw in configs:
+    for size, order, pipeline, widths, tw, over in configs:
         failed |= run_config(size, order, pipeline,
                              None if perturb is None
                              else perturb % (NFRAMES_GRADED * size),
-                             widths, tw)
+                             widths, tw, over=over)
     if PARAMS_FILE is None:
         failed |= run_directed(perturb)
         if perturb is None:
@@ -456,7 +485,8 @@ def main():
                  "at every configuration")
     print(f"generated RTL matches the bit-accurate model exactly at all "
           f"{len(configs)} configurations: "
-          + ", ".join(f"size={s} order={o} pipeline={p}" for s, o, p, _, _ in configs))
+          + ", ".join(label_of(config_text(*c), c[3], c[4], None)
+                      for c in configs))
 
 
 if __name__ == "__main__":

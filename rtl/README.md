@@ -5,6 +5,8 @@ Generated FFT RTL plus the project's own Apache-2.0 generator.
 - `gen/`: stdlib-only Python generator for a streaming radix-2² single-path
   delay feedback FFT (architecture: `spec/decisions/0004-fft-architecture-survey.md`).
 - `params/fft256.params`: the committed parameter file.
+- `params/fft256.pipeline2.params`: the same schedule at `pipeline=2`, the
+  opt-in setting of issue #286 (below); nothing committed is generated from it.
 - `generated/`: committed generator output. **Never hand-edit it**; change a
   parameter, the generator, or a wrapper, then regenerate.
 - `regen.sh`: `rtl/regen.sh [PARAMS]` rebuilds `generated/` (default
@@ -41,7 +43,7 @@ This schema is the contract with the model (#31); keep key names stable.
 | `complex_mult` | `3mult`, `4mult` | multiplier form |
 | `rounding` | `convergent`, `truncate` | final reduction (multiplier reductions are always convergent; `truncate` is floor) |
 | `output_order` | `natural`, `bitrev` | `natural` adds a ping-pong reorder buffer (2·size words) |
-| `pipeline` | 0, 1 | register after each butterfly and multiplier |
+| `pipeline` | 0, 1, 2 | 0: no register after the butterflies and multipliers; 1: one after each; 2: that, and each twiddle multiplier a three-stage enabled pipeline (below, issue #286) |
 | `stall` | 0, 1 | `en` port gating every register |
 
 `stage_widths` and `twiddle_width` in `params/fft256.params` are **placeholders**
@@ -58,6 +60,36 @@ active-high `rst`; frame 0 starts at the first enabled clock after reset
 reduction drops `stage_widths[-1] - output_width` LSBs, so output is scaled by
 2^-(that). Tests check structure, determinism and a loose double-precision DFT
 agreement in Icarus; bit-exact checking needs the model (#31).
+
+## Latency and `pipeline=2`
+
+`out_valid` follows the first input by the sum of the enabled clocks a sample
+passes: for the 256-point core, 255 delay-line clocks, 8 stage registers, the
+3 twiddle multipliers, and in natural order the 256-clock reorder buffer and
+the output register. A multiplier is 1 clock at `pipeline=1` (523 clocks in
+natural order, 267 bit-reversed: the spec's Latency row) and 3 at
+`pipeline=2` (529 and 273). The generator carries each setting through the
+stage timing constants of the top (`idx*`, `midx*`, `cw` and the `out_valid`
+count), so every sample, its twiddle and its phase controls stay aligned
+under `en`.
+
+`pipeline=2` registers the twiddle ROM to complex multiplier path (issue
+#286), the deepest combinational path at `pipeline=1`: each `fft_cmul`
+registers its operands (the twiddle and the sample it multiplies, together),
+then its products, then its rounded result as before. The arithmetic, the
+product widths and the single combined rounding of a multiplier that absorbs
+a stage drop are the `pipeline=1` core's, so the model is unchanged and the
+bit-exact checks pass as they are. `params/fft256.pipeline2.params` carries
+the setting on the schedule of record; its pre-route datapath timing is in
+`timing/README.md`. It is opt-in: `rtl/generated` and the committed netlists
+stay at `pipeline=1`, whose emission is byte for byte what it was before the
+setting existed.
+
+The setting's bit-exact coverage: `make -C verification gen-exact` (six
+`pipeline=2` configurations, and the directed reduction stress at
+`pipeline=2`) and `make -C verification fft-bench`, which runs its seven
+tests on the committed tree and then on fresh `pipeline=2` RTL with the
+first output asserted at 529 accepted inputs.
 
 ## Streaming wrapper and netlist
 

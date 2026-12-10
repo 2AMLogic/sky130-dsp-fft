@@ -102,9 +102,10 @@ def _validate(p):
     if p["output_width"] > sw[-1]:
         raise ParamError("output_width: %d exceeds the last stage width %d"
                          % (p["output_width"], sw[-1]))
-    for key in ("pipeline", "stall"):
-        if p[key] not in (0, 1):
-            raise ParamError("%s: must be 0 or 1" % key)
+    if p["stall"] not in (0, 1):
+        raise ParamError("stall: must be 0 or 1")
+    if p["pipeline"] not in (0, 1, 2):
+        raise ParamError("pipeline: must be 0, 1 or 2")
 
 
 def load_params(path):
