@@ -1,12 +1,12 @@
 # 256-point radix-2^2 SDF parameters (schema: rtl/README.md).
-# Decision 0006's RECOMMENDED schedule (spec/decisions/0006-growth-schedule.md,
-# Proposed): CONFIRM the committed placeholder row ("placeholder (1 bit/stage)"
-# in measurements/schedule-sweep.json). Widths are identical to
-# rtl/params/fft256.params; this file is the ruling-ready artifact that carries
-# the 0006 evidence identity (its own sha256 keys the model, bit-exact and
-# synthesis records in measurements/fft256-candidate.json). Nothing on main is
-# generated from this file, and rtl/params/fft256.params stays the schedule of
-# record until 0006 is ruled.
+# Decision 0006's evidence-identity file (spec/decisions/0006-growth-schedule.md).
+# 0006 is ruled: it selected the 1 bit/stage row of
+# measurements/schedule-sweep.json: stage_widths=17,...,24 and
+# twiddle_width=16. Widths are identical to rtl/params/fft256.params, which is
+# the schedule of record; this file carries the 0006 evidence identity (its own
+# sha256 keys the model, bit-exact and synthesis records in
+# measurements/fft256-candidate.json). Nothing on main is generated from this
+# file.
 # The runner-up ("half bit/stage", 17,17,18,18,19,19,20,20) is NOT committed
 # as a file: the generator cannot realize it bit-exactly today (see 0006 and
 # measurements/fft256-candidate.json).

@@ -30,6 +30,9 @@ jobs:
         with:
           python-version: "3.10"
 
+      - name: Spec projection matches spec.md (spec/test_fft_rows.py)
+        run: python3 -I -m unittest discover -s spec -p 'test_*.py'
+
       - name: Install pinned klt
         run: pip install klayout-tools==0.8.0
 
@@ -61,22 +64,15 @@ jobs:
           echo "Committed signoff record is fresh: it matches a fresh klt signoff run."
           python3 -c "import json; d=json.load(open('manifests/sky130-dsp-fft.signoff.json')); print('tier verdict of record:', d['tier'], '(T1 items met: %d/%d)' % (d['t1_met_count'], d['t1_item_count']))"
 
-      - name: Re-attest T1 item 10 and compare against the committed envelope
+      - name: Re-attest the cited T1 items 9 and 10 against their committed envelopes
+        # Fails on drift: an edited inventory, hygiene file or hashed testbench, or a
+        # changed check outcome. local_only checks are skipped here and carried with
+        # their committed outcome; rtl-ci.yml runs lint and the benches it covers on this runner.
+        # Pair paths come from the block manifest and each attestation's own `source`,
+        # so a supersession repoints nothing in this file.
         run: |
-          # Fails on drift: an edited inventory or hygiene file, or a changed
-          # check outcome. local_only checks (they need the verification
-          # toolchain) are skipped here and carried with their committed
-          # outcome; rtl-ci.yml runs lint and lint-negctl on this runner.
-          klt signoff --attest 10 \
-              --inventory manifests/item10-inventory-20.json \
-              --check manifests/item10-attestation-20.json
-
-      - name: Re-attest T1 item 9 and compare against the committed envelope
-        run: |
-          # Fails on drift: an edited inventory or hashed testbench. The
-          # local_only cold_start check (it needs Icarus and the cocotb venv)
-          # is skipped here and carried with its committed outcome;
-          # rtl-ci.yml runs the benches it covers on this runner.
-          klt signoff --attest 9 \
-              --inventory manifests/item9-inventory-11.json \
-              --check manifests/item9-attestation-11.json
+          for item in 9 10; do
+            att=$(python3 -c "import json,sys; print(json.load(open('manifests/sky130-dsp-fft.json'))['evidence'][sys.argv[1]]['file'])" "$item")
+            inv=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['source'])" "$att")
+            klt signoff --attest "$item" --inventory "$inv" --check "$att"
+          done

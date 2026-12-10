@@ -3,16 +3,28 @@
   "kind": "digital",
   "evidence": {
     "1": {
-      "file": "manifests/item1-attestation-3.json",
-      "content_hash": "sha256:410542a9c0c867733a86f52fed9c25d369b441092e71bda217e39ac75b20b25a"
+      "file": "manifests/item1-attestation-5.json",
+      "content_hash": "sha256:843f5c0caaffa590ffd8f3e055dab78265e5f32c5973bef3281040e364c1fadd"
     },
     "9": {
-      "file": "manifests/item9-attestation-11.json",
-      "content_hash": "sha256:8ff6965e088008986ef449db784792aa5ae6031737ea4c038ea396884d215878"
+      "file": "manifests/item9-attestation-13.json",
+      "content_hash": "sha256:bec59602e2fb8ca234d1cdec82f2d864663a1849483b7a9cf4d36a955e3b6a5a"
     },
     "10": {
-      "file": "manifests/item10-attestation-20.json",
-      "content_hash": "sha256:158fafa1813310998bddf983d7f06ca0a3f53c383a0bed008f409cbeae6436e1"
+      "file": "manifests/item10-attestation-23.json",
+      "content_hash": "sha256:b660187ed000c7080a914f23b98badc7cc3279013e47035ad6dcd662a173baa8"
+    },
+    "6.digital": {
+      "not_applicable": {
+        "spec": {
+          "file": "spec/fft-rows.json",
+          "content_hash": "sha256:62dc0f4d7feba78f03b077f67118c66359a758fab21cdb9c13e9073d006812b6"
+        },
+        "statement": {
+          "file": "spec/fft-not-statistical.json",
+          "content_hash": "sha256:a7e4e0e1507cb610b45d55f0c011f811cc1a741ca476c4434b4ad232882f2cde"
+        }
+      }
     }
   }
 }

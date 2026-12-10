@@ -31,7 +31,13 @@ module fft_rnd #(parameter W = 8, parameter S = 0, parameter CONV = 1) (
 endmodule
 """
 
-_STAGE = """\
+# The interface and timing text shared by both stage templates (issue #254):
+# header and ports, the delay line, and the shift-register and
+# output-register tail. The templates differ only in the butterfly between
+# the delay line and the shift register, and in the result the output
+# register feeds (br/bi plain, qr/qi reduced), so a port, delay-line or
+# register fix lands here once for every schedule.
+_STAGE_HEAD = """\
 module fft_sdf_stage #(
     parameter WI = 16, parameter W = 17, parameter D = 128,
     parameter ROT = 0, parameter PIPE = 0
@@ -40,22 +46,16 @@ module fft_sdf_stage #(
     input  signed [WI-1:0] in_re, input signed [WI-1:0] in_im,
     output signed [W-1:0]  out_re, output signed [W-1:0] out_im
 );
-  wire signed [W-1:0] xr = in_re;
-  wire signed [W-1:0] xi = in_im;
-  wire do_rot = (ROT != 0) & phase & half;
-  wire signed [W-1:0] ur = do_rot ? xi : xr;
-  wire signed [W-1:0] ui = do_rot ? -xr : xi;
+"""
 
+_STAGE_DELAY = """\
   reg [D*W-1:0] sr_re;
   reg [D*W-1:0] sr_im;
   wire signed [W-1:0] yr = sr_re[D*W-1 -: W];
   wire signed [W-1:0] yi = sr_im[D*W-1 -: W];
+"""
 
-  wire signed [W-1:0] fr = phase ? (yr - ur) : ur;
-  wire signed [W-1:0] fi = phase ? (yi - ui) : ui;
-  wire signed [W-1:0] br = phase ? (yr + ur) : yr;
-  wire signed [W-1:0] bi = phase ? (yi + ui) : yi;
-
+_STAGE_TAIL = """\
   generate
     if (D == 1) begin : g_d1
       always @(posedge clk) if (en) begin
@@ -73,23 +73,31 @@ module fft_sdf_stage #(
   reg signed [W-1:0] o_re;
   reg signed [W-1:0] o_im;
   always @(posedge clk) if (en) begin
-    o_re <= br;
-    o_im <= bi;
+    o_re <= %(r)s;
+    o_im <= %(i)s;
   end
-  assign out_re = (PIPE != 0) ? o_re : br;
-  assign out_im = (PIPE != 0) ? o_im : bi;
+  assign out_re = (PIPE != 0) ? o_re : %(r)s;
+  assign out_im = (PIPE != 0) ? o_im : %(i)s;
 endmodule
 """
 
-_STAGE_RED = """\
-module fft_sdf_stage #(
-    parameter WI = 16, parameter W = 17, parameter D = 128,
-    parameter ROT = 0, parameter PIPE = 0
-) (
-    input clk, input en, input phase, input half,
-    input  signed [WI-1:0] in_re, input signed [WI-1:0] in_im,
-    output signed [W-1:0]  out_re, output signed [W-1:0] out_im
-);
+_STAGE = _STAGE_HEAD + """\
+  wire signed [W-1:0] xr = in_re;
+  wire signed [W-1:0] xi = in_im;
+  wire do_rot = (ROT != 0) & phase & half;
+  wire signed [W-1:0] ur = do_rot ? xi : xr;
+  wire signed [W-1:0] ui = do_rot ? -xr : xi;
+
+""" + _STAGE_DELAY + """\
+
+  wire signed [W-1:0] fr = phase ? (yr - ur) : ur;
+  wire signed [W-1:0] fi = phase ? (yi - ui) : ui;
+  wire signed [W-1:0] br = phase ? (yr + ur) : yr;
+  wire signed [W-1:0] bi = phase ? (yi + ui) : yi;
+
+""" + (_STAGE_TAIL % {"r": "br", "i": "bi"})
+
+_STAGE_RED = _STAGE_HEAD + """\
   // Mid-pipeline width reduction (model _reduce, issue #162): the butterfly
   // runs one growth bit wider than the input and each emitted sum or
   // difference is rounded convergent by DRP = max(0, WI+1-W) down to W, so
@@ -105,10 +113,7 @@ module fft_sdf_stage #(
   wire signed [WW-1:0] ur = do_rot ? xi : xr;
   wire signed [WW-1:0] ui = do_rot ? -xr : xi;
 
-  reg [D*W-1:0] sr_re;
-  reg [D*W-1:0] sr_im;
-  wire signed [W-1:0] yr = sr_re[D*W-1 -: W];
-  wire signed [W-1:0] yi = sr_im[D*W-1 -: W];
+""" + _STAGE_DELAY + """\
   wire signed [WW-1:0] vr = yr;
   wire signed [WW-1:0] vi = yi;
 
@@ -143,30 +148,7 @@ module fft_sdf_stage #(
     end
   endgenerate
 
-  generate
-    if (D == 1) begin : g_d1
-      always @(posedge clk) if (en) begin
-        sr_re <= fr;
-        sr_im <= fi;
-      end
-    end else begin : g_dn
-      always @(posedge clk) if (en) begin
-        sr_re <= {sr_re[(D-1)*W-1:0], fr};
-        sr_im <= {sr_im[(D-1)*W-1:0], fi};
-      end
-    end
-  endgenerate
-
-  reg signed [W-1:0] o_re;
-  reg signed [W-1:0] o_im;
-  always @(posedge clk) if (en) begin
-    o_re <= qr;
-    o_im <= qi;
-  end
-  assign out_re = (PIPE != 0) ? o_re : qr;
-  assign out_im = (PIPE != 0) ? o_im : qi;
-endmodule
-"""
+""" + (_STAGE_TAIL % {"r": "qr", "i": "qi"})
 
 # The arithmetic core shared verbatim by both complex-multiplier templates
 # (issue #197): the three-product and four-product schedules feeding both
