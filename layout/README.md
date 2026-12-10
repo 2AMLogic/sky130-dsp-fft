@@ -6,7 +6,9 @@ instances on `sky130_fd_sc_hd`) with `klt place-and-route`: floorplan, power
 delivery, placement, clock-tree synthesis, detailed routing and the DEF-to-GDS
 merge.
 
-**Status: flow committed, routed GDS not yet committed.** On 2026-12-06 the
+**Status: flow committed for the Spot batch fleet, routed GDS not yet committed.** `run.sh` submits the whole flow as one `heavy`-image batch job, but the fleet runner's klt (0.9.0) refuses the current client and rejects the `--threads` it forwards, so no job has run yet (blocked on [2am#9238](https://github.com/2AMLogic/2am/issues/9238), the runner re-bake).
+
+Earlier local status: On 2026-12-06 the
 flow ran locally with two OpenROAD threads: floorplan, placement and CTS
 finished in 5.5 minutes and global routing closed with zero overflow, but the
 detailed route did not finish inside a builder session's compute budget
