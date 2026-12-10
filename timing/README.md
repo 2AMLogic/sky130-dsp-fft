@@ -27,7 +27,15 @@ under the cwd, klayout-tools#5753):
 ./timing/run-sta-clk20ns.sh         # successor: its one report (about 4 minutes)
 python3 timing/compare-sta.py       # before/after tables from the two all-corner reports
 timing/probe-paths.sh               # worst setup path per register-input class; max-capacitance violators
+timing/exercise-4mult.sh            # the complex_mult=4mult experiment: generate, synthesize, probe
+timing/exercise-params.sh rtl/params/fft256.pipeline2.params   # the pipeline=2 experiment (issue #286)
 ```
+
+`PROBE_BLOCKS=1 timing/probe-paths.sh` adds the worst path into each stage
+and into each register stage of each multiplier; `PROBE_DETAIL=1` prints each
+worst path in full. The probe passes its settings to OpenSTA through
+`OPENROAD_*` variables, the only ones the docker `openroad` wrapper
+klayout-tools installs forwards, so it runs unchanged behind that wrapper.
 
 `compare-sta.py` checks both requests and reports before printing the tables.
 Both requests must specify only a 20 ns clock on `clk`. Every corner must
@@ -258,7 +266,8 @@ Three different limiters:
    multiplier → rounder → register: 66 cells from `u_core/_329_/Q` to
    `u_core/u_m3/_12446_/D`, 36.95 ns arrival against 19.42 ns required. The
    ROM (5.13 ns) and the multiplier (26.58 ns) share one clock because
-   `pipeline=1` is the generator's deepest pipelining.
+   `pipeline=1` is the committed netlist's pipelining (`pipeline=2` is
+   measured at the end of this file).
 
 The 20 ns mapping target left the enable class within 0.01 ns and made the
 other two slower at every signoff corner (by 0.25 to 4.24 ns): ABC's model
@@ -285,9 +294,10 @@ wrapper change; the third is, partially:
   `repair_design` and `repair_timing` brought tt to +2.07 ns
   (`layout/README.md`). Pre-route, `klt synthesize` has no such step; the
   gap is filed as klayout-tools#9737.
-- **The datapath** needs a register on the ROM → multiplier path, which the
-  generator cannot express (`pipeline` stops at 1). Filed as #286, with the
-  path and the measurements above.
+- **The datapath** needed a register on the ROM → multiplier path, which the
+  generator could not express (`pipeline` stopped at 1). Filed as #286, with
+  the path and the measurements above; delivered as the `pipeline=2` setting
+  and measured in the next section.
 
 The one bounded change inside the existing parameters is the multiplier
 mapping, so it was exercised: `complex_mult=4mult` drops the three adders
@@ -312,3 +322,78 @@ misses it by 9.438 ns; the overall worst slack does not move. It is recorded
 as a measurement, not adopted: production RTL, `rtl/params/fft256.params` and
 the baseline pair are unchanged by #165. Reproduce the experiment with
 `timing/exercise-4mult.sh` (timing leg) and the functional leg above.
+
+## The registered multiplier path (issue #286)
+
+`pipeline=2` (`rtl/README.md`) makes every `fft_cmul` a three-stage enabled
+pipeline: its operands (the twiddle and the sample it multiplies, registered
+together), its products, then the rounded result in the output register
+`pipeline=1` already had. Stage 1 ends the counter → twiddle address logic →
+ROM path at a register. The arithmetic, the product widths and the rounding
+are unchanged, and so is the model: `make -C verification gen-exact` matches
+it on 512 samples at six `pipeline=2` configurations (both output orders,
+sizes 16 to 256, `4mult`, and half bit/stage, whose multipliers absorb a
+stage drop) and on the directed reduction stress; the streaming bench passes
+its seven tests on fresh `pipeline=2` RTL with the first output at 529
+accepted inputs (two clocks per multiplier more than 523). The `pipeline=1`
+emission is byte for byte what it was.
+
+Measured like the `4mult` experiment: `timing/exercise-params.sh
+rtl/params/fft256.pipeline2.params` derives its request from
+`synth/fft256.clk20ns.synth.json` (sources order, `tt_025C_1v80`, 20 ns
+target, klayout-tools 0.9.0) and probes the netlist at the three signoff
+corners. Nothing is kept; the run is deterministic (netlist sha256
+`f1599622…`).
+
+| | `pipeline=1`, 20 ns target (committed successor) | `pipeline=2`, 20 ns target (experiment) |
+|---|---|---|
+| instances | 60715 | 61022 (+307, +0.51 %) |
+| flops (`edfxtp_1` + `dfxtp_1`) | 26047 | 26593 (+546) |
+| area | 1074427.9616 µm² | 1086582.1184 µm² (+1.13 %) |
+| sequential area | 781969.9712 µm² | 798365.6960 µm² |
+| `datapath` slack at ss / tt / ff | −17.532 / +1.853 / +9.510 ns | −9.826 / +6.249 / +12.647 ns |
+| `enable` slack at ss / tt / ff | −427.967 / −240.616 / −153.379 ns | −460.995 / −257.519 / −164.539 ns |
+| `reorder_data` slack at ss / tt / ff | −13.810 / +0.662 / +8.207 ns | unchanged |
+
+The enable class carries the 546 new enable-gated flops; nothing buffers
+that net here (klayout-tools#9737).
+
+`PROBE_BLOCKS=1` on the probe (the committed netlist, then the experiment)
+splits the `datapath` class by instance. Worst setup slack per multiplier,
+in ns at `ss_100C_1v60`:
+
+| multiplier | `pipeline=1`: its one register stage, fed from the counter through the ROM | `pipeline=2`, stage 1: counter → ROM → operand register | stage 2: operand → product | stage 3: product → accumulator, round, output register |
+|---|---|---|---|---|
+| `u_m1` (W = 18, products 36 bits) | −13.405 | +9.224 | −0.155 | −7.988 |
+| `u_m3` (W = 20, products 38 bits) | −17.532 | +10.214 | −0.625 | −8.550 |
+| `u_m5` (W = 22, products 40 bits) | −11.374 | +12.760 | −1.342 | −9.826 |
+
+At `tt_025C_1v80` and `ff_n40C_1v95` every multiplier stage is positive: the
+worst of the three multipliers is +14.589 / +16.697 ns in stage 1, +9.617 /
++13.813 ns in stage 2 and +6.249 / +12.647 ns in stage 3. The stages, which
+the setting does not touch, move only with the remapping: at `ss_100C_1v60`
+the worst path into a stage is −1.860 ns (stage 5, from the counter behind
+its phase decode; −1.653 before) and −0.085 ns (multiplier 5's output into
+stage 6, unchanged); the other six are positive at every signoff corner.
+
+**What remains.** The path #286 was filed for is gone: nothing from the
+counter through a twiddle ROM reaches arithmetic before a register (stage 1:
++9.224 ns or better at the binding corner). The class still misses there by
+9.826 ns, on stage 3: the worst path starts at a product register of `u_m5`,
+crosses 29 `maj3_1` cells (24.1 ns of its 29.271 ns arrival) and ends in the
+rounder's output register -- the accumulator `k1 − k3` / `k1 + k2` on 40-bit
+products, then the round, in one clock. Stage 2, the multiplies, is −0.155
+to −1.342 ns. Both are carry-propagate adds too long for one clock at that
+corner, and mapping there does not rescue them: with
+`KLT_SYNTH_CORNER=ss_100C_1v60` the same experiment (netlist sha256
+`05c61862…`; ABC's own critical path 23345 ps against its 20000 ps target)
+reaches `datapath` −3.633 / +7.758 / +13.068 ns.
+
+So `pipeline=2` is recorded as a measurement and left opt-in, like `4mult`:
+production RTL, `rtl/params/fft256.params`, the committed pairs and the
+overall worst slack (the enable net) are unchanged. Registers have taken
+this multiplier as far as they go at that corner; what remains is arithmetic
+depth, the accumulator's carry-propagate add, which needs the add itself
+split over clocks (#288). Functional leg of the same parameter file:
+`GEN_EXACT_PARAMS=rtl/params/fft256.pipeline2.params make -C verification
+gen-exact`.
