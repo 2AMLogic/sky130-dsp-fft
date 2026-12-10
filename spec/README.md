@@ -21,7 +21,14 @@
   - [0003 timing and storage](decisions/0003-timing-and-storage.md)
   - [0004 FFT architecture survey](decisions/0004-fft-architecture-survey.md)
   - [0005 FIR source](decisions/0005-fir-source.md)
-  - [0006 FFT growth schedule](decisions/0006-growth-schedule.md)
+  - [0006 FFT growth schedule](decisions/0006-growth-schedule.md) — ratified
+    by the operator (rjwalters) on 2026-12-10: the
+    [approval on PR #266](https://github.com/2AMLogic/sky130-dsp-fft/pull/266#pullrequestreview-6287263477)
+    ratified the 256-point schedule at reviewed head `1837b48ebe` with both
+    keys approving (`ee=approve`, `market=adequate-for-catalog`), and PR #266
+    merged as `730b1db92e`. The operator selected the schedule on
+    2026-12-06 (#163). The ratification covers the 256-point growth schedule
+    only, not the whole spec.
   - [0007 storage evidence](decisions/0007-storage-evidence.md) — ratified
     by the operator (rjwalters) on 2026-11-30 via PR #191 (merge
     `493fa7939`), the same ruling and merge as `spec.md`; record: #215.
