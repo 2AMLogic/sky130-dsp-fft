@@ -4,7 +4,7 @@
   "source": {
     "file": "spec/spec.md",
     "section": "Parameter table",
-    "content_hash": "sha256:8e2c0b3f68868aca542a125bc3ae303e3695d03e3cc6a4f2cb0ad2ac23be9761"
+    "content_hash": "sha256:7f4b023dfe70f0b1ca1ec680ff949bea5be48187ac2b2e121672504f8802af9b"
   },
   "rows": [
     {
@@ -55,11 +55,11 @@
     {
       "id": "internal-growth-and-scaling",
       "parameter": "Internal growth and scaling",
-      "target": "generator parameters (width growth and scaling schedule). **Schedule selected** by decision 0006 (operator ruling 2026-12-06 on #163, option `confirm`): `stage_widths=17,18,19,20,21,22,23,24` (1 bit/stage), `twiddle_width=16`, the widths `rtl/params/fft256.params` already carries; the ruling artifact is `rtl/params/fft256.candidate.params` (same widths, its own sha256 keys the evidence). SQNR and overflow evidence is on this schedule; final reduction to output width as 0002 states",
-      "fallback": "same rule (1 bit/stage), vector per size (64-point: `17..22`)",
-      "stretch": "same rule (1 bit/stage), vector per size (1024-point: `17..26`; 59.66 dB in `measurements/model-sizes.json`, under the 60 dB row, a stretch pairing question)",
+      "target": "generator parameters (width growth and scaling schedule). **Schedule selected** by decision 0006 (operator ruling 2026-12-06 on #163, option `confirm`): `stage_widths=17,18,19,20,21,22,23,24` (1 bit/stage), `twiddle_width=16`, the widths `rtl/params/fft256.params` already carries; `rtl/params/fft256.candidate.params` carries the same widths; the sha256 each evidence record is keyed to, and its mapping to the current file hashes, is in 0006's supersession note. SQNR and overflow evidence is on this schedule; final reduction to output width as 0002 states",
+      "fallback": "not ruled by 0006, which selects the 256-point schedule only; the 64-point `17..22` vector in `measurements/model-sizes.json` is a placeholder run of the same 1 bit/stage rule, not a selection",
+      "stretch": "not ruled by 0006; the 1024-point `17..26` vector in `measurements/model-sizes.json` is a placeholder run at 16-bit output (59.66 dB, under the 60 dB target SQNR row; the stretch SQNR row is at 18-bit, decision 0002's question), not a selection",
       "verification": "model bit-exact; overflow assertion on the vector set",
-      "status": "**selected** (decision 0006, ruled `confirm` by the operator 2026-12-06, #163); evidenced, simulated on this schedule: RTL bit-exact vs model, 102400/102400 samples over the spec's 400 frames on the committed RTL (`measurements/fft256-smoke.json`); zero overflow components on the spec's sets; worst per-set minimum SQNR 65.6481 dB (+5.6481 dB over the 60 dB row, 100 frames per set) (`measurements/fft256-candidate.json`); no-overflow amplitude range random 0.92 / tone to the 1.00 sweep end (`measurements/overflow-range.json`, record 2)"
+      "status": "**selected** (decision 0006, ruled `confirm` by the operator 2026-12-06, #163); evidenced, simulated on this schedule: RTL bit-exact vs model, 102400/102400 samples over the spec's 400 frames on the committed RTL (`measurements/fft256-smoke.json`); zero overflow components on the spec's sets; worst per-set minimum SQNR 65.6481 dB (+5.6481 dB over the 60 dB row, 100 frames per set) (`measurements/fft256-candidate.json`); no-overflow amplitude range random 0.92 as observed at the sweep's seeds (not a worst-case bound; see the Overflow row) / tone to the 1.00 sweep end (`measurements/overflow-range.json`, record 2)"
     },
     {
       "id": "rounding",
@@ -77,7 +77,7 @@
       "fallback": "same",
       "stretch": "saturation (new record)",
       "verification": "testbench asserts the no-overflow range",
-      "status": "evidenced on the selected schedule (0006) only (0 overflow components in the smoke record; `make fft-bench` asserts zero model overflow on every vector set); no-overflow amplitude range reported in `measurements/overflow-range.json` (simulated, on that schedule; its records label it the placeholder schedule): random I/Q no overflow up to 0.92 of full scale, first overflow at 0.93 in stage 1; tone no overflow up to the 1.00 sweep end"
+      "status": "evidenced on the selected schedule (0006) only (0 overflow components in the smoke record; `make fft-bench` asserts zero model overflow on every vector set); no-overflow amplitude range reported in `measurements/overflow-range.json` (simulated, on that schedule; its records label it the placeholder schedule): random I/Q: no overflow observed up to 0.92 of full scale and first overflow at 0.93 in stage 1, at the sweep's 20 seeds and 100 frames per step; this is a tail estimate, not monotone in amplitude, so it is distribution-dependent. The structural worst-case bound is 0.707 of full scale: at 1 bit/stage the butterfly add cannot overflow, and only the unit-magnitude twiddle's up to sqrt(2) excursion can; tone no overflow up to the 1.00 sweep end"
     },
     {
       "id": "sqnr-vs-double-precision",

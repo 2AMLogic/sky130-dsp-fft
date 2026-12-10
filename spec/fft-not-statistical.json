@@ -4,7 +4,7 @@
     "file": "spec/fft-rows.json",
     "comment": "The row set this statement accounts for, one entry below per row."
   },
-  "scope": "This statement covers every row of the spec.md parameter table as projected in spec/fft-rows.json, and no statistical row exists. The spec is proposed, not ratified: klt signoff grades this item not applicable only against a ratified spec, so until ratification the item stays unmet. Nothing here relaxes a spec value or claims that a row with no evidence is met. Row status stays in spec.md. Known blocker at ratification, measured on klt 0.8.0 (the signoff.yml pin): once the spec is ratified, klt's statistical-wording scan refuses the target cell of row internal-growth-and-scaling, because that cell uses a word from the scan's list only to disclaim a claim, and the item grades not_applicable_statistical_row on that row. Two routes clear it: a spec/ decision record rewording that cell, or a pin of klt 0.9.0 or later with reviewed_not_statistical set to true on that row's statement entry (klayout-tools issue 4793). Both routes are outside this statement: until one lands, ratification alone leaves the item unmet. Details are in the spec/test_fft_rows.py module docstring.",
+  "scope": "This statement covers every row of the spec.md parameter table as projected in spec/fft-rows.json, and no statistical row exists. The spec is proposed, not ratified: klt signoff grades this item not applicable only against a ratified spec, so until ratification the item stays unmet. Nothing here relaxes a spec value or claims that a row with no evidence is met. Row status stays in spec.md. The target cell of row internal-growth-and-scaling no longer carries the word klt's statistical-wording scan refused on klt 0.8.0 (the signoff.yml pin); the projected spec rows were re-scanned against that word list and no cell matches. Details are in the spec/test_fft_rows.py module docstring.",
   "rows": [
     {
       "id": "fft-size",
@@ -34,7 +34,7 @@
     {
       "id": "internal-growth-and-scaling",
       "class": "deterministic-model",
-      "reason": "Internal widths and the scaling schedule are generator parameters, and the reference model defines the expected output for each configuration. RTL is compared bit-exactly with that model and overflow is asserted on a fixed vector set. The row is currently an open target; this statement makes no claim that it is met."
+      "reason": "Internal widths and the scaling schedule are generator parameters, and the reference model defines the expected output for each configuration. RTL is compared bit-exactly with that model and overflow is asserted on a fixed vector set. Decision 0006 selects the 256-point schedule, so the row is selected and its simulated evidence is cited in spec.md; the overflow-range figure for random input is a tail estimate observed at fixed seeds, and this statement makes no claim that it is a worst-case bound. The fallback and stretch cells are not ruled by 0006, and this statement makes no claim that they are met."
     },
     {
       "id": "rounding",
