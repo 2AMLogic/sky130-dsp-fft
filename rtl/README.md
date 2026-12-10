@@ -86,3 +86,22 @@ klt synthesize synth/fft256.synth.json --check synth/fft256.synth.report.json --
 Flops only, no SRAM macros. The netlist freshness check needs a `klt` whose
 `synthesize` has `--check` and `--skip-deck` (newer than the 0.8.0 pin used by
 `signoff.yml`), so item 1 is re-attested locally, not in CI.
+
+The clock-constrained netlist `netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v`
+is the output of `klt synthesize` on `synth/fft256.clk20ns.synth.json`, the
+same request with `constraints.clock_period_ns: 20` (issue #165; what the
+target did is in `timing/README.md`). It sits beside the unconstrained pair,
+which layout, gate-level functional verification and the Storage row's
+evidence still cite. Same recipe, written under klayout-tools 0.9.0:
+
+```sh
+uvx --from "klayout-tools==0.9.0" klt synthesize synth/fft256.clk20ns.synth.json --format json > synth/fft256.clk20ns.synth.report.json
+cp synth/.klt/synthesize/<run_id>/fft256_stream_synth.v netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v
+uvx --from "klayout-tools==0.9.0" klt synthesize synth/fft256.clk20ns.synth.json --check synth/fft256.clk20ns.synth.report.json --netlist netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v --skip-deck
+```
+
+The unconstrained netlist above was written by a development build
+(`0.8.1.dev1315`); 0.9.0 reproduces it byte for byte. The cheap check compares
+`provenance.input.content_hash`, whose value changed after 0.10.0 on
+klayout-tools main (klayout-tools#9738), so check both pairs with 0.9.0 to
+0.10.0.

@@ -3,8 +3,8 @@
   "kind": "digital",
   "evidence": {
     "1": {
-      "file": "manifests/item1-attestation-5.json",
-      "content_hash": "sha256:843f5c0caaffa590ffd8f3e055dab78265e5f32c5973bef3281040e364c1fadd"
+      "file": "manifests/item1-attestation-6.json",
+      "content_hash": "sha256:3fac04cea980536c18e2174d1a9b36eb7ee0603d67517ff8e1b3a73debde75fe"
     },
     "9": {
       "file": "manifests/item9-attestation-13.json",

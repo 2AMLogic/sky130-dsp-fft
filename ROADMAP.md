@@ -30,7 +30,12 @@ model, on the selected growth schedule (decision 0006, operator ruling
 - **Synthesis.** `klt synthesize` netlist
   `netlist/fft256_stream.sky130_fd_sc_hd.v` at `tt_025C_1v80`: 60715 cells,
   no macros, no latches (`synth/fft256.synth.report.json`). The report carries
-  no STA (`sta: null`) and the request sets no clock constraint.
+  no STA (`sta: null`) and the request sets no clock constraint. A
+  clock-constrained pair sits beside it since #165
+  (`synth/fft256.clk20ns.synth.json` →
+  `netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v`: 60715 cells,
+  1074427.9616 µm²), with 16-corner pre-route STA in `timing/`; the 50 MHz
+  target is still missed at every signoff corner.
 
 T1 checklist ([`manifests/design-evidence-tiers.md`](manifests/design-evidence-tiers.md),
 tracker #5, whose own 2026-10-17 table is stale), from the verdict of record,
@@ -38,7 +43,7 @@ klt 0.8.0: **3 of 11 met**.
 
 | # | Item | State | Where the work is |
 |---|---|---|---|
-| 1 | Design sources | met | `manifests/item1-attestation-5.json` |
+| 1 | Design sources | met | `manifests/item1-attestation-6.json` |
 | 2 | Layout | unmet | #17, waiting on a decision (below) |
 | 3 | DRC clean | unmet | #18, behind #17 |
 | 4 | LVS clean | unmet | #19, behind #17 |
@@ -52,7 +57,8 @@ klt 0.8.0: **3 of 11 met**.
 
 Evidence pointers refreshed 2026-12-08 (`main` @ `4fb2492`, after issue #275's
 item 10 `-23` supersession; item 9 stays at `-13`) to the live
-attestations the manifest and signoff record cite; the header's 2026-11-13
+attestations the manifest and signoff record cite; item 1 moved to `-6` on
+2026-12-10 with issue #165's clock-constrained pair. The header's 2026-11-13
 snapshot still dates the measurements.
 
 ## Now
@@ -107,11 +113,13 @@ numbering is kept stable so the Next section's "after Now 1" still resolves.
   cited in the manifest; items 3, 4 and 11 read `met`.
 - **FIR model and RTL** (after the 0005 ruling): bit-accurate FIR model, then
   RTL and a cocotb coefficient-load test, per the spec's FIR and control rows.
-- **Clock-constrained synthesis and pre-route timing**: `synth/fft256.synth.json`
-  with `clock_period_ns` set and a `klt sta` report at the three signoff
-  corners of decision 0003. The synthesis report says its STA extension is
-  not in the published klayout-tools package: check `klt sta` at the pinned
-  version first and file the gap upstream if it cannot run.
+- **Clock-constrained synthesis and pre-route timing** — **measured, still
+  open** (#165): `synth/fft256.clk20ns.synth.json` sets `clock_period_ns` and
+  `timing/fft256.clk20ns.sta.report.json` carries the 16-corner `klt sta`
+  result. The 20 ns mapping target does not move the miss: the enable net's
+  fanout (klayout-tools#9737) and the unpipelined twiddle ROM to multiplier
+  path (#286) limit the netlist. Both are filed; closing 50 MHz waits on
+  them.
 
 ## Later
 

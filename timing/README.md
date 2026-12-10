@@ -1,24 +1,42 @@
-# timing — pre-route STA evidence (issue #158)
+# timing — pre-route STA evidence (issues #158 and #165)
 
-`klt sta` (verilog mode) reports over the committed gate-level netlist
-`netlist/fft256_stream.sky130_fd_sc_hd.v`. This is a first reading and a tool
-probe on the **placeholder growth schedule** netlist (`stage_widths=17..24`,
-`twiddle_width=16`), to be re-run when the growth-schedule decision (#160)
-regenerates the netlist. It is not timing closure. Freshness of these reports
-is by re-run until `klt sta` grows `--check`/`--rerun`
-(klayout-tools#5841).
+`klt sta` (verilog mode) reports over committed gate-level netlists, both on
+the ruled growth schedule (`stage_widths=17..24`, `twiddle_width=16`; decision
+0006 confirmed the placeholder widths, so the RTL did not change):
+
+- **Baseline** (issue #158): `netlist/fft256_stream.sky130_fd_sc_hd.v`,
+  mapped with no clock target. `timing/fft256.sta.report.json` covers the
+  three signoff corners and `timing/fft256.sta.all-corners.report.json` all 16
+  shipped corners. A first reading and a tool probe.
+- **Successor** (issue #165): `netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v`,
+  the same RTL mapped under a 20 ns clock target.
+  `timing/fft256.clk20ns.sta.report.json` is one 16-corner request; the three
+  signoff rows are read from it.
+
+Neither record is timing closure: the 50 MHz target is missed at every
+signoff corner on both netlists. Freshness of the reports is by re-run until
+`klt sta` grows `--check`/`--rerun` (klayout-tools#5841).
 
 ## Reproduce
 
-One command, from anywhere (the script cds to the repository root; `klt sta`
-resolves its scratch dir under the cwd, klayout-tools#5753):
+Each script cds to the repository root (`klt sta` resolves its scratch dir
+under the cwd, klayout-tools#5753):
 
 ```
-./timing/run-sta.sh
+./timing/run-sta.sh                 # baseline: both reports
+./timing/run-sta-clk20ns.sh         # successor: its one report (about 4 minutes)
+python3 timing/compare-sta.py       # before/after tables from the three reports
+timing/probe-paths.sh               # worst setup path per register-input class; max-capacitance violators
 ```
 
-Tool versions used for the committed reports (also recorded in
-`run-sta.sh` and in each report's `provenance`):
+`compare-sta.py` exits non-zero if a report's assumptions differ from the
+baseline's, if a netlist is not the one its synthesis report hashed, if a
+mapping delay target is not the expected one, if the corner set is not the 16
+the pinned PDK ships, or if any corner is not `constrained`. The tables under
+"Successor results" are its output.
+
+Tool versions used for the committed reports (also recorded in the scripts
+and in each report's `provenance`):
 
 - klayout-tools **0.9.2** (published release, via `uvx --from
   "klayout-tools==0.9.2"`). Verilog-mode `klt sta` with `pdk.corners` needs
@@ -28,6 +46,8 @@ Tool versions used for the committed reports (also recorded in
 - OpenROAD/OpenSTA **26Q3-1510-g6cb3f2b704** (resolved from `$PATH`).
 - PDK: sky130A, open_pdks **f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7** — the
   revision `verification/toolchain.json` pins.
+- The successor netlist's synthesis ran under klayout-tools **0.9.0**, the
+  item 1 attestation pin (`rtl/README.md`).
 
 ## Assumptions the requests carry
 
@@ -38,15 +58,17 @@ Tool versions used for the committed reports (also recorded in
 - **No input/output delays set** — the 36 wrapper I/O endpoints are
   unconstrained (`constraint_completeness` in each report); every internal
   register is clocked (`unclocked_registers.count: 0`).
-- Neither request sets a wire-load override. The reports record the omitted
+- No request sets a wire-load override. The reports record the omitted
   settings as `wire_load_model: null` and `wire_load_mode: null`. The Liberty
   files for all 16 corners declare `Small` in `top` mode as their default.
 - The pre-route estimate (`geometry_source: netlist_estimate`) includes no
   extracted placement or routing parasitics.
-- The netlist was synthesized with `constraints.clock_period_ns: null`
-  (`synth/fft256.synth.json`) — timing-unconstrained mapping.
+- The successor request differs from the baseline all-corners request only in
+  the netlist it points at. The baseline netlist was mapped with
+  `constraints.clock_period_ns: null` (`synth/fft256.synth.json`); the
+  successor with `20` (`synth/fft256.clk20ns.synth.json`).
 
-## Results
+## Baseline results (issue #158)
 
 Every corner below has `timing_status: "constrained"`. Setup is negative at
 every corner (design finding, tracked in #165; the 50 MHz target is not
@@ -97,3 +119,192 @@ All 16 shipped corners, reported not binding
 The spec Clock row's verification-method cell says "Yosys + OpenROAD STA";
 `klt sta` drives OpenSTA (via OpenROAD), so these reports are that method
 applied pre-route.
+
+## Clock-constrained synthesis (issue #165)
+
+`synth/fft256.clk20ns.synth.json` is the baseline synthesis request with
+`constraints.clock_period_ns: 20`. Its report is
+`synth/fft256.clk20ns.synth.report.json`, its netlist
+`netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v`, and
+`synth/fft256.clk20ns.synth.ys` is the mapping script of the committed run
+(the report's `script_path`), kept because the run directory is scratch. The
+commands are in `rtl/README.md`; both pairs pass the cheap freshness check
+and the full re-run (`--check … --rerun`) under klayout-tools 0.9.0.
+
+| | baseline | clk20ns |
+|---|---|---|
+| `constraints.clock_period_ns` | `null` | `20` |
+| instances | 60715 | 60715 |
+| area | 1078566.9312 µm² | 1074427.9616 µm² (−4138.9696, −0.384 %) |
+| sequential area | 781969.9712 µm² | 781969.9712 µm² |
+| cell types | 151 | 79 |
+| flops (`edfxtp_1` + `dfxtp_1`) | 26028 + 19 | 26028 + 19 |
+| ABC `stime` critical path (`timing.critical_path_ps`) | 12984.18 ps | 14894.51 ps |
+| netlist sha256 | `5a441dc7fa126fbde406230b6f2e489f38d1a288bf9db2a2c649d577dac32185` | `e667b574910429cf82c2449d684e8aa78a6761c8da44af1e6f428e3029ccc304` |
+
+**How the tool applied the target.** `klt synthesize` turns
+`clock_period_ns` into a picosecond ABC delay target. The mapping script's
+ABC line is
+
+```
+tee -q -o <run dir>/fft256_stream_abc.log abc -liberty $PDK_ROOT/…/sky130_fd_sc_hd__tt_025C_1v80.lib -constr <run dir>/fft256_stream_abc.constr -D 20000 -dont_use sky130_fd_sc_hd__lpflow_* -dont_use sky130_fd_sc_hd__probe*
+```
+
+and the report records `clock_targets: {delay_target_ps: 20000,
+delay_target_basis: "clock_period_ns", per_clock_enforced: false}` and
+`timing.delay_target_ps: 20000`. In the ABC log each of the 19 modules runs
+`retime -o -D 20000`, `&nf -D 20000`, `buffer`, `upsize -D 20000`,
+`dnsize -D 20000`, and `upsize` finds the target already met:
+
+```
+ABC: Setting driving cell to be "sky130_fd_sc_hd__buf_1".
+ABC: Setting output load to be 5.000000.
+…
+ABC: Current delay (7213.61 ps) does not exceed the target delay (20000.00 ps). Upsizing is not performed.
+ABC: WireLoad = "none"  Gates =    517 (  9.7 %)   Cap =  6.0 ff (  4.6 %)   Area =     3086.71 ( 85.3 %)   Delay =  6890.39 ps  (  7.0 %)
+```
+
+The delay `upsize` sees ranges from 1109.33 to 15604.38 ps across the modules,
+all under 20000. ABC's timing carries no wire load and a 5 fF load on every
+module output (`abc_constr.load_ff`), so it does not see fanout that crosses a
+module boundary. It answers the target by *downsizing*: 1219 of the 5577
+cells above drive 1 move to drive 0 or 1 (`buf_2` 434 → 1, `buf_4` 166 → 0,
+`maj3_2` 261 → 0, `xnor2_2` 43 → 0), the instance count stays 60715, and
+ABC's own critical path gets longer, not shorter.
+
+**Control.** The committed baseline report was written by a development build
+(`0.8.1.dev1315`). Re-running the baseline request under 0.9.0 reproduces the
+committed baseline netlist byte for byte (`netlist_sha256 5a441dc7…`, 60715
+instances, 1078566.9312 µm²), so the difference between the two netlists is
+the mapping target, not the tool version.
+
+## Successor results: before and after
+
+`timing/fft256.clk20ns.sta.report.json`, every corner `constrained`, read by
+`python3 timing/compare-sta.py` against the baseline all-corners report:
+
+| corner | worst setup slack before | after | delta | worst hold slack before | after | setup violations before | after | hold violations before | after | fmax before | after |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `ss_100C_1v60` | −427.975 ns | −427.967 ns | +0.008 ns | +0.84148 ns | +0.84148 ns | 42543 | 42547 | 0 | 0 | 2.2323 MHz | 2.2323 MHz |
+| `tt_025C_1v80` | −240.615 ns | −240.616 ns | −0.001 ns | +0.40030 ns | +0.40030 ns | 26039 | 26039 | 0 | 0 | 3.8371 MHz | 3.8371 MHz |
+| `ff_n40C_1v95` | −153.377 ns | −153.379 ns | −0.002 ns | +0.24158 ns | +0.24158 ns | 26039 | 26039 | 0 | 0 | 5.7678 MHz | 5.7677 MHz |
+
+The target is still **missed**: setup slack is negative at all three signoff
+corners. The binding setup corner is `ss_100C_1v60` (−427.967 ns), the
+binding hold corner `ff_n40C_1v95` (+0.24158 ns; hold violations 0 at every
+corner). The worst setup path at the binding corner is the baseline's,
+`u_core/_311_/Q` → `u_core/u_ro/_19572_/DE`. Across the 16 corners the
+mapping target moved the worst setup slack of a corner by −0.002 to +0.026 ns
+and fmax by at most 0.0004 MHz.
+
+All 16 shipped corners, reported not binding:
+
+| corner | worst setup slack before | after | delta | worst hold slack before | after | fmax before | after |
+|---|---|---|---|---|---|---|---|
+| `ss_100C_1v60` | −427.975 ns | −427.967 ns | +0.008 ns | +0.84148 ns | +0.84148 ns | 2.2323 MHz | 2.2323 MHz |
+| `tt_025C_1v80` | −240.615 ns | −240.616 ns | −0.001 ns | +0.40030 ns | +0.40030 ns | 3.8371 MHz | 3.8371 MHz |
+| `ff_n40C_1v95` | −153.377 ns | −153.379 ns | −0.002 ns | +0.24158 ns | +0.24158 ns | 5.7678 MHz | 5.7677 MHz |
+| `ss_n40C_1v28` | −1880.740 ns | −1880.730 ns | +0.010 ns | +2.04681 ns | +2.04681 ns | 0.5261 MHz | 0.5261 MHz |
+| `ss_n40C_1v35` | −1290.890 ns | −1290.880 ns | +0.010 ns | +1.53684 ns | +1.53684 ns | 0.7628 MHz | 0.7628 MHz |
+| `ss_n40C_1v40` | −1047.540 ns | −1047.530 ns | +0.010 ns | +1.29811 ns | +1.29811 ns | 0.9367 MHz | 0.9367 MHz |
+| `ss_n40C_1v44` | −923.332 ns | −923.323 ns | +0.009 ns | +1.15438 ns | +1.15438 ns | 1.0601 MHz | 1.0601 MHz |
+| `ss_100C_1v40` | −605.762 ns | −605.744 ns | +0.018 ns | +1.20465 ns | +1.20465 ns | 1.5980 MHz | 1.5981 MHz |
+| `ss_n40C_1v60` | −584.315 ns | −584.307 ns | +0.008 ns | +0.78800 ns | +0.78800 ns | 1.6548 MHz | 1.6548 MHz |
+| `ss_n40C_1v76` | −454.454 ns | −454.448 ns | +0.006 ns | +0.60485 ns | +0.60485 ns | 2.1077 MHz | 2.1077 MHz |
+| `ff_n40C_1v56` | −284.446 ns | −284.442 ns | +0.004 ns | +0.35706 ns | +0.35706 ns | 3.2847 MHz | 3.2847 MHz |
+| `ff_n40C_1v65` | −237.863 ns | −237.861 ns | +0.002 ns | +0.31953 ns | +0.31953 ns | 3.8780 MHz | 3.8781 MHz |
+| `tt_100C_1v80` | −230.003 ns | −229.977 ns | +0.026 ns | +0.42305 ns | +0.42305 ns | 4.0000 MHz | 4.0004 MHz |
+| `ff_n40C_1v76` | −197.516 ns | −197.514 ns | +0.002 ns | +0.28316 ns | +0.28316 ns | 4.5974 MHz | 4.5974 MHz |
+| `ff_100C_1v65` | −196.963 ns | −196.945 ns | +0.018 ns | +0.34361 ns | +0.34361 ns | 4.6091 MHz | 4.6094 MHz |
+| `ff_100C_1v95` | −148.162 ns | −148.155 ns | +0.007 ns | +0.27515 ns | +0.27515 ns | 5.9466 MHz | 5.9469 MHz |
+
+The worst corner overall is `ss_n40C_1v28` (−1880.730 ns), not a signoff
+corner. As for the baseline, the slack and fmax values are NLDM
+extrapolations far outside the library's characterized range: they establish
+the sign and the order of magnitude of the miss, not its fifth figure.
+
+## What limits the netlist
+
+`klt sta` reports one worst path per corner, and on this design that is
+always the global enable net, which hides every other limiting path.
+`timing/probe-paths.sh` loads the netlist the way the `klt sta` Tcl does and
+asks OpenSTA for the worst setup path of each register-input class
+(`PROBE_DETAIL=1` prints each path in full). Worst setup slack in ns at
+`ss_100C_1v60` / `tt_025C_1v80` / `ff_n40C_1v95`:
+
+| class (register inputs) | endpoints | baseline | clk20ns |
+|---|---|---|---|
+| `enable`: `DE` pins of the enabled flops | 26028 | −427.975 / −240.615 / −153.377 | −427.967 / −240.616 / −153.379 |
+| `reorder_data`: `D` pins of the reorder-buffer flops | 16384 | −13.139 / +1.032 / +8.462 | −13.810 / +0.662 / +8.207 |
+| `datapath`: `D` pins of the multiplier and stage registers | 9612 | −13.292 / +3.445 / +10.240 | −17.532 / +1.853 / +9.510 |
+
+Three different limiters:
+
+1. **The global enable net.** `en = in_valid & in_ready` leaves the wrapper
+   as one `and2_1` (`_37_`) whose output OpenSTA sees at fanout 9620 and
+   32.17 pF at `ss_100C_1v60` (32.78 pF at tt, 35.00 pF at ff), against the
+   cell's 0.10 pF `max_capacitance`. The driver alone is 337.3 ns of the
+   445.7 ns arrival. The whole path is five cells long; its length is the
+   load, not logic depth.
+2. **The reorder buffer's write-data broadcast.** Each of the 32 rounded
+   output bits drives the `D` pin of 512 flops: `u_core/u_fre/_30_/Y`, an
+   `xnor2_1` with fanout 512 and 0.95 pF against a 0.04 pF limit, is 23.5 ns
+   of a 27.1 ns arrival. It passes at tt and ff and fails at ss.
+3. **The datapath.** `cnt` → twiddle address → twiddle ROM → complex
+   multiplier → rounder → register: 66 cells from `u_core/_329_/Q` to
+   `u_core/u_m3/_12446_/D`, 36.95 ns arrival against 19.42 ns required. The
+   ROM (5.13 ns) and the multiplier (26.58 ns) share one clock because
+   `pipeline=1` is the generator's deepest pipelining.
+
+The 20 ns mapping target left the enable class within 0.01 ns and made the
+other two slower at every signoff corner (by 0.25 to 4.24 ns): ABC's model
+does not see the reorder broadcast's load (it sits behind a module boundary)
+and judged the downsized datapath fast enough.
+
+The probe also runs the max-capacitance check that `klt sta` leaves out in
+verilog mode (`electrical_checks` is `null` in these reports): 547 driver pins
+violate at `ss_100C_1v60` on the clk20ns netlist (546 at tt, 34 at ff; 550 at
+ss on the baseline), the two worst being `_37_/X` (32.17 pF against 0.10 pF)
+and the reorder write-data drivers (0.95 pF against 0.04 pF).
+
+## Disposition of the miss
+
+A measured miss with this disposition completes the #165 iteration. The
+first two limiters are not reachable through a generator parameter or a
+wrapper change; the third is, partially:
+
+- **Enable net and reorder broadcast** are netlist buffering problems, not
+  RTL structure. `stall=0` deletes the enable port (and back-pressure)
+  rather than splitting its load, `pipeline` does not touch either net, and
+  a wrapper cannot replicate a net inside the generated core. The buffering
+  exists downstream in the flow: on the baseline netlist, placement with
+  `repair_design` and `repair_timing` brought tt to +2.07 ns
+  (`layout/README.md`). Pre-route, `klt synthesize` has no such step; the
+  gap is filed as klayout-tools#9737.
+- **The datapath** needs a register on the ROM → multiplier path, which the
+  generator cannot express (`pipeline` stops at 1). Filed as #286, with the
+  path and the measurements above.
+
+The one bounded change inside the existing parameters is the multiplier
+mapping, so it was exercised: `complex_mult=4mult` drops the three adders
+that `3mult` puts in front of its multipliers.
+
+| | `3mult`, 20 ns target (committed successor) | `4mult`, 20 ns target (experiment) |
+|---|---|---|
+| instances | 60715 | 65497 (+4782, +7.9 %) |
+| area | 1074427.9616 µm² | 1100802.0064 µm² (+2.45 %) |
+| sequential area | 781969.9712 µm² | 781969.9712 µm² |
+| `datapath` slack at ss / tt / ff | −17.532 / +1.853 / +9.510 ns | −9.438 / +5.467 / +11.284 ns |
+| `enable` and `reorder_data` slack | −427.967 / −13.810 ns at ss | unchanged |
+
+Functional result of the same parameter file: 512 samples (two 256-point
+frames) bit-exact against the model, zero tolerance
+(`GEN_EXACT_PARAMS=… make -C verification gen-exact`). `complex_mult` adds no
+register, so latency (523 clocks) and throughput (1 sample per clock) are
+unchanged by construction.
+
+`4mult` recovers 8.094 ns of the datapath at the binding corner and still
+misses it by 9.438 ns; the overall worst slack does not move. It is recorded
+as a measurement, not adopted: production RTL, `rtl/params/fft256.params` and
+the baseline pair are unchanged by #165. Reproduce the experiment with
+`timing/exercise-4mult.sh` (timing leg) and the functional leg above.

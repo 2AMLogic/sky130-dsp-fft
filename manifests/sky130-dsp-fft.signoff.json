@@ -29,25 +29,33 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item1-attestation-5.json",
+        "file": "manifests/item1-attestation-6.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:843f5c0caaffa590ffd8f3e055dab78265e5f32c5973bef3281040e364c1fadd",
+        "content_hash": "sha256:3fac04cea980536c18e2174d1a9b36eb7ee0603d67517ff8e1b3a73debde75fe",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 1,
           "path": null,
-          "content_hash": "sha256:843f5c0caaffa590ffd8f3e055dab78265e5f32c5973bef3281040e364c1fadd",
+          "content_hash": "sha256:3fac04cea980536c18e2174d1a9b36eb7ee0603d67517ff8e1b3a73debde75fe",
           "input_verified": true,
           "members": [
             {
               "path": {
-                "path": "manifests/item1-inventory-5.json",
+                "path": "manifests/item1-inventory-6.json",
                 "scope": "repo"
               },
-              "content_hash": "sha256:cdac7e397576867babd067609d85404d36838f68e04c253a5f925ac1c90f531d",
+              "content_hash": "sha256:af9961cf890d21a62d33dc25ca33877bc9b38247f638b02180762f92204b933e",
+              "status": "verified"
+            },
+            {
+              "path": {
+                "path": "netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v",
+                "scope": "repo"
+              },
+              "content_hash": "sha256:e667b574910429cf82c2449d684e8aa78a6761c8da44af1e6f428e3029ccc304",
               "status": "verified"
             },
             {
@@ -164,6 +172,14 @@
             },
             {
               "path": {
+                "path": "synth/fft256.clk20ns.synth.json",
+                "scope": "repo"
+              },
+              "content_hash": "sha256:77e970651753a28ca5adbcc71f22d51486560d188ff1f4cc1da3ba9e397f61a5",
+              "status": "verified"
+            },
+            {
+              "path": {
                 "path": "synth/fft256.synth.json",
                 "scope": "repo"
               },
@@ -171,13 +187,13 @@
               "status": "verified"
             }
           ],
-          "summary": "T1 item 1 (Design sources): 22/22 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item1-inventory-5.json",
+          "summary": "T1 item 1 (Design sources): 25/25 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item1-inventory-6.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
-            "check_count": 22,
-            "passed_count": 22
+            "check_count": 25,
+            "passed_count": 25
           }
         }
       }
