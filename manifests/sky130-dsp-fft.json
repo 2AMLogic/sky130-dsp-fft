@@ -18,11 +18,11 @@
       "not_applicable": {
         "spec": {
           "file": "spec/fft-rows.json",
-          "content_hash": "sha256:62dc0f4d7feba78f03b077f67118c66359a758fab21cdb9c13e9073d006812b6"
+          "content_hash": "sha256:420bcb51a2b9d95c17f68bc2135ff3b18ef38e27e198b86a7ce5512dd836f9cf"
         },
         "statement": {
           "file": "spec/fft-not-statistical.json",
-          "content_hash": "sha256:a7e4e0e1507cb610b45d55f0c011f811cc1a741ca476c4434b4ad232882f2cde"
+          "content_hash": "sha256:c587dcd265c0b10b623e4bc835dc4d458b334b882ded8f2f8a5ce4fc3fb21b8e"
         }
       }
     }

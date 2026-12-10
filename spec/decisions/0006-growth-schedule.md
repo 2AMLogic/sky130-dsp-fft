@@ -1,14 +1,19 @@
 # 0006 — FFT growth schedule: confirm the placeholder (1 bit/stage)
 
-- **Status**: Proposed. Agents do not ratify it.
+- **Status**: Ruled — the operator confirmed this record as proposed (option
+  `confirm`: 1 bit/stage, `stage_widths=17..24`, `twiddle_width=16`) on
+  2026-12-06, #163: [ruling comment](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473367625),
+  [recorded resolution](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473348442).
+  Ratification is the EE and market key reviews at the head that carries the
+  ruling (see "Ruling"), not this status line.
 - **Date**: 2026-11-20
 - **Scope**: select the growth schedule for the spec's "Internal growth and
-  scaling" row (`spec/spec.md`), the one FFT row still marked **open target:
-  schedule not selected**. The measurement half was done (#76's
+  scaling" row (`spec/spec.md`), the one FFT row left without a selected
+  schedule before this record. The measurement half was done (#76's
   `sim/schedule_sweep.py` and `measurements/schedule-sweep.json`; #77's
-  `measurements/model-sizes.json`); this record is the selection. It is
-  **Proposed status only**: no spec row is edited here, nothing is relaxed,
-  and the swap (if any) is #163, after the ruling.
+  `measurements/model-sizes.json`); this record is the selection. The record
+  edits no spec row and relaxes nothing; #163 applies the ruling to the spec
+  row (see "Ruling").
 - **Numbering**: `spec/decisions/` holds 0001-0005; 0006 is the next free
   number (re-checked at write time on `feature/issue-160` from
   `origin/main` @ `761f763`).
@@ -121,8 +126,11 @@ sequential** against the placeholder's committed **60715 / 1078566.9312 /
 sequential area** for a 9.8 % cut in summed stage width
 (`measurements/fft256-candidate.json`). The reorder buffer, control and
 wrapper — which stage widths do not touch — hold most of the area. These are
-also **lower bounds**: they exclude the mid-pipeline rounders the #162 fix
-must add before the runner-up can exist at all.
+**upper bounds** on the runner-up's saving, and pre-fix figures: they come
+from the pre-#162 RTL (`rtl/gen` @ `746e8f1`), which is no longer the
+runner-up's netlist, and they exclude the mid-pipeline rounders the #162 fix
+adds. Rounders only add area, so the realizable saving is smaller than
+stated, which strengthens the recommendation.
 
 ## Decision
 
@@ -147,9 +155,11 @@ the ratified target row — it is robustness of the evidence: every committed
 figure (smoke record, spec status cells, #17's route inputs) rests on
 +5.6481 dB, and a schedule that thins it to +1.5785 dB (zero growth) would
 re-base all of those for a one-off area saving measured at 2-4 % for the best
-narrower row. Nothing in the target (256-point at 50 MHz) or the fallback
-(64-point, same schedule family per `measurements/model-sizes.json`) needs
-the thinner margin.
+narrower row. No SQNR-margin pressure in the target (256-point at 50 MHz) or the
+fallback (64-point, same schedule family per `measurements/model-sizes.json`)
+asks for the thinner margin. This is scoped to SQNR margin: the trade does not
+weigh timing, since neither finalist has an arrival time while the Clock row
+is unmet, and timing is a reopen trigger beside area (see the amendment).
 
 **Runner-up: "half bit/stage" (17,17,18,18,19,19,20,20, tw=16).** It is the
 best narrower row: +5.4672 dB (0.1809 dB below the recommendation), the same
@@ -166,6 +176,19 @@ for the target design. If a future ruling needs every um² (for example a
 #17 floorplan retry that fails on area), the path back is #162 then the swap
 in #163; the row and its evidence stay recorded.
 
+**Amendment (Doctor, #266 review F3, 2026-12-08).** Ground (1) is stale at
+this head: #162 closed COMPLETED on 2026-11-23 and the emitter now reduces
+width mid-pipeline, so "not realizable" describes only the generator tested
+for this record. The runner-up's rejection rests on ground (2) alone, the
+2.28 % area saving (a pre-#162 upper bound: the added rounders only reduce
+it), against a swap that needs full re-verification and re-keyed evidence.
+Timing is a second reopen trigger beside area: stage width sets adder and
+multiplier carry depth, both finalists were synthesized clock-unconstrained
+so neither has an arrival time, and the Clock row is unmet (−427.975 ns at
+`ss_100C_1v60`), so this trade is scoped to SQNR margin and area. The
+recommendation's margin and zero-cost grounds are unchanged, and the
+operator's `confirm` ruling is unchanged.
+
 The other meet-the-rows rows are named, not adopted: the 0002 reference
 point (+5.6179 dB, sum 152) loses to the runner-up on the same two grounds
 with less area saved; "flat at input+1" (+3.4453 dB) and "zero growth"
@@ -174,18 +197,50 @@ variant saves nothing the schedule axis doesn't and loses 0.3 dB; tw=20
 costs multiplier width for 0.0145 dB. Front-loaded growth fails the 60 dB
 row outright (−6.5736 dB) despite the largest width sum.
 
+## Ruling (operator, 2026-12-06)
+
+The operator ruled for the recommendation: option `confirm` — this record
+as proposed, 1 bit/stage, `stage_widths=17..24`, `twiddle_width=16`
+([ruling comment](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473367625),
+attended `/fleet:decide` round `20261206-r27`;
+[recorded resolution](https://github.com/2AMLogic/sky130-dsp-fft/issues/163#issuecomment-7473348442),
+effect `proceed`). The runner-up swap is not ruled. Per the ruling, #163 is
+the docs-only update. Its approved scope: the spec's Internal growth and
+scaling row carries the selected schedule, this record's status reflects the
+ruling, and `rtl/params/fft256.candidate.params` is kept as the ruling
+artifact (`rtl/params/fft256.params` is unchanged). Ratification applies at a
+head carrying current EE-key approval and market-key approval where the
+procedure requires it; if the keys are not current, they are re-requested,
+and the ruling stands for that head.
+
+## Stale parameter-file headers
+
+The pre-ruling headers of `rtl/params/fft256.params` ("PLACEHOLDERS ... no
+accuracy or overflow claim is made") and `rtl/params/fft256.candidate.params`
+("Proposed", "until 0006 is ruled") were superseded by this ruling and have
+since been rewritten by #276; the sha256 mapping is in the supersession note
+below. The item 6 not-applicable artifact is tracked as #275.
+
 ## Consequences and open questions
 
-1. On the ruling, #163 updates the spec row from **open target** to the
-   selected schedule (citing this record) and disposes of
-   `rtl/params/fft256.candidate.params`; nothing else moves — the committed
-   RTL, netlist, smoke and overflow evidence already describe the
-   recommended schedule.
-2. Generator defect #162 stays open regardless of the ruling: the parser
-   accepts schedules the emitter cannot realize, and
-   `sim/schedule_sweep.py` records them as `generator_legal: true` on parse
-   legality alone. Any future schedule study inherits that trap until #162
-   is fixed.
+1. On the ruling, #163 updates the spec row to the selected schedule (citing
+   this record) and disposes of `rtl/params/fft256.candidate.params`;
+   nothing else moves — the committed RTL, netlist, smoke and overflow
+   evidence already describe the recommended schedule. #163's approved scope
+   keeps the candidate file as the ruling artifact rather than retiring it.
+2. Generator defect #162 was closed COMPLETED on 2026-11-23, after this
+   record's evidence was taken (`rtl/gen` @ `746e8f1`). Regenerating the
+   runner-up at the current head emits the mid-pipeline reduction
+   (`fft_cmul .W(18) .OW(17)`, the `DRP` path in `fft_sdf_stage`), so the
+   emitter no longer cannot realize narrower schedules. The bit-exact
+   check now covers it: `verification/test_gen_exact.py` carries the
+   runner-up's `17,17,18,18,19,19,20,20` (tw=16) among its configurations
+   and `make -C verification gen-exact` passed in this PR's CI, so the
+   runner-up is bit-exact at this head (the 2.28 % figure above remains the
+   pre-fix measurement). The runner-up's rejection
+   therefore rests on ground (2), the area saving, alone (see "Decision"
+   amendment above). `sim/schedule_sweep.py` still records `generator_legal`
+   on parse legality alone.
 3. #17's operator decision (floorplan retry, batch routing, or the 64-point
    fallback) is untouched by this record: confirming the placeholder leaves
    #17 routing the committed netlist; ruling for the runner-up would instead
@@ -205,8 +260,8 @@ row outright (−6.5736 dB) despite the largest width sum.
 | `synth/fft256.synth.report.json` | the placeholder baseline: 60715 cells, 1078566.9312 um², 781969.9712 um² sequential at `tt_025C_1v80` | committed |
 | `verification/test_gen_exact.py` (`GEN_EXACT_PARAMS`) | the bit-exact check path used for both finalists and the #162 controls; the six committed configurations unchanged | this PR |
 | `sim/fixedpoint_model.py` (`_reduce`) | the arithmetic contract the RTL must match: one convergent reduction per stage of `max(0, w[i-1]+1−w[i])` LSBs plus twiddle fraction | committed |
-| #162 | the generator defect: no mid-pipeline width reduction; 2^drops divergence | filed |
-| #163 | the post-ruling follow-up (spec-row update; swap path if ruled otherwise) | filed |
+| #162 | the generator defect: no mid-pipeline width reduction; 2^drops divergence | closed COMPLETED 2026-11-23 (after the evidence above) |
+| #163 | the post-ruling follow-up; the operator ruled option `confirm` on 2026-12-06 (ruling and resolution comments there): spec-row update, this status line, candidate file kept | ruled |
 | `spec/decisions/0002-numerics.md` | the 60 dB row, the vector set, the overflow row this selection is judged against | committed |
 
 ## Supersession note (2026-12-08, issue #276)

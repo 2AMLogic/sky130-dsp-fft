@@ -21,18 +21,16 @@ Regenerate the projection and refresh the hashes after a table edit:
 and refreshes the manifest's two content hashes. It never edits `spec.md`.
 The statement needs a hand-written entry for any new row.)
 
-Known blocker at ratification (measured 2026-12-08 on scratch copies with
-klt 0.8.0 and 0.9.0): against a ratified projection, klt's statistical
-scan of the spec rows refuses exactly one projected cell, the `target` of
-row `internal-growth-and-scaling`, on the word "accuracy" in "no accuracy
-or overflow claim rests on it", and the item grades
-`unmet` / `not_applicable_statistical_row`. klt 0.8.0 (the signoff.yml
-pin) has no waiver. klt 0.9.0 and later honour `reviewed_not_statistical:
-true` on that row's statement entry (klayout-tools issue 4793, PR 4796)
-and grade `not_applicable` with the cell unchanged. Either that flag on a
-pin of 0.9.0 or later, or a `spec/` decision record rewording the cell,
-clears it. `STATISTICAL_TEXT_RE` below is applied to the statement's
-`class` and `reason` only, so it does not fire on this projection hit.
+Former blocker at ratification (measured 2026-12-08 on scratch copies with
+klt 0.8.0 and 0.9.0): klt's statistical scan of the spec rows refused the
+`target` of row `internal-growth-and-scaling` on the word "accuracy" in a
+disclaimer. That cell no longer uses the word, and no projected cell matches
+klt's word list (re-scanned against `STATISTICAL_TEXT_RE` plus the check in
+`TestStatement.test_no_statistical_wording_in_projected_cells`). klt 0.9.0 and later also
+honour `reviewed_not_statistical: true` on a row's statement entry (klayout-tools
+issue 4793, PR 4796) should a cell need to keep such a word.
+`STATISTICAL_TEXT_RE` below is applied to the statement's `class` and
+`reason` and, as of this change, to the `target`, `fallback` and `stretch` cell of every projected row.
 """
 
 from __future__ import annotations
@@ -220,6 +218,15 @@ class TestStatement(unittest.TestCase):
         for row in self.statement["rows"]:
             for key in ("class", "reason"):
                 hit = STATISTICAL_TEXT_RE.search(row[key])
+                self.assertIsNone(
+                    hit, f"row {row['id']} {key}: {hit and hit.group(0)!r}"
+                )
+
+    def test_no_statistical_wording_in_projected_cells(self) -> None:
+        """klt scans the spec's own cells too; none may match its word list."""
+        for row in self.projection["rows"]:
+            for key in ("target", "fallback", "stretch"):
+                hit = STATISTICAL_TEXT_RE.search(row.get(key, ""))
                 self.assertIsNone(
                     hit, f"row {row['id']} {key}: {hit and hit.group(0)!r}"
                 )
