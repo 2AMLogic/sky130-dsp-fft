@@ -52,14 +52,13 @@ klt 0.8.0: **3 of 11 met**.
 | 7 | Post-layout verification | unmet | no issue; needs the routed netlist and SDF |
 | 8 | Characterization report | unmet | no issue; needs items 5 and 7 |
 | 9 | Testbenches shipped | met | `manifests/item9-attestation-13.json` |
-| 10 | Repo hygiene | met | `manifests/item10-attestation-23.json` |
+| 10 | Repo hygiene | met | `manifests/item10-attestation-24.json` |
 | 11 | Power delivery (structural) | unmet | #20, behind #17 |
 
-Evidence pointers refreshed 2026-12-08 (`main` @ `4fb2492`, after issue #275's
-item 10 `-23` supersession; item 9 stays at `-13`) to the live
-attestations the manifest and signoff record cite; item 1 moved to `-6` on
-2026-12-10 with issue #165's clock-constrained pair. The header's 2026-11-13
-snapshot still dates the measurements.
+PR [#282](https://github.com/2AMLogic/sky130-dsp-fft/pull/282) updated the
+item 10 evidence pointer from `-23` to `-24` on 2026-12-10; #165 moved item 1
+to `-6` the same day with its clock-constrained pair. Item 9 uses `-13`.
+The 2026-11-13 snapshot in the header dates the measurements.
 
 ## Now
 

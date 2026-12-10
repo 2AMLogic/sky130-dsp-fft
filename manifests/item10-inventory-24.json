@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 10,
+  "description": "Supersedes manifests/item10-inventory-23.json and manifests/item10-attestation-23.json because README.md now identifies the ratified 256-point growth schedule and its simulated SQNR evidence (#269).",
+  "hygiene": [
+    "README.md",
+    "LICENSE",
+    ".github/workflows/rtl-ci.yml",
+    ".github/workflows/signoff.yml",
+    "verification/README.md",
+    "measurements/fft256-smoke.json"
+  ],
+  "checks": [
+    {
+      "name": "lint",
+      "argv": [
+        "make",
+        "-C",
+        "verification",
+        "lint"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "lint-negctl",
+      "argv": [
+        "make",
+        "-C",
+        "verification",
+        "lint-negctl"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "lint-wrapper",
+      "argv": [
+        "make",
+        "-C",
+        "verification",
+        "lint-wrapper"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "fft-bench",
+      "argv": [
+        "make",
+        "-C",
+        "verification",
+        "fft-bench"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "fft-bench-negctl",
+      "argv": [
+        "make",
+        "-C",
+        "verification",
+        "fft-bench-negctl"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "gen-exact",
+      "argv": [
+        "make",
+        "-C",
+        "verification",
+        "gen-exact"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "gen-exact-negctl",
+      "argv": [
+        "make",
+        "-C",
+        "verification",
+        "gen-exact-negctl"
+      ],
+      "local_only": true
+    },
+    {
+      "name": "synth-record-json",
+      "argv": [
+        "python3",
+        "-c",
+        "import json; json.load(open('measurements/fft256-smoke.json'))"
+      ]
+    }
+  ]
+}
