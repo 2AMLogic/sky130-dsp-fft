@@ -9,20 +9,23 @@ open-source digital flow: cocotb + Icarus for verification, Yosys for
 synthesis, OpenROAD for place-and-route.
 
 **Status: spec proposed, not ratified (only the storage-evidence decision 0007
-was ratified, via PR #191 on 2026-11-30); growth/scaling schedule still an open
-target; simulation-stage evidence only.**
+was ratified, via PR #191 on 2026-11-30); growth/scaling schedule selected
+(decision 0006, operator ruling 2026-12-06, #163); simulation-stage evidence
+only.**
 The target specification ([`spec/spec.md`](spec/spec.md)) is still proposed, not
 ratified: PR #191's EE and market key reviews covered the Storage row's evidence
 citation only, the operator's 2026-11-30 ruling released that merge and ratified
 decision [0007](spec/decisions/0007-storage-evidence.md), and no whole-spec
 ratification is recorded ([`spec/README.md`](spec/README.md)). Its growth and scaling
-schedule is still an open target. On `main`: the project's own Apache-2.0 generator
+schedule is selected: decision
+[0006](spec/decisions/0006-growth-schedule.md), on the operator's ruling of
+2026-12-06 (#163). On `main`: the project's own Apache-2.0 generator
 ([`rtl/gen/`](rtl/gen/), decisions
 [0001](spec/decisions/0001-generator.md) and
 [0004](spec/decisions/0004-fft-architecture-survey.md)), generated RTL and a
 streaming wrapper, a sky130 gate-level netlist ([`netlist/`](netlist/), [`synth/`](synth/)),
 and a cocotb bench that checks the RTL bit-exactly against the reference
-model in simulation. SQNR is met on the *placeholder* growth schedule only
+model in simulation. SQNR is met on the *selected* growth schedule only
 (simulated, [`measurements/fft256-smoke.json`](measurements/fft256-smoke.json)). There is no layout,
 no timing closure and no silicon.
 
@@ -88,7 +91,7 @@ RTL bit-exact against the reference model → numerics meet the SQNR target
 → layout DRC/LVS-clean → timing closed across corners → shuttle seat →
 measured silicon. **Current position: generated RTL bit-exact against the model in simulation;
 spec proposed, not ratified (storage-evidence decision 0007 ratified via PR #191); growth
-schedule still a placeholder (open target); no layout (held, #17), no timing closure, no
+schedule selected (decision 0006); no layout (held, #17), no timing closure, no
 silicon.**
 
 ## Repo layout
