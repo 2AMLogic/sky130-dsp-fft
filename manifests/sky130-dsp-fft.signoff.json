@@ -29,25 +29,25 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item1-attestation-6.json",
+        "file": "manifests/item1-attestation-7.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:3fac04cea980536c18e2174d1a9b36eb7ee0603d67517ff8e1b3a73debde75fe",
+        "content_hash": "sha256:e9868a7f3537d029f62915d2315ef17eae95457c69aae684cf0961e6d02dcca4",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 1,
           "path": null,
-          "content_hash": "sha256:3fac04cea980536c18e2174d1a9b36eb7ee0603d67517ff8e1b3a73debde75fe",
+          "content_hash": "sha256:e9868a7f3537d029f62915d2315ef17eae95457c69aae684cf0961e6d02dcca4",
           "input_verified": true,
           "members": [
             {
               "path": {
-                "path": "manifests/item1-inventory-6.json",
+                "path": "manifests/item1-inventory-7.json",
                 "scope": "repo"
               },
-              "content_hash": "sha256:af9961cf890d21a62d33dc25ca33877bc9b38247f638b02180762f92204b933e",
+              "content_hash": "sha256:930dfd401fa0e6b65fc8008592499a91ab50d129e023c01793e3ca92ef01fece",
               "status": "verified"
             },
             {
@@ -87,7 +87,7 @@
                 "path": "rtl/gen/emit.py",
                 "scope": "repo"
               },
-              "content_hash": "sha256:f6138ea7def18520c11dd04bd24c9ef1bf0b4cc133ed75b1b21ef225439c807c",
+              "content_hash": "sha256:2580ee332437f66804985ccacae128d613306c4ecdfb7832a89799cfd842f6ad",
               "status": "verified"
             },
             {
@@ -95,7 +95,7 @@
                 "path": "rtl/gen/params.py",
                 "scope": "repo"
               },
-              "content_hash": "sha256:ea80df903ecfe9d8122fc56eee29b403d32aec1c3449d56b897f2e51d75fdd38",
+              "content_hash": "sha256:7b9f04fd5bdc55610c74d3ed82f3aadf73159aab4e4ad09013504041bdc4b43c",
               "status": "verified"
             },
             {
@@ -188,7 +188,7 @@
             }
           ],
           "summary": "T1 item 1 (Design sources): 25/25 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item1-inventory-6.json",
+          "source": "manifests/item1-inventory-7.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
@@ -300,28 +300,28 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item9-attestation-13.json",
+        "file": "manifests/item9-attestation-14.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:bec59602e2fb8ca234d1cdec82f2d864663a1849483b7a9cf4d36a955e3b6a5a",
+        "content_hash": "sha256:4d8a7e854673aa539cb4e93e904ab9f4c4f86a299d66537d890657ee49fe05e8",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": {
-            "path": "manifests/item9-inventory-13.json",
+            "path": "manifests/item9-inventory-14.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:bec59602e2fb8ca234d1cdec82f2d864663a1849483b7a9cf4d36a955e3b6a5a",
+          "content_hash": "sha256:4d8a7e854673aa539cb4e93e904ab9f4c4f86a299d66537d890657ee49fe05e8",
           "input_verified": true,
-          "summary": "T1 item 9 (Testbenches shipped): 26/26 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item9-inventory-13.json",
+          "summary": "T1 item 9 (Testbenches shipped): 27/27 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item9-inventory-14.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
-            "check_count": 26,
-            "passed_count": 26
+            "check_count": 27,
+            "passed_count": 27
           }
         }
       }

@@ -85,8 +85,8 @@ Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 (today: 11 items, 3 `met` — items 1, 9 and 10 — and 8 `unmet`, each with a
 stated reason in the same record).
 
-Item 1 is cited from `item1-attestation-6.json`, generated from
-`item1-inventory-6.json` (RTL generator, parameter file, generated RTL,
+Item 1 is cited from `item1-attestation-7.json`, generated from
+`item1-inventory-7.json` (RTL generator, parameter file, generated RTL,
 streaming wrapper, two synthesis requests, and the two derived gate-level
 netlists with their freshness checks: the timing-unconstrained pair, and
 since issue #165 the clock-constrained pair beside it). The superseded files
@@ -105,16 +105,17 @@ both netlists `drifted` (klayout-tools#9738):
 
 ```console
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-6.json \
-    -o manifests/item1-attestation-6.json
+    --inventory manifests/item1-inventory-7.json \
+    -o manifests/item1-attestation-7.json
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-6.json \
-    --check manifests/item1-attestation-6.json
+    --inventory manifests/item1-inventory-7.json \
+    --check manifests/item1-attestation-7.json
 ```
 
-Item 9 is cited from `item9-attestation-13.json`, generated from
-`item9-inventory-13.json` (the cocotb streaming-FFT bench and its negative
-control, plus the model, reference, amplitude-sweep, schedule-sweep and
+Item 9 is cited from `item9-attestation-14.json`, generated from
+`item9-inventory-14.json` (the cocotb streaming-FFT bench and its negative
+control, `rtl/params/fft256.pipeline2.params` (the bench's pipeline=2 run,
+issue #286), plus the model, reference, amplitude-sweep, schedule-sweep and
 per-size model benches, the tests of the shared append-only record writer, and
 the files the cold_start targets execute around them: `sim/__init__.py`,
 `verification/negctl.sh`, `verification/requirements.txt`,
@@ -130,9 +131,9 @@ re-verifies the recorded hashes. Pinned `klayout-tools==0.8.0`:
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-13.json \
-    -o manifests/item9-attestation-13.json
+    --inventory manifests/item9-inventory-14.json \
+    -o manifests/item9-attestation-14.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-13.json \
-    --check manifests/item9-attestation-13.json
+    --inventory manifests/item9-inventory-14.json \
+    --check manifests/item9-attestation-14.json
 ```
