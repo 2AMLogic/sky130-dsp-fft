@@ -1,0 +1,43 @@
+{
+  "schema": "klt.place_and_route.request/1",
+  "engine": "openroad",
+  "netlist": "../netlist/fft256_stream.sky130_fd_sc_hd.v",
+  "hdl_toplevel": "fft256_stream",
+  "pdk": {
+    "cell_library": "sky130_fd_sc_hd",
+    "corner": "tt_025C_1v80",
+    "interconnect_corner": "nom",
+    "sweep_corners": [
+      "ss_100C_1v60",
+      "tt_025C_1v80",
+      "ff_n40C_1v95"
+    ]
+  },
+  "floorplan": {
+    "method": "utilization",
+    "utilization_pct": 28,
+    "aspect_ratio": 1.0,
+    "core_margin_um": 10.0,
+    "site": "unithd"
+  },
+  "io": {
+    "layer_h": "met3",
+    "layer_v": "met2"
+  },
+  "power": {
+    "preset": "sky130hd"
+  },
+  "placement_density": 0.4,
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 20.0
+  },
+  "seed": 1,
+  "target_stage": "route",
+  "portable_paths": true,
+  "backend": "batch",
+  "batch": {
+    "image_profile": "heavy",
+    "capacity_wait_s": 600
+  }
+}
