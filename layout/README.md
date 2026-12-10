@@ -20,16 +20,16 @@ timing-closure or power claim is made here.
 | File | Role |
 |---|---|
 | [`pnr_request.json`](pnr_request.json) | the `klt place-and-route` request |
-| [`run.sh`](run.sh) | runs the request from the repository root into `out/`; the JSON response is `out/pnr_response.json`. Further arguments are passed to `klt place-and-route`, so `layout/run.sh --resume` reuses the checkpoints of an interrupted run |
+| [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds` and `out/pnr_response.json`. It forwards no arguments, and `--resume` is refused on the batch backend |
 | [`verify.sh`](verify.sh) | the reproducibility check: moves the committed `out/` aside, re-runs the flow and compares the geometry digests of the two streams |
 
 Only `out/fft256_stream.gds` and `out/pnr_response.json` are evidence; the
 checkpoints, generated Tcl, metrics, reports and engine logs a run writes
 beside them are gitignored scratch (`.gitignore`).
 
-`run.sh` changes to the repository root before calling `klt`, because the
-netlist is outside `layout/` and, on a fleet worker, `openroad` is a Docker
-wrapper that mounts only the working directory.
+`run.sh` changes to a `mktemp -d` scratch directory holding the request and a
+copy of the netlist before calling `klt`, because the batch backend uploads
+only the request's directory. The scratch directory is removed on exit.
 
 ## Request
 
@@ -38,20 +38,20 @@ wrapper that mounts only the working directory.
 | `floorplan.utilization_pct` | 28 | The brief's 25-30% range. A 40% floorplan stalled in detailed routing on 2026-11-04; at 28% the global route closes with zero overflow on every layer. |
 | `floorplan.aspect_ratio` | 1.0 | The block has no shape constraint; nothing in the earlier attempt pointed at the die shape. |
 | `floorplan.core_margin_um` | 10.0 | Room for the 74 I/O pins. |
+| `placement_density` | 0.4 | Global-placement target density (tool default 0.6), committed in `b47f8ac`. |
+| `backend` / `batch.image_profile` | `batch` / `heavy` | The whole flow runs as one job on the Spot batch fleet's `heavy` image. `batch.capacity_wait_s` and `batch.runner_version_check` are deliberately unset: `place-and-route` does not read the former (gap filed upstream), and `warn` for the latter would hide a runner/client version mismatch that only the runner re-bake fixes. |
 | `io.layer_h` / `io.layer_v` | `met3` / `met2` | The sky130hd default. 74 pins on a 1.98 mm die are not a congestion driver, so they are left unconstrained. |
 | `power.preset` | `sky130hd` | met1 followpins, met4/met5 straps, tapcells and fillers; the response reports `power.pdn` and `power.tapcell_master`. |
 | `constraints.clock_port` / `clock_period_ns` | `clk` / 20.0 | The ratified spec's 50 MHz target. It is an input to timing-driven placement and CTS, not a timing-closure claim. |
 | `pdk.corner` | `tt_025C_1v80` | The liberty corner every repair pass sees. |
 | `pdk.sweep_corners` | `ss_100C_1v60`, `tt_025C_1v80`, `ff_n40C_1v95` | The spec's signoff corners, for the post-route STA sweep. |
 | `seed` | 1 | Placement and routing are stochastic; a stored result must be reproducible. |
-| `threads` | 2 | OpenROAD threads per stage; a fleet worker's host rules cap an agent at two cores. |
 | `portable_paths` | true | The response carries repo-relative paths, so it can be committed. |
-| `outputs.dir` | `out` | Every stage artifact lands in `layout/out/`. |
 
 ## Reproduce
 
 ```sh
-layout/run.sh             # floorplan to route; the detailed route takes hours at two threads
+layout/run.sh             # floorplan to route; submits one batch job; the detailed route takes hours
 layout/verify.sh          # once out/fft256_stream.gds is committed
 ```
 

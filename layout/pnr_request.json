@@ -37,8 +37,6 @@
   "portable_paths": true,
   "backend": "batch",
   "batch": {
-    "image_profile": "heavy",
-    "capacity_wait_s": 600,
-    "runner_version_check": "warn"
+    "image_profile": "heavy"
   }
 }
