@@ -7,6 +7,16 @@ Maintained by the Guide triage role.
 
 ### 2026-12-10
 
+- **PR #291**: docs(verification): record pipeline coverage and refresh item 10 evidence
+- **PR #289**: feat(rtl): add pipeline=2, the registered twiddle multiplier path
+- **PR #287**: feat(timing): add the clock-constrained netlist with 16-corner pre-route STA and a measured disposition of the miss
+- **PR #285**: docs: record the 0006 growth schedule ratification in spec/README.md
+- **PR #282**: docs: state the selected growth schedule; supersede item-10 pair -24
+- **Issue #290** (closed): verification/README.md: the fft-bench and gen-exact rows predate pipeline=2 (523/eight configurations, now two runs and fourteen)
+- **Issue #286** (closed): rtl/gen: pipeline cannot register the twiddle ROM to complex multiplier path; the deepest legal pipelining misses 20 ns at ss_100C_1v60 (−17.532 ns, −9.438 ns with complex_mult=4mult)
+- **Issue #284** (closed): Record the decision 0006 ratification in spec/README.md: README.md is the only surface claiming it
+- **Issue #269** (closed): README.md and sim/README.md still call the FFT growth schedule an open target after the 0006 ruling
+- **Issue #165** (closed): Timing closure: pre-route STA shows setup slack deeply negative at every corner on the placeholder-schedule netlist (clock-constrained re-synthesis follow-up to #158)
 - **PR #281**: feat(layout): add low-utilization klt place-and-route request and flow
 - **PR #266**: docs: mark the 0006 growth schedule as selected in spec, ROADMAP and decision record
 - **Issue #163** (closed): Post-ruling follow-up to 0006: update the spec growth-schedule row (or land the runner-up swap if ruled otherwise)
