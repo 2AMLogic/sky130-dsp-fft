@@ -13,9 +13,9 @@
 #   timing/probe-paths.sh [netlist]      default: the clk20ns netlist
 #   PROBE_DETAIL=1 ...                   also print each worst path in full
 #   PROBE_CORNERS="c1 c2 ..."            default: the three signoff corners
-#   PROBE_BLOCKS=1 ...                   also the worst path into each stage,
-#                                         and into each register stage of
-#                                         each multiplier (issue #286)
+#   PROBE_BLOCKS=1 ...                   also the worst path into each stage
+#                                         and multiplier, plus the register
+#                                         stages reached from the twiddle input
 #
 # Needs an `openroad` on PATH and the sky130A PDK at the revision pinned in
 # verification/toolchain.json, under $PDK_ROOT (default ~/.ciel). The

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 9,
+  "description": "Supersedes manifests/item9-inventory-14.json and manifests/item9-attestation-14.json because the streaming bench generates and checks the pipeline=3 parameter file (#288).",
+  "testbenches": [
+    "verification/test_fft256_stream.py",
+    "verification/test_fft256_smoke.py",
+    "verification/tb_fft256_smoke.v",
+    "verification/Makefile",
+    "verification/negctl.sh",
+    "verification/requirements.txt",
+    "verification/flow_tools.py",
+    "verification/toolchain.json",
+    "sim/__init__.py",
+    "sim/test_fixedpoint_model.py",
+    "sim/test_reference.py",
+    "sim/fixedpoint_model.py",
+    "sim/reference.py",
+    "sim/vectors.py",
+    "sim/overflow_range.py",
+    "sim/test_overflow_range.py",
+    "sim/schedule_sweep.py",
+    "sim/test_schedule_sweep.py",
+    "sim/model_sizes.py",
+    "sim/test_model_sizes.py",
+    "rtl/params/fft256.params",
+    "rtl/params/fft256.pipeline2.params",
+    "rtl/params/fft256.pipeline3.params",
+    "sim/records.py",
+    "sim/test_records.py"
+  ],
+  "cold_start": {
+    "argv": [
+      "make",
+      "-C",
+      "verification",
+      "fft-bench",
+      "fft-bench-negctl",
+      "fxp-model",
+      "fxp-model-negctl",
+      "sqnr-ref",
+      "sqnr-ref-negctl"
+    ],
+    "local_only": true
+  },
+  "pins": {
+    "pdk": {
+      "name": "sky130",
+      "revision": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+    },
+    "tools": {
+      "cocotb": "2.1.0",
+      "icarus_verilog": "13.0",
+      "numpy": "2.3.4",
+      "python": "3.13"
+    }
+  }
+}

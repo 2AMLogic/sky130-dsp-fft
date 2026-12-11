@@ -29,11 +29,13 @@ python3 timing/compare-sta.py       # before/after tables from the two all-corne
 timing/probe-paths.sh               # worst setup path per register-input class; max-capacitance violators
 timing/exercise-4mult.sh            # the complex_mult=4mult experiment: generate, synthesize, probe
 timing/exercise-params.sh rtl/params/fft256.pipeline2.params   # the pipeline=2 experiment (issue #286)
+PROBE_BLOCKS=1 timing/exercise-params.sh rtl/params/fft256.pipeline3.params
 ```
 
-`PROBE_BLOCKS=1 timing/probe-paths.sh` adds the worst path into each stage
-and into each register stage of each multiplier; `PROBE_DETAIL=1` prints each
-worst path in full. The probe passes its settings to OpenSTA through
+`PROBE_BLOCKS=1 timing/probe-paths.sh` reports the worst path into each
+butterfly and multiplier, then follows each multiplier's twiddle input
+through its register stages. `PROBE_DETAIL=1` prints the worst path
+of each endpoint class in full. The probe passes its settings to OpenSTA through
 `OPENROAD_*` variables, the only ones the docker `openroad` wrapper
 klayout-tools installs forwards, so it runs unchanged behind that wrapper.
 
@@ -397,3 +399,39 @@ depth, the accumulator's carry-propagate add, which needs the add itself
 split over clocks (#288). Functional leg of the same parameter file:
 `GEN_EXACT_PARAMS=rtl/params/fft256.pipeline2.params make -C verification
 gen-exact`.
+
+## Split multiplier accumulator (issue #288)
+
+The opt-in `pipeline=3` configuration registers the upper and lower halves
+of the real subtraction and imaginary addition in each twiddle multiplier.
+It also registers the three-product schedule's operand sums and difference
+before multiplication. Each multiplier takes four enabled clocks. For the
+256-point natural-order stream this moves first output from 529 to 532
+accepted inputs.
+
+Both rows below use `timing/exercise-params.sh` with `PROBE_BLOCKS=1`,
+`synth/fft256.clk20ns.synth.json`, the 20 ns target, and mapping at
+`tt_025C_1v80` with klayout-tools 0.9.0 and Yosys 0.67. The probe used
+OpenROAD `26Q3-1510-g6cb3f2b704` and the pinned sky130A PDK. Each slack
+is the worst setup slack in the pre-route `datapath` class, in ns.
+
+| Setting | `ss_100C_1v60` | `tt_025C_1v80` | `ff_n40C_1v95` | Flops | Area (µm²) |
+|---|---:|---:|---:|---:|---:|
+| `pipeline=2` | −9.826 | +6.249 | +12.647 | 26,593 | 1,086,582.1184 |
+| `pipeline=3` | −1.366 | +10.082 | +14.618 | 26,944 | 1,095,743.4048 |
+
+The `pipeline=3` netlist SHA-256 is
+`bae410e7409de5b3c3ff63503c2c7ac20778fe5a40e07e47eaf9ef14a3928f84`.
+Across all data pins and startpoints, the slow-corner multiplier slacks
+are +1.401 ns (`u_m1`), +1.930 ns (`u_m3`) and +1.093 ns (`u_m5`).
+Three butterfly stages still miss 20 ns at that corner. The table gives the
+worst path into each.
+
+| Slow-corner datapath miss | Startpoint → endpoint | Slack (ns) |
+|---|---|---:|
+| Counter into stage 5 | `u_core/_343_/Q` → `u_core/u_s5/_1403_/D` | −1.366 |
+| Counter into stage 7 | `u_core/_343_/Q` → `u_core/u_s7/_1397_/D` | −0.233 |
+| Multiplier 5 output into stage 6 | `u_core/u_m5/_13843_/Q` → `u_core/u_s6/_1042_/D` | −0.085 |
+
+The additional 351 flops also load the shared enable. Its slow-corner
+slack is −469.282 ns, and reorder write-data slack is −13.810 ns.

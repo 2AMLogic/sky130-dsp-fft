@@ -7,6 +7,8 @@ Generated FFT RTL plus the project's own Apache-2.0 generator.
 - `params/fft256.params`: the committed parameter file.
 - `params/fft256.pipeline2.params`: the same schedule at `pipeline=2`, the
   opt-in setting of issue #286 (below); nothing committed is generated from it.
+- `params/fft256.pipeline3.params`: the same schedule with a split accumulator
+  in each twiddle multiplier (issue #288).
 - `generated/`: committed generator output. **Never hand-edit it**; change a
   parameter, the generator, or a wrapper, then regenerate.
 - `regen.sh`: `rtl/regen.sh [PARAMS]` rebuilds `generated/` (default
@@ -43,7 +45,7 @@ This schema is the contract with the model (#31); keep key names stable.
 | `complex_mult` | `3mult`, `4mult` | multiplier form |
 | `rounding` | `convergent`, `truncate` | final reduction (multiplier reductions are always convergent; `truncate` is floor) |
 | `output_order` | `natural`, `bitrev` | `natural` adds a ping-pong reorder buffer (2·size words) |
-| `pipeline` | 0, 1, 2 | 0: no register after the butterflies and multipliers; 1: one after each; 2: that, and each twiddle multiplier a three-stage enabled pipeline (below, issue #286) |
+| `pipeline` | 0, 1, 2, 3 | 0 omits butterfly and multiplier output registers. At 1, 2 and 3 each butterfly takes one register clock and each twiddle multiplier takes 1, 3 and 4 enabled clocks, respectively. Setting 3 splits each product accumulation across two clocks. |
 | `stall` | 0, 1 | `en` port gating every register |
 
 `stage_widths` and `twiddle_width` in `params/fft256.params` are **placeholders**
@@ -61,14 +63,21 @@ reduction drops `stage_widths[-1] - output_width` LSBs, so output is scaled by
 2^-(that). Tests check structure, determinism and a loose double-precision DFT
 agreement in Icarus; bit-exact checking needs the model (#31).
 
-## Latency and `pipeline=2`
+## Latency and multiplier stages
 
 `out_valid` follows the first input by the sum of the enabled clocks a sample
 passes: for the 256-point core, 255 delay-line clocks, 8 stage registers, the
 3 twiddle multipliers, and in natural order the 256-clock reorder buffer and
-the output register. A multiplier is 1 clock at `pipeline=1` (523 clocks in
-natural order, 267 bit-reversed: the spec's Latency row) and 3 at
-`pipeline=2` (529 and 273). The generator carries each setting through the
+the output register. The first valid output for each registered setting is
+counted in accepted inputs from reset.
+
+| Setting | Enabled clocks per multiplier | Natural order | Bit-reversed order |
+|---|---:|---:|---:|
+| `pipeline=1` (spec Latency row) | 1 | 523 | 267 |
+| `pipeline=2` | 3 | 529 | 273 |
+| `pipeline=3` | 4 | 532 | 276 |
+
+The generator carries each setting through the
 stage timing constants of the top (`idx*`, `midx*`, `cw` and the `out_valid`
 count), so every sample, its twiddle and its phase controls stay aligned
 under `en`.
@@ -85,11 +94,18 @@ the setting on the schedule of record; its pre-route datapath timing is in
 stay at `pipeline=1`, whose emission is byte for byte what it was before the
 setting existed.
 
-The setting's bit-exact coverage: `make -C verification gen-exact` (six
-`pipeline=2` configurations, and the directed reduction stress at
-`pipeline=2`) and `make -C verification fft-bench`, which runs its seven
-tests on the committed tree and then on fresh `pipeline=2` RTL with the
-first output asserted at 529 accepted inputs.
+`pipeline=3` computes the three-product schedule's operand sums and difference
+at the input register so the next clock can be spent on multiplication.
+After the product register, the upper and lower halves of each real and
+imaginary sum or difference are calculated in parallel. The lower register
+keeps one extra bit. The last stage applies that carry or borrow to the upper
+half, joins the two halves, then rounds once, including any stage-width drop.
+Both multiplier schedules accept one sample per enabled clock.
+
+`make -C verification gen-exact` covers both output orders, both multiplier
+schedules and directed near-limit and rounding-tie inputs.
+`make -C verification fft-bench` checks the three natural-order latencies
+above and frame markers through back-pressure and reset.
 
 ## Streaming wrapper and netlist
 

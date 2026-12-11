@@ -104,7 +104,7 @@ lint-wrapper:
 # cocotb bench of the streaming wrapper over the generated core: bit-exact vs
 # the model on the sim/vectors.py sets, handshake/back-pressure/reset tests.
 # The runner runs it on the committed tree (pipeline=1) and on fresh
-# pipeline=2 RTL from rtl/params/fft256.pipeline2.params (issue #286).
+# pipeline=2 and pipeline=3 RTL from their parameter files.
 fft-bench:
 	$(PYPATH) $(PYTHON) test_fft256_stream.py
 
@@ -190,9 +190,9 @@ fft-bench-negctl:
 	@./negctl.sh "perturbed output" "the bench" "$(FFT_BENCH_NEGCTL_EXPECT)" sim_build/fft_bench_negctl.out -- \
 	  env FFT_BENCH_PERTURB=1000 $(PYPATH) $(PYTHON) test_fft256_stream.py
 
-# Bit-exact check of the generated FFT against the model at fourteen
-# configurations (sizes 4/16/64/256, natural/bitrev, pipeline 0/1/2, the
-# equal-width schedules, 4mult at pipeline 2): fresh regen in a temp dir,
+# Bit-exact check of the generated FFT against the model at twenty
+# configurations (sizes 4/16/64/256, natural/bitrev, pipeline 0/1/2/3, the
+# equal-width schedules, 4mult at pipelines 2 and 3): fresh regen in a temp dir,
 # Icarus, every captured output component equal to FixedPointFFT.run (issue #90).
 gen-exact:
 	$(PYPATH) $(PYTHON) test_gen_exact.py

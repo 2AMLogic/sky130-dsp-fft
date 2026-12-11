@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "kind": "t1-attestation-inventory",
+  "t1_item": 1,
+  "description": "Supersedes manifests/item1-inventory-7.json and manifests/item1-attestation-7.json because the generator supports split accumulation at pipeline=3 (#288).",
+  "sources": [
+    "rtl/gen/__init__.py",
+    "rtl/gen/__main__.py",
+    "rtl/gen/emit.py",
+    "rtl/gen/params.py",
+    "rtl/regen.sh",
+    "rtl/params/fft256.params",
+    "rtl/wrapper/fft256_stream.sv",
+    "synth/fft256.synth.json",
+    "synth/fft256.clk20ns.synth.json"
+  ],
+  "derived": [
+    {
+      "path": "rtl/generated/fft256.v",
+      "generator": "rtl/regen.sh rtl/params/fft256.params",
+      "check": {
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ]
+      }
+    },
+    {
+      "path": "rtl/generated/fft_cmul.v",
+      "generator": "rtl/regen.sh rtl/params/fft256.params",
+      "check": {
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ]
+      }
+    },
+    {
+      "path": "rtl/generated/fft_reorder.v",
+      "generator": "rtl/regen.sh rtl/params/fft256.params",
+      "check": {
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ]
+      }
+    },
+    {
+      "path": "rtl/generated/fft_rnd.v",
+      "generator": "rtl/regen.sh rtl/params/fft256.params",
+      "check": {
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ]
+      }
+    },
+    {
+      "path": "rtl/generated/fft_sdf_stage.v",
+      "generator": "rtl/regen.sh rtl/params/fft256.params",
+      "check": {
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ]
+      }
+    },
+    {
+      "path": "rtl/generated/fft_twrom.v",
+      "generator": "rtl/regen.sh rtl/params/fft256.params",
+      "check": {
+        "argv": [
+          "python3",
+          "-m",
+          "unittest",
+          "rtl.gen.tests.test_gen"
+        ]
+      }
+    },
+    {
+      "path": "netlist/fft256_stream.sky130_fd_sc_hd.v",
+      "generator": "klt synthesize synth/fft256.synth.json --format json > synth/fft256.synth.report.json",
+      "check": {
+        "argv": [
+          "klt",
+          "synthesize",
+          "synth/fft256.synth.json",
+          "--check",
+          "synth/fft256.synth.report.json",
+          "--netlist",
+          "netlist/fft256_stream.sky130_fd_sc_hd.v",
+          "--skip-deck"
+        ]
+      }
+    },
+    {
+      "path": "netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v",
+      "generator": "klt synthesize synth/fft256.clk20ns.synth.json --format json > synth/fft256.clk20ns.synth.report.json",
+      "check": {
+        "argv": [
+          "klt",
+          "synthesize",
+          "synth/fft256.clk20ns.synth.json",
+          "--check",
+          "synth/fft256.clk20ns.synth.report.json",
+          "--netlist",
+          "netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v",
+          "--skip-deck"
+        ]
+      }
+    }
+  ]
+}

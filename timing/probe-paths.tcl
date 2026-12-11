@@ -48,8 +48,12 @@ foreach {label endpoints} [list \
 # logic. The endpoints of one register stage are the startpoints of the
 # next, so a multiplier shows as many stages as it has register levels.
 if {$::env(OPENROAD_FFT_PROBE_BLOCKS)} {
-    foreach inst {u_s0 u_s1 u_s2 u_s3 u_s4 u_s5 u_s6 u_s7} {
-        set paths [find_timing_paths -path_delay max -to [under $data u_core/$inst/*] -group_path_count 1]
+    # Include all startpoints into each multiplier. Its stage breakdown below
+    # follows the twiddle input and can miss a path from a butterfly operand.
+    foreach inst {u_s0 u_s1 u_s2 u_s3 u_s4 u_s5 u_s6 u_s7 u_m1 u_m3 u_m5} {
+        set endpoints [under $data u_core/$inst/*]
+        if {![llength $endpoints]} { continue }
+        set paths [find_timing_paths -path_delay max -to $endpoints -group_path_count 1]
         puts "PROBE_BLOCK\t$inst\t[describe [lindex $paths 0]]"
     }
     set counter [get_pins u_core/_*_/Q]
