@@ -12,13 +12,13 @@ pipeline 0/1, with the stimulus shape (4 frames fed, first 2 graded,
 random.Random(7)) inherited from it -- plus, since issue #162, the two
 equal-width growth schedules it was first reported on ("0002 reference
 point" and "half bit/stage" from measurements/schedule-sweep.json), whose
-stage-width transitions drop a growth bit mid-pipeline, and, since issue
-#286, six pipeline 2 configurations (the registered twiddle ROM to
-multiplier path): the ruled schedule in both output orders, the smallest
-size that has a multiplier, half bit/stage (its multipliers absorb a
+stage-width transitions drop a growth bit mid-pipeline. Six configurations
+each cover pipelines 2 and 3 (issues #286 and #288), including the ruled
+schedule in both output orders, the smallest size with a multiplier,
+half bit/stage (its multipliers absorb a
 stage drop, so their single combined rounding must survive the product
 registers) and 4mult. A directed stimulus (run_directed) stresses the
-reduction with near-limit and tie values at pipeline 1 and pipeline 2,
+reduction with near-limit and tie values at pipelines 1, 2 and 3,
 and a standalone multiplier check (run_cmul_unit) pins the single combined
 rounding of twiddle fraction plus stage drop against two successive
 rounds. Run through `make gen-exact`. Exits non-zero on any mismatch,
@@ -61,7 +61,7 @@ MISMATCH_TEXT = "generated RTL output differs from bit-accurate model"
 # Same configurations the removed generator smoke test exercised, plus the
 # two equal-width schedules issue #162 reported (each drops growth bits:
 # the 0002 reference point on its stage A's, half bit/stage on its stage
-# B's including the final stage), plus pipeline 2 (issue #286). Entries are
+# B's including the final stage), plus pipelines 2 and 3. Entries are
 # (size, output_order, pipeline, stage_widths, twiddle_width, parameter
 # overrides); None takes STAGE_WIDTHS[size] and BASE, so the module globals
 # stay a live override for callers.
@@ -69,11 +69,14 @@ CONFIGS = ((16, "natural", 1, None, None, {}), (16, "bitrev", 0, None, None, {})
            (64, "natural", 1, None, None, {}), (256, "natural", 1, None, None, {}),
            (256, "bitrev", 1, None, None, {}), (4, "natural", 1, None, None, {}),
            (256, "natural", 1, "17,18,18,19,19,20,20,21", 16, {}),
-           (256, "natural", 1, "17,17,18,18,19,19,20,20", 16, {}),
-           (256, "natural", 2, None, None, {}), (256, "bitrev", 2, None, None, {}),
-           (16, "natural", 2, None, None, {}), (64, "bitrev", 2, None, None, {}),
-           (256, "natural", 2, "17,17,18,18,19,19,20,20", 16, {}),
-           (256, "natural", 2, None, None, {"complex_mult": "4mult"}))
+           (256, "natural", 1, "17,17,18,18,19,19,20,20", 16, {}))
+for pipeline in (2, 3):
+    CONFIGS += ((256, "natural", pipeline, None, None, {}),
+                (256, "bitrev", pipeline, None, None, {}),
+                (16, "natural", pipeline, None, None, {}),
+                (64, "bitrev", pipeline, None, None, {}),
+                (256, "natural", pipeline, "17,17,18,18,19,19,20,20", 16, {}),
+                (256, "natural", pipeline, None, None, {"complex_mult": "4mult"}))
 STAGE_WIDTHS = {4: "17,18", 16: "17,18,19,20", 64: "17,18,19,20,21,22",
                 256: "17,18,19,20,21,22,23,24"}
 BASE = dict(size=256, architecture="r22sdf", direction="forward",
@@ -336,13 +339,12 @@ def _assert_directed_properties(data, n):
 def run_directed(perturb):
     """Directed stress of the mid-pipeline reduction: the crafted frames
     through the same generate / Icarus / compare path as the random ones, at
-    pipeline 1 and at pipeline 2 (issue #286: the reduction-capable
-    multiplier with registered products). True on mismatch."""
+    each registered pipeline depth. True on mismatch."""
     n = 256
     data = directed_data(n)
     _assert_directed_properties(data, n)
     failed = False
-    for pipeline in (1, 2):
+    for pipeline in (1, 2, 3):
         for widths, tw in DIRECTED:
             failed |= run_config(n, "natural", pipeline,
                                  None if perturb is None

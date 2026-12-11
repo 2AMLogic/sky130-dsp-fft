@@ -156,16 +156,15 @@ _STAGE_RED = _STAGE_HEAD + """\
 # text is assembled from these -- products combinational or registered -- so
 # an arithmetic fix lands here once for every schedule and pipeline depth.
 _M3 = (
-    "      wire signed [W:0]  sa = {a_re} + {a_im};\n"
-    "      wire signed [TW:0] dw = {w_im} - {w_re};\n"
-    "      wire signed [TW:0] sw = {w_re} + {w_im};\n",
+    (("[W:0] ", "sa", "{a_re} + {a_im}"), ("[TW:0]", "dw", "{w_im} - {w_re}"),
+     ("[TW:0]", "sw", "{w_re} + {w_im}")),
     (("k1", "{w_re} * sa"), ("k2", "{a_re} * dw"), ("k3", "{a_im} * sw")),
-    ("k1 - k3", "k1 + k2"))
+    (("k1", "-", "k3"), ("k1", "+", "k2")))
 _M4 = (
-    "",
+    (),
     (("m1", "{a_re} * {w_re}"), ("m2", "{a_im} * {w_im}"),
      ("m3", "{a_re} * {w_im}"), ("m4", "{a_im} * {w_re}")),
-    ("m1 - m2", "m3 + m4"))
+    (("m1", "-", "m2"), ("m3", "+", "m4")))
 _OPERANDS = dict(a_re="a_re", a_im="a_im", w_re="w_re", w_im="w_im")
 _REGISTERED = dict(a_re="ar", a_im="ai", w_re="wr", w_im="wi")
 
@@ -186,33 +185,58 @@ _CMUL_OPERANDS = """\
 """
 
 
-def _cmul_core(registered):
+def _accumulator(component, lhs, op, rhs, split):
+    if not split:
+        return f"      assign acc_{component} = {lhs} {op} {rhs};\n"
+    # The extra low bit is a carry for addition and a borrow for subtraction.
+    # Recombining the halves modulo 2**PW keeps signed products bit-exact.
+    return f"""\
+      reg [LO:0] low_{component};
+      reg [PW-LO-1:0] high_{component};
+      always @(posedge clk) if (en) begin
+        low_{component} <= {{1'b0, {lhs}[LO-1:0]}} {op} {{1'b0, {rhs}[LO-1:0]}};
+        high_{component} <= {lhs}[PW-1:LO] {op} {rhs}[PW-1:LO];
+      end
+      wire [PW-LO-1:0] upper_{component} = high_{component} {op} low_{component}[LO];
+      assign acc_{component} = {{upper_{component}, low_{component}[LO-1:0]}};
+"""
+
+
+def _cmul_signals(signals, operands, registered):
+    """Emit one group of combinational signals or one enabled register stage."""
+    if not signals:
+        return ""
+    if not registered:
+        return "".join(f"      wire signed {width} {name} = {expr.format(**operands)};\n"
+                       for width, name, expr in signals)
+    return ("".join(f"      reg signed {width} {name};\n" for width, name, _ in signals)
+            + "      always @(posedge clk) if (en) begin\n"
+            + "".join(f"        {name} <= {expr.format(**operands)};\n"
+                      for _, name, expr in signals)
+            + "      end\n")
+
+
+def _cmul_core(pipeline):
     """The arithmetic core shared by every complex-multiplier text (issue
     #197): both schedules feeding the accumulators into the rounders, so an
     arithmetic fix lands here once for every schedule. The products are
-    wires, or with `registered` (pipeline 2, issue #286) enabled registers:
-    register stage 2 of the multiplier, the accumulators and rounders
-    reading them in the next clock. Product widths and rounding are the
-    same either way."""
+    wires at pipeline 0/1 and enabled registers at pipeline 2/3. Pipeline 3
+    also registers the accumulator halves before carry propagation and rounding."""
+    registered = pipeline >= 2
     operands = _REGISTERED if registered else _OPERANDS
 
     def schedule(pre, products, acc):
-        text = pre.format(**operands)
-        if registered:
-            text += "".join("      reg signed [PW-1:0] %s;\n" % name
-                            for name, _ in products)
-            text += "      always @(posedge clk) if (en) begin\n"
-            text += "".join("        %s <= %s;\n" % (name, expr.format(**operands))
-                            for name, expr in products)
-            text += "      end\n"
-        else:
-            text += "".join("      wire signed [PW-1:0] %s = %s;\n"
-                            % (name, expr.format(**operands))
-                            for name, expr in products)
-        return text + ("      assign acc_re = %s;\n"
-                       "      assign acc_im = %s;\n" % acc)
+        # At 3, sample the pre-adds alongside the unmodified operands so
+        # the multiplier has a full clock for its product.
+        split = pipeline == 3
+        text = _cmul_signals(pre, _OPERANDS if split else operands, split)
+        text += _cmul_signals([("[PW-1:0]", name, expr) for name, expr in products],
+                              operands, registered)
+        return text + "".join(_accumulator(component, *expr, split=split)
+                              for component, expr in zip(("re", "im"), acc))
 
-    return (_CMUL_OPERANDS if registered else "") + """\
+    split_width = "  localparam LO = PW / 2;\n" if pipeline == 3 else ""
+    return (_CMUL_OPERANDS if registered else "") + split_width + """\
   wire signed [PW-1:0] acc_re;
   wire signed [PW-1:0] acc_im;
   generate
@@ -274,13 +298,14 @@ endmodule
 """
 
 
-def _cmul_module(red, pipe2):
+def _cmul_module(red, pipeline):
     """fft_cmul: the reduction-capable multiplier (`red`: parameter OW, the
-    combined rounding) or the plain one, around the combinational core or
-    the pipeline 2 one."""
+    combined rounding) or the plain one, with the selected register stages."""
     comment = _CMUL_COMMENT
-    if pipe2:
+    if pipeline == 2:
         comment += _CMUL_PIPE2_COMMENT
+    elif pipeline == 3:
+        comment += "// Four enabled stages: operands, products, accumulator halves, rounded output.\n"
     if red:
         comment += _CMUL_RED_COMMENT
     return comment + _CMUL_MODULE % {
@@ -291,7 +316,7 @@ def _cmul_module(red, pipe2):
         "out": "OW" if red else "W",
         "gap": " " if not red else "",
         "s": "TW - 2 + W - OW" if red else "TW - 2",
-        "core": _cmul_core(pipe2)}
+        "core": _cmul_core(pipeline)}
 
 
 _REORDER = """\
@@ -427,10 +452,9 @@ def _top(p, nb):
     t = 0
     _, cmul_wide = _reduction_kinds(p)
     # Enabled clocks a sample spends in a stage's output register, and in a
-    # twiddle multiplier: its output register alone (pipeline 0 or 1) or its
-    # three-stage pipeline (pipeline 2, issue #286).
+    # twiddle multiplier (operands and products at 2, split accumulator at 3).
     sreg = 1 if pipe else 0
-    mreg = 3 if pipe == 2 else sreg
+    mreg = (0, 1, 3, 4)[pipe]
     for i, (w, drop, mul) in enumerate(_stage_drops(p)):
         d = n >> (i + 1)
         lgd = nb - 1 - i
@@ -521,14 +545,14 @@ def generate(p):
     n = p["size"]
     nb = n.bit_length() - 1
     # The reduction-capable module texts are emitted only when a stage
-    # actually reduces, and the registered multiplier only for pipeline 2,
+    # actually reduces, and the registered operands only for pipeline >= 2,
     # so regenerating an unreduced pipeline 0 or 1 configuration (the
     # production parameter file) stays byte-identical to the legacy
     # emission, shared module text included.
     stage_red, cmul_wide = _reduction_kinds(p)
     files = {
         "fft%d.v" % n: _top(p, nb),
-        "fft_cmul.v": _cmul_module(cmul_wide, p["pipeline"] == 2),
+        "fft_cmul.v": _cmul_module(cmul_wide, p["pipeline"]),
         "fft_rnd.v": _RND,
         "fft_sdf_stage.v": _STAGE_RED if stage_red else _STAGE,
     }

@@ -1,0 +1,14 @@
+# The 256-point schedule of record with a split twiddle-product accumulator.
+# Four enabled clocks per multiplier give the first output after 532 inputs.
+size=256
+architecture=r22sdf
+direction=forward
+input_width=16
+output_width=16
+stage_widths=17,18,19,20,21,22,23,24
+twiddle_width=16
+complex_mult=3mult
+rounding=convergent
+output_order=natural
+pipeline=3
+stall=1

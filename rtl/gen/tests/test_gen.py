@@ -134,18 +134,19 @@ class Pipeline2(unittest.TestCase):
                     self.assertEqual((two.count(stage), one.count(stage)), (4, 1))
 
     def test_size_without_a_multiplier_is_unchanged(self):
-        self.assertEqual(gen(size=4, pipeline=1)["fft4.v"], gen(size=4, pipeline=2)["fft4.v"])
+        for pipeline in (2, 3):
+            self.assertEqual(gen(size=4, pipeline=1)["fft4.v"], gen(size=4, pipeline=pipeline)["fft4.v"])
 
     def test_stage_timing_follows_the_register_latency(self):
         """Every stage constant of the top is the arrival time, in enabled
         clocks, of the sample it clocks: the delay lines, the stage
         registers and the multipliers a sample has passed."""
         delays = (128, 64, 32, 16, 8, 4, 2, 1)
-        first_output = {(1, "natural"): 523, (2, "natural"): 529, (1, "bitrev"): 267}
+        first_output = {(1, "natural"): 523, (2, "natural"): 529, (3, "natural"): 532,
+                        (1, "bitrev"): 267, (2, "bitrev"): 273, (3, "bitrev"): 276}
         for order in ("natural", "bitrev"):
-            for pipeline in (0, 1, 2):
+            for pipeline, mreg in enumerate((0, 1, 3, 4)):
                 sreg = 1 if pipeline else 0
-                mreg = 3 if pipeline == 2 else sreg
                 t, arrival = 0, {}
                 for i, d in enumerate(delays):
                     arrival["idx%d" % i] = t
@@ -188,7 +189,7 @@ class Invalid(unittest.TestCase):
         self.rejects("output_width", output_width=30)
         self.rejects("stage_widths", stage_widths="17,16,19,20,21,22,23,24")
         self.rejects("stage_widths", stage_widths="17,18,19,20,21,22,23,33")
-        self.rejects("pipeline", pipeline=3)
+        self.rejects("pipeline", pipeline=4)
         self.rejects("stall", stall=2)
 
     def test_unknown_missing_duplicate(self):
@@ -265,32 +266,36 @@ class ToolAcceptance(unittest.TestCase):
     def test_variants(self):
         self.check(complex_mult="4mult", rounding="truncate", pipeline=0, stall=0)
 
-    def test_pipeline2(self):
+    def test_registered_multipliers(self):
         for size in (4, 16, 64, 256):
             for order in ("natural", "bitrev"):
-                with self.subTest(size=size, order=order):
-                    self.check(size=size, output_order=order, pipeline=2)
-        self.check(pipeline=2, complex_mult="4mult")
-        self.check(pipeline=2, stage_widths="17,17,18,18,19,19,20,20",
-                   rounding="truncate", stall=0)
+                for pipeline in (2, 3):
+                    with self.subTest(size=size, order=order, pipeline=pipeline):
+                        self.check(size=size, output_order=order, pipeline=pipeline)
+        for pipeline in (2, 3):
+            self.check(pipeline=pipeline, complex_mult="4mult")
+            self.check(pipeline=pipeline, stage_widths="17,17,18,18,19,19,20,20",
+                       rounding="truncate", stall=0)
 
 
 @unittest.skipUnless(have("verilator"), "verilator not on PATH")
 class Lint(unittest.TestCase):
-    def test_pipeline2_under_the_committed_waivers(self):
+    def test_registered_multipliers_under_the_committed_waivers(self):
         # verification/lint_waivers.vlt is scoped to *rtl/generated/*, so the
         # fresh tree is written at that path; -Wall stays on for everything else
         with tempfile.TemporaryDirectory() as d:
             rtl = os.path.join(d, "rtl", "generated")
             os.makedirs(rtl)
-            for name, body in gen(pipeline=2, complex_mult="4mult").items():
-                put(os.path.join(rtl, name), body)
-            rc, out = tool_run(
-                ["verilator", "--lint-only", "-Wall", "-Wno-DECLFILENAME",
-                 "--top-module", "fft256",
-                 os.path.join(ROOT, "verification", "lint_waivers.vlt")]
-                + sorted(glob.glob(rtl + "/*.v")), d)
-            self.assertEqual(rc, 0, out)
+            for pipeline, mult in ((2, "4mult"), (3, "3mult"), (3, "4mult")):
+                with self.subTest(pipeline=pipeline, complex_mult=mult):
+                    for name, body in gen(pipeline=pipeline, complex_mult=mult).items():
+                        put(os.path.join(rtl, name), body)
+                    rc, out = tool_run(
+                        ["verilator", "--lint-only", "-Wall", "-Wno-DECLFILENAME",
+                         "--top-module", "fft256",
+                         os.path.join(ROOT, "verification", "lint_waivers.vlt")]
+                        + sorted(glob.glob(rtl + "/*.v")), d)
+                    self.assertEqual(rc, 0, out)
 
 
 if __name__ == "__main__":
