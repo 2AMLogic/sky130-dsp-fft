@@ -5,6 +5,11 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-11
+
+- **PR #293**: feat(rtl): split twiddle accumulators across enabled clocks
+- **Issue #288** (closed): rtl/gen: with pipeline=2 the multiplier's accumulator add still misses 20 ns at ss_100C_1v60 (datapath −9.826 ns); registers cannot split a carry chain
+
 ### 2026-12-10
 
 - **PR #291**: docs(verification): record pipeline coverage and refresh item 10 evidence
