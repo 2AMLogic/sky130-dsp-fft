@@ -20,6 +20,7 @@ import math
 import re
 import sys
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ from rtl.gen import params as generator_params
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = Path("measurements") / "fft-characterization.md"
+SCHEDULE_SWEEP_SOURCE = "measurements/schedule-sweep.json"
 
 SPEC_VECTOR_SETS: tuple[str, ...] = ("random50", "random70", "tone50", "tone90")
 SIGNOFF_CORNERS: tuple[str, ...] = ("ss_100C_1v60", "tt_025C_1v80", "ff_n40C_1v95")
@@ -58,6 +60,15 @@ _SUPERSESSION_ROW_RE = re.compile(
     r"^\|\s*`([^`]+)`\s*\|\s*`([0-9a-f]{64})`\s*\|\s*`([0-9a-f]{64})`\s*\|$"
 )
 _SQNR_THRESHOLD_RE = re.compile(r"(\d+(?:\.\d+)?)\s*dB\s+at\s+(\d+)-bit")
+_RUNNER_UP_PARAMS_RE = re.compile(
+    r"(?P<base>\S+) with the stage_widths line replaced by "
+    r"stage_widths=(?P<widths>[0-9]+(?:,[0-9]+)*) "
+    r"\(twiddle_width unchanged at (?P<twiddle>[0-9]+)\)"
+)
+_RTL_FAILURE_CONTROL_RE = re.compile(
+    r"(?P<row>[^()]+) \((?P<widths>[0-9]+(?:,[0-9]+)*); [^)]*\): "
+    r"FAIL, dut = [0-9]+x model = 2\^(?P<exponent>[0-9]+)"
+)
 
 
 @dataclass(frozen=True)
@@ -221,6 +232,19 @@ class RtlEntry:
     units: str = "mismatches/samples"
     evidence_stage: str = "rtl"
     status_note: str = ""
+
+    def format_counts(self) -> str:
+        mismatches = "missing" if self.mismatches is None else str(self.mismatches)
+        samples = "missing" if self.samples is None else str(self.samples)
+        return f"{mismatches}/{samples}"
+
+    def failure_summary(self) -> str:
+        counts = (
+            "sample and mismatch counts unrecorded"
+            if self.samples is None and self.mismatches is None
+            else f"`{self.format_counts()}`"
+        )
+        return f"{self.schedule_label} RTL FAIL ({counts}; {self.design_revision})"
 
 
 @dataclass(frozen=True)
@@ -505,11 +529,8 @@ def _score_sets(
     frames_per_set: int | None,
 ) -> tuple[dict[str, SetScore], SqnrValue, str, bool, tuple[str, ...], str, str]:
     raw_sets = raw_sets if isinstance(raw_sets, dict) else {}
-    ordered_names = list(SPEC_VECTOR_SETS) + sorted(
-        k for k in raw_sets if k not in SPEC_VECTOR_SETS
-    )
     parsed: dict[str, SetScore] = {}
-    for name in ordered_names:
+    for name in SPEC_VECTOR_SETS:
         entry = raw_sets.get(name)
         if isinstance(entry, dict):
             sq = parse_sqnr(entry.get("min_sqnr_db"), decimals=decimals)
@@ -539,7 +560,7 @@ def _score_sets(
 
     candidates = [
         (name, parsed[name].sqnr)
-        for name in ordered_names
+        for name in SPEC_VECTOR_SETS
         if parsed[name].sqnr.numeric_for_min() is not None
     ]
     if not candidates:
@@ -593,13 +614,21 @@ def _extract_sqnr_thresholds(spec_rows: dict[str, dict[str, str]]) -> dict[int, 
 
 
 def _evaluate_threshold(
-    worst_sqnr: SqnrValue, output_width: int | None, thresholds: dict[int, float]
+    worst_sqnr: SqnrValue,
+    output_width: int | None,
+    thresholds: dict[int, float],
+    *,
+    sqnr_complete: bool,
 ) -> tuple[float | None, bool | None]:
     if output_width is None or output_width not in thresholds:
         return None, None
     thresh = thresholds[output_width]
     num = worst_sqnr.numeric_for_min()
-    return (thresh, None) if num is None else (thresh, num >= thresh)
+    if num is None:
+        return thresh, None
+    if num < thresh:
+        return thresh, False
+    return thresh, True if sqnr_complete else None
 
 
 def _load_json_optional(
@@ -639,7 +668,12 @@ def _make_model_entry(
         coverage_label,
         ovf_total,
     ) = _score_sets(raw_sets, decimals=decimals, frames_per_set=frames_per_set)
-    thresh, meets = _evaluate_threshold(worst_sqnr, config.output_width, thresholds)
+    thresh, meets = _evaluate_threshold(
+        worst_sqnr,
+        config.output_width,
+        thresholds,
+        sqnr_complete=all(score.sqnr.kind != "missing" for score in sets.values()),
+    )
     return ModelEntry(
         config=config,
         schedule_label=schedule_label,
@@ -724,9 +758,7 @@ def _ingest_model_sizes(
             continue
         note = "placeholder 1 bit/stage schedule (not selected by 0006)"
         if expected_cfg.size == 1024 and expected_cfg.output_width == 16:
-            note += (
-                "; stretch size paired with 16-bit target width (below 60 dB target)"
-            )
+            note += "; stretch size paired with 16-bit target width"
         model_entries.append(
             _make_model_entry(
                 config=expected_cfg,
@@ -757,7 +789,7 @@ def _ingest_schedule_sweep(
     missing_sources: list[MissingSource],
     rejections: list[RejectedRecord],
 ) -> None:
-    rel = "measurements/schedule-sweep.json"
+    rel = SCHEDULE_SWEEP_SOURCE
     data = _load_json_optional(
         root,
         rel,
@@ -833,8 +865,6 @@ def _ingest_schedule_sweep(
             note = (
                 "base param sha256 only; candidate overrides stage_widths/twiddle_width"
             )
-            if cand.get("meets_spec_sqnr_target") is False:
-                note += "; FAIL vs proposed 60 dB target"
             model_entries.append(
                 _make_model_entry(
                     config=cfg,
@@ -984,11 +1014,12 @@ def _ingest_fft256_smoke(
                 else "spec sets"
             )
             bit_exact = rtl_blk.get("bit_exact")
-            status_note = (
-                "PASS (simulated RTL bit-exact)"
-                if bit_exact is True
-                else "FAIL (RTL mismatch)"
-            )
+            if bit_exact is True:
+                status_note = "PASS (simulated RTL bit-exact)"
+            elif bit_exact is False:
+                status_note = "FAIL (RTL mismatch)"
+            else:
+                status_note = "unknown (bit-exact flag missing)"
             if rec.get("liberty_corner"):
                 status_note += (
                     f"; `{rec['liberty_corner']}` in record applies to synthesis only"
@@ -1061,16 +1092,16 @@ def _ingest_fft256_candidate(
         sweep_src = rec.get("sweep_source") or {}
         base_file = sweep_src.get("base_parameter_file", "")
         base_sha = sweep_src.get("base_parameter_file_sha256", "")
-        base_auth = (
-            authenticate_param_file(root, base_file, base_sha, hash_map, auth_cache)
-            if base_file
-            else None
-        )
-        base_cfg = (
-            _config_from_params(base_auth.params)
-            if (base_auth and base_auth.params)
-            else None
-        )
+        sweep_rows = [
+            entry
+            for entry in model_entries
+            if entry.source_path == SCHEDULE_SWEEP_SOURCE == sweep_src.get("path")
+            and entry.date_utc == sweep_src.get("record_date_utc")
+            and entry.recorded_param_file == base_file
+            and entry.recorded_param_sha256 == base_sha
+            and entry.config.size == 256
+            and entry.config.twiddle_width is not None
+        ]
         mixed_corner = (rec.get("tool_versions") or {}).get("liberty_corner")
 
         rec_blk = rec.get("recommended")
@@ -1144,76 +1175,170 @@ def _ingest_fft256_candidate(
         if isinstance(ru_blk, dict):
             loc_prefix = f"records[{idx}].runner_up"
             source_id = f"{rel}#{loc_prefix} ({date_utc})"
+            _append_candidate_rtl_controls(
+                rtl_block=ru_blk.get("rtl_vs_model"),
+                sweep_rows=sweep_rows,
+                rel=rel,
+                loc_prefix=loc_prefix,
+                date_utc=date_utc,
+                rev=rev,
+                rtl_entries=rtl_entries,
+                rejections=rejections,
+            )
+            ru_row = ru_blk.get("row")
+            matches = [entry for entry in sweep_rows if entry.schedule_label == ru_row]
+            if len(matches) != 1:
+                rejections.append(
+                    RejectedRecord(
+                        source_id,
+                        f"one authenticated sweep row in {SCHEDULE_SWEEP_SOURCE}",
+                        f"row {ru_row!r} from {sweep_src.get('record_date_utc')!r}",
+                        f"{source_id}: cited sweep row and base parameters could not be verified",
+                    )
+                )
+                continue
+            sweep_row = matches[0]
+            ru_cfg = sweep_row.config
             ru_sha = ru_blk.get("parameter_file_sha256", "")
             obs_sw = ru_blk.get("stage_widths")
             ru_tw = _parse_int(ru_blk.get("twiddle_width"))
             wsum = _parse_int(ru_blk.get("width_sum"))
-            if base_cfg is None:
+            observed_cfg = ConfigKey(
+                ru_cfg.size,
+                ru_cfg.input_width,
+                ru_cfg.output_width,
+                tuple(obs_sw)
+                if isinstance(obs_sw, list) and all(type(w) is int for w in obs_sw)
+                else None,
+                ru_tw,
+            )
+            err = check_config_match(observed_cfg, ru_cfg, source_id)
+            if err is not None:
                 rejections.append(
                     RejectedRecord(
-                        source_id,
-                        f"base parameter file `{base_file}` for runner-up",
-                        f"base sha256 `{_short_sha(base_sha)}`",
-                        base_auth.note
-                        if base_auth is not None
-                        else f"{source_id}: missing sweep_source.base_parameter_file",
+                        source_id, ru_cfg.summary(), observed_cfg.summary(), err
                     )
                 )
-            elif not isinstance(obs_sw, list) or len(
-                obs_sw
-            ) != _expected_stages_for_size(base_cfg.size or 0):
+                continue
+            # The recorded file definition binds the runner-up to its original sweep row.
+            definition = _RUNNER_UP_PARAMS_RE.match(
+                str(ru_blk.get("parameter_file_definition") or "")
+            )
+            if (
+                definition is None
+                or definition["base"] != base_file
+                or definition["widths"] != ru_cfg.format_schedule()
+                or int(definition["twiddle"]) != ru_cfg.twiddle_width
+            ):
                 rejections.append(
                     RejectedRecord(
                         source_id,
-                        f"size={base_cfg.size} ({_expected_stages_for_size(base_cfg.size or 0)} stage_widths)",
-                        f"stage_widths={obs_sw!r}",
-                        f"{source_id}: runner_up stage_widths {obs_sw!r} inconsistent with size {base_cfg.size}",
+                        f"recorded parameter file definition based on {base_file}",
+                        ru_cfg.summary(),
+                        f"{source_id}: sweep row disagrees with the runner-up parameter file definition",
                     )
                 )
-            elif wsum is not None and wsum != sum(obs_sw):
+                continue
+            expected_sum = sum(ru_cfg.stage_widths or ())
+            if wsum is not None and wsum != expected_sum:
                 rejections.append(
                     RejectedRecord(
                         source_id,
-                        f"width_sum={sum(obs_sw)}",
+                        f"width_sum={expected_sum}",
                         f"width_sum={wsum}",
-                        f"{source_id}: runner_up width_sum {wsum} != sum(stage_widths) {sum(obs_sw)}",
+                        f"{source_id}: runner_up width_sum {wsum} != sum(stage_widths) {expected_sum}",
                     )
                 )
-            else:
-                ru_cfg = ConfigKey(
-                    base_cfg.size,
-                    base_cfg.input_width,
-                    base_cfg.output_width,
-                    tuple(int(w) for w in obs_sw),
-                    ru_tw,
-                )
-                uncommitted_params.append(
+                continue
+            uncommitted_params.append(
+                (
+                    f"{rel}#{loc_prefix}",
+                    ru_sha,
+                    ru_cfg,
                     (
-                        f"{rel}#{loc_prefix}",
-                        ru_sha,
-                        ru_cfg,
-                        f"uncommitted parameter file; base `{base_file}` authenticated via {base_auth.status if base_auth else 'unknown'}",
-                    )
+                        f"configuration matches `{sweep_row.source_path}`#{sweep_row.locator}; "
+                        f"base `{base_file}` authenticated via {sweep_row.param_auth_status}"
+                    ),
                 )
-                _append_candidate_branch(
-                    rel=rel,
-                    loc_prefix=loc_prefix,
-                    date_utc=date_utc,
-                    rev=rev,
-                    cfg=ru_cfg,
-                    schedule_label=f"{ru_blk.get('row', 'runner-up')} (0006 runner-up)",
-                    param_file="(uncommitted; derived from rtl/params/fft256.params)",
-                    param_sha=ru_sha,
-                    param_auth_status="uncommitted_base_authenticated",
-                    branch=ru_blk,
-                    mixed_corner=mixed_corner,
-                    thresholds=thresholds,
-                    model_entries=model_entries,
-                    rtl_entries=rtl_entries,
-                    overflow_range_entries=overflow_range_entries,
-                    synth_entries=synth_entries,
-                    is_runner_up=True,
+            )
+            _append_candidate_branch(
+                rel=rel,
+                loc_prefix=loc_prefix,
+                date_utc=date_utc,
+                rev=rev,
+                cfg=ru_cfg,
+                schedule_label=f"{ru_row} (0006 runner-up)",
+                param_file=f"(uncommitted; derived from {base_file})",
+                param_sha=ru_sha,
+                param_auth_status="uncommitted_base_authenticated",
+                branch=ru_blk,
+                mixed_corner=mixed_corner,
+                thresholds=thresholds,
+                model_entries=model_entries,
+                rtl_entries=rtl_entries,
+                overflow_range_entries=overflow_range_entries,
+                synth_entries=synth_entries,
+                is_runner_up=True,
+            )
+
+
+def _append_candidate_rtl_controls(
+    *,
+    rtl_block: dict[str, Any] | None,
+    sweep_rows: list[ModelEntry],
+    rel: str,
+    loc_prefix: str,
+    date_utc: str,
+    rev: str,
+    rtl_entries: list[RtlEntry],
+    rejections: list[RejectedRecord],
+) -> None:
+    if not isinstance(rtl_block, dict):
+        return
+    for idx, control in enumerate(rtl_block.get("controls") or []):
+        match = (
+            _RTL_FAILURE_CONTROL_RE.match(control) if isinstance(control, str) else None
+        )
+        if match is None:
+            continue
+        row_name = match["row"]
+        widths = tuple(int(width) for width in match["widths"].split(","))
+        locator = f"{loc_prefix}.rtl_vs_model.controls[{idx}] ({date_utc})"
+        matches = [
+            entry.config
+            for entry in sweep_rows
+            if entry.schedule_label == row_name and entry.config.stage_widths == widths
+        ]
+        if len(matches) != 1:
+            rejections.append(
+                RejectedRecord(
+                    f"{rel}#{locator}",
+                    f"one authenticated sweep row in {SCHEDULE_SWEEP_SOURCE}",
+                    f"row {row_name!r}, stage_widths={list(widths)}",
+                    "historical RTL control could not be matched to its cited sweep configuration",
                 )
+            )
+            continue
+        rtl_entries.append(
+            RtlEntry(
+                config=matches[0],
+                schedule_label=f"{row_name} (historical control)",
+                source_path=rel,
+                locator=locator,
+                date_utc=date_utc,
+                design_revision=rev,
+                recorded_param_file="",
+                recorded_param_sha256="",
+                param_auth_status="not_recorded",
+                comparison_ref=RTL_EXACT_REF,
+                input_set_desc="missing (historical control)",
+                samples=None,
+                mismatches=None,
+                bit_exact=False,
+                first_valid_cycle=None,
+                status_note=f"FAIL (nominal 2^{match['exponent']} scaling; see decision 0006)",
+            )
+        )
 
 
 def _append_candidate_branch(
@@ -1266,12 +1391,23 @@ def _append_candidate_branch(
         bit_exact = rtl_blk.get("bit_exact")
         if bit_exact is True:
             status_note = "PASS (simulated RTL, 2-frame exact check)"
-        else:
-            rc = rtl_blk.get("root_cause", "RTL mismatch")
-            first_mm = rtl_blk.get("first_mismatch", "")
+        elif bit_exact is False:
+            if is_runner_up:
+                widths = cfg.stage_widths or ()
+                equal_transitions = sum(a == b for a, b in pairwise(widths))
+                rc = (
+                    "generator defect #162, missing mid-pipeline width reduction; "
+                    f"nominal 2^{equal_transitions} scaling with rounding or wrap residuals "
+                    "in individual samples (see `spec/decisions/0006-growth-schedule.md`)"
+                )
+            else:
+                rc = rtl_blk.get("root_cause", "RTL mismatch")
+            first_mm = (rtl_blk.get("first_mismatch") or "").partition(" - ")[0]
             status_note = f"FAIL (historical at tested rev: {rc})"
             if first_mm:
                 status_note += f"; first mismatch: {first_mm}"
+        else:
+            status_note = "unknown (bit-exact flag missing)"
         if mixed_corner:
             status_note += f"; `{mixed_corner}` in record applies to synthesis only"
         rtl_entries.append(
@@ -1579,7 +1715,8 @@ def build_characterization(root: Path | str = REPO_ROOT) -> CharacterizationRepo
         "block manifest item 8 citation check",
         missing_sources,
     )
-    item8_cited = bool(manifest_doc and "8" in (manifest_doc.get("evidence") or {}))
+    manifest_evidence = (manifest_doc or {}).get("evidence") or {}
+    item8_cited = any(key == "8" or key.startswith("8.") for key in manifest_evidence)
     if not (root_path / "manifests" / "design-evidence-tiers.md").is_file():
         missing_sources.append(
             MissingSource(
@@ -1752,10 +1889,7 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
         n_mcfg = len({e.config for e in report.model_entries})
         n_rcfg = len({e.config for e in report.rtl_entries})
         fail_txt = (
-            "; ".join(
-                f"{e.schedule_label} RTL FAIL {e.mismatches}/{e.samples} ({e.design_revision})"
-                for e in rtl_fails
-            )
+            "; ".join(e.failure_summary() for e in rtl_fails)
             or "no failed RTL entries loaded"
         )
         return (
@@ -1960,7 +2094,8 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "- **Corner**: `N/A` (cornerless fixed-point model simulation; any `liberty_corner` field in a mixed "
         "smoke or candidate JSON record describes its synthesis leg only).\n"
         "- **Provisional thresholds**: `>= 60 dB` at 16-bit output (`sqnr-vs-double-precision`), "
-        "`0` overflow components on the four fixed spec sets (`overflow`)."
+        "`0` overflow components on the four fixed spec sets (`overflow`). "
+        "The worst SQNR is taken over the spec sets shown below."
     )
     lines.append("")
     lines.append(
@@ -2065,15 +2200,13 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     )
     lines.append("|" + "---|" * 15)
     for e in report.rtl_entries:
-        mm = "missing" if e.mismatches is None else str(e.mismatches)
-        smp = "missing" if e.samples is None else str(e.samples)
         be = "missing" if e.bit_exact is None else ("true" if e.bit_exact else "false")
         fvc = "missing" if e.first_valid_cycle is None else str(e.first_valid_cycle)
         lines.append(
             f"| {e.config.format_size()} | {e.config.format_widths()} | "
             f"`{e.config.format_schedule()}` | {e.config.format_twiddle()} | "
             f"{_clean_cell(e.schedule_label)} | `{e.evidence_stage}` | `{e.corner}` | "
-            f"{_clean_cell(e.input_set_desc)} | {mm}/{smp} | `{be}` | {fvc} | "
+            f"{_clean_cell(e.input_set_desc)} | {e.format_counts()} | `{be}` | {fvc} | "
             f"{_clean_cell(e.design_revision)} | `{_short_sha(e.recorded_param_sha256)}` | "
             f"`{e.source_path}`#{_clean_cell(e.locator)} | {_clean_cell(e.status_note)} |"
         )
@@ -2082,6 +2215,27 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             f"| 256 | 16/16 | `{SELECTED_256_CONFIG.format_schedule()}` | 16 | "
             "selected (0006, 256-pt) | `rtl` | `N/A` | missing | missing/missing | `missing` | "
             "missing | `unknown` | `missing` | none | missing (source missing or rejected) |"
+        )
+    sweep_configs = {
+        e.config for e in report.model_entries if e.source_path == SCHEDULE_SWEEP_SOURCE
+    }
+    missing_rtl_sweep = sweep_configs - {e.config for e in report.rtl_entries}
+    if missing_rtl_sweep:
+        twiddles = ", ".join(
+            str(width)
+            for width in sorted(
+                {
+                    cfg.twiddle_width
+                    for cfg in missing_rtl_sweep
+                    if cfg.twiddle_width is not None
+                }
+            )
+        )
+        lines.append(
+            f"| 256 | 16/16 | `other {len(missing_rtl_sweep)} sweep schedules` | "
+            f"{twiddles or 'unknown'} | schedule-sweep configurations | `rtl` | `N/A` | "
+            "missing | missing/missing | `missing` | missing | `unknown` | `missing` | none | "
+            "missing (no usable committed RTL record in `measurements/`; `#159` owns new functional runs) |"
         )
     for sz, width, sched, tw, label, stage, note in (
         (
@@ -2101,15 +2255,6 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             "placeholder (1024-pt)",
             "rtl",
             "missing (no committed RTL record in `measurements/`)",
-        ),
-        (
-            "256",
-            "16/16",
-            "other 7 sweep schedules",
-            "12..20",
-            "schedule-sweep non-finalists",
-            "rtl",
-            "missing (no committed per-config RTL record in `measurements/`; `#159` owns new functional runs)",
         ),
         (
             "256",
@@ -2359,11 +2504,18 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     lines.append("")
     rtl_fail_summary = (
         "; ".join(
-            f"{e.schedule_label} RTL record fails `{e.mismatches}/{e.samples}` ({e.design_revision})"
-            for e in report.rtl_entries
-            if e.bit_exact is False
+            e.failure_summary() for e in report.rtl_entries if e.bit_exact is False
         )
         or "no failed RTL record loaded"
+    )
+    missing_overflow_sweep = sweep_configs - {
+        e.config for e in report.overflow_range_entries
+    }
+    sweep_gap = (
+        f"{len(missing_rtl_sweep)} of {len(sweep_configs)} sweep configurations lack RTL records "
+        f"and {len(missing_overflow_sweep)} of {len(sweep_configs)} lack amplitude-sweep records"
+        if sweep_configs
+        else "no authenticated schedule-sweep configurations available to assess coverage"
     )
     lines.append(
         f"1. **Applicable ratified spec rows**: `spec/fft-rows.json` is still `{report.spec_status}` (unratified), "
@@ -2375,7 +2527,7 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "2. **Missing configuration and condition coverage**: `64`-point fallback and `1024`-point stretch "
         "lack selected schedules, RTL bit-exact records, and amplitude overflow-range sweeps; `12`-bit fallback "
         "(`>= 40 dB`) and `18`-bit stretch (`>= 70 dB`, needed for `1024`-point feasibility) have zero model or RTL "
-        f"records; seven of nine `schedule-sweep.json` schedules lack RTL/overflow-range records in `measurements/`; "
+        f"records; {sweep_gap} in `measurements/`; "
         f"historical failed evidence preserved: {rtl_fail_summary}; and `#159` owns the full "
         "`klt functional-verification` RTL and zero-delay gate-level reports."
     )
@@ -2526,7 +2678,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.write is not None:
         out_path = args.write if args.write.is_absolute() else root / args.write
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(rendered, encoding="utf-8")
+        out_path.write_bytes(rendered.encode("utf-8"))
         return 0
 
     if args.check is not None:
@@ -2534,7 +2686,7 @@ def main(argv: list[str] | None = None) -> int:
         if not target.is_file():
             print(f"error: {target} does not exist", file=sys.stderr)
             return 1
-        if target.read_text(encoding="utf-8") != rendered:
+        if target.read_bytes() != rendered.encode("utf-8"):
             print(
                 f"error: {target} differs from a fresh regeneration; run "
                 "`python3 -m sim.characterization --write measurements/fft-characterization.md`",

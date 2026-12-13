@@ -69,13 +69,11 @@ class CharacterizationTests(unittest.TestCase):
     def test_clean_checkout_regeneration_is_byte_for_byte_identical_and_read_only(self):
         before = {rel: _sha256_file(ROOT / rel) for rel in SOURCE_FILES}
 
-        first = ch.render_markdown(ROOT)
-        second = ch.render_markdown(ROOT)
+        first = ch.render_markdown(ROOT).encode("utf-8")
+        second = ch.render_markdown(ROOT).encode("utf-8")
         self.assertEqual(first, second)
 
-        committed = (ROOT / "measurements" / "fft-characterization.md").read_text(
-            encoding="utf-8"
-        )
+        committed = (ROOT / "measurements" / "fft-characterization.md").read_bytes()
         self.assertEqual(first, committed)
 
         out = io.StringIO()
@@ -86,6 +84,24 @@ class CharacterizationTests(unittest.TestCase):
 
         after = {rel: _sha256_file(ROOT / rel) for rel in SOURCE_FILES}
         self.assertEqual(before, after)
+
+    def test_check_rejects_crlf_and_write_restores_generated_utf8_bytes(self):
+        generated = ch.render_markdown(ROOT).encode("utf-8")
+        crlf = generated.replace(b"\n", b"\r\n")
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d) / "characterization.md"
+            target.write_bytes(crlf)
+            err = io.StringIO()
+            with (
+                contextlib.redirect_stderr(err),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(ch.main(["--check", str(target)]), 1)
+                self.assertIn("differs from a fresh regeneration", err.getvalue())
+                self.assertEqual(target.read_bytes(), crlf)
+                self.assertEqual(ch.main(["--write", str(target)]), 0)
+                self.assertEqual(target.read_bytes(), generated)
+                self.assertEqual(ch.main(["--check", str(target)]), 0)
 
     def test_spec_rows_provisional_status_and_item8_gaps_are_visible(self):
         report = ch.build_characterization(ROOT)
@@ -183,6 +199,30 @@ class CharacterizationTests(unittest.TestCase):
         self.assertEqual(runner_up_rtl[0].samples, 512)
         self.assertEqual(runner_up_rtl[0].corner, "N/A")
         self.assertIn("512/512", md)
+        self.assertIn("nominal 2^4", runner_up_rtl[0].status_note)
+        self.assertIn(
+            "dut=(-10470,3329) model=(-654,208)", runner_up_rtl[0].status_note
+        )
+        self.assertNotIn("exactly 2^", runner_up_rtl[0].status_note)
+
+        control = next(e for e in report.rtl_entries if ".controls[1]" in e.locator)
+        self.assertEqual(
+            control.config,
+            ch.ConfigKey(256, 16, 16, (17, 18, 18, 19, 19, 20, 20, 21), 16),
+        )
+        self.assertEqual(control.source_path, "measurements/fft256-candidate.json")
+        self.assertIn("records[0].runner_up.rtl_vs_model.controls[1]", control.locator)
+        self.assertEqual(control.design_revision, runner_up_rtl[0].design_revision)
+        self.assertIs(control.bit_exact, False)
+        self.assertIsNone(control.mismatches)
+        self.assertIsNone(control.samples)
+        self.assertEqual(control.recorded_param_sha256, "")
+        control_line = next(line for line in md.splitlines() if ".controls[1]" in line)
+        self.assertIn("missing/missing", control_line)
+        self.assertIn("nominal 2^3", control_line)
+        self.assertIn("other 6 sweep schedules", md)
+        self.assertIn("6 of 9 sweep configurations lack RTL records", md)
+        self.assertIn("7 of 9 lack amplitude-sweep records", md)
 
         self.assertGreaterEqual(len(report.overflow_range_entries), 4)
         for ovf in report.overflow_range_entries:
@@ -267,6 +307,7 @@ class CharacterizationTests(unittest.TestCase):
         self.assertEqual(e64.worst_sqnr.kind, "finite")
         self.assertEqual(e64.worst_sqnr.value, 0.0)
         self.assertEqual(e64.worst_set, "random50")
+        self.assertIs(e64.meets_proposed_threshold, False)
         self.assertFalse(e64.input_complete)
         self.assertEqual(e64.missing_sets, ("tone50", "tone90"))
         self.assertIn("incomplete", e64.input_coverage_label)
@@ -284,6 +325,83 @@ class CharacterizationTests(unittest.TestCase):
         self.assertEqual(e1024.worst_sqnr.kind, "exact_inf")
         self.assertTrue(e1024.input_complete)
         self.assertTrue(e1024.meets_proposed_threshold)
+
+    def test_missing_sqnr_keeps_worst_available_without_awarding_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            source = tmp / "measurements/model-sizes.json"
+            data = json.loads(source.read_text(encoding="utf-8"))
+            del data["records"][0]["sets"]["tone90"]["overflow_components"]
+            del data["records"][1]["sets"]["random50"]
+            source.write_text(json.dumps(data), encoding="utf-8")
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        entry = next(e for e in report.model_entries if e.config.size == 1024)
+        self.assertEqual(entry.worst_sqnr.value, 61.9034)
+        self.assertEqual(entry.worst_set, "tone50")
+        self.assertIsNone(entry.meets_proposed_threshold)
+        row = next(
+            line for line in md.splitlines() if "model-sizes.json`#records[1]" in line
+        )
+        self.assertIn("incomplete (3/4 spec sets", row)
+        self.assertIn("missing (vs >= 60 dB)", row)
+        self.assertNotIn("PASS", row)
+
+        overflow_missing = next(e for e in report.model_entries if e.config.size == 64)
+        self.assertFalse(overflow_missing.input_complete)
+        self.assertIs(overflow_missing.meets_proposed_threshold, True)
+
+    def test_missing_rtl_bit_exact_flag_preserves_counts_and_unknown_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            smoke_path = tmp / "measurements/fft256-smoke.json"
+            smoke = json.loads(smoke_path.read_text(encoding="utf-8"))
+            del smoke["records"][0]["rtl_vs_model"]["bit_exact"]
+            smoke_path.write_text(json.dumps(smoke), encoding="utf-8")
+            cand_path = tmp / "measurements/fft256-candidate.json"
+            candidate = json.loads(cand_path.read_text(encoding="utf-8"))
+            del candidate["records"][0]["recommended"]["rtl_vs_model"]["bit_exact"]
+            cand_path.write_text(json.dumps(candidate), encoding="utf-8")
+            md = ch.render_markdown(tmp)
+
+        for locator, counts in (
+            ("fft256-smoke.json`#records[0].rtl_vs_model", "0/102400"),
+            ("fft256-candidate.json`#records[0].recommended.rtl_vs_model", "0/512"),
+        ):
+            with self.subTest(locator=locator):
+                row = next(line for line in md.splitlines() if locator in line)
+                self.assertIn(f"{counts} | `missing`", row)
+                self.assertNotIn("FAIL", row)
+                self.assertNotIn("PASS", row)
+
+    def test_non_spec_sets_do_not_change_the_reported_worst_spec_sqnr(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            source = tmp / "measurements/model-sizes.json"
+            data = json.loads(source.read_text(encoding="utf-8"))
+            data["records"][0]["sets"]["extra"] = {"min_sqnr_db": 1.0}
+            source.write_text(json.dumps(data), encoding="utf-8")
+            report = ch.build_characterization(tmp)
+
+        entry = next(e for e in report.model_entries if e.config.size == 64)
+        self.assertEqual(entry.worst_set, "random50")
+        self.assertIs(entry.meets_proposed_threshold, True)
+
+    def test_item8_digital_citation_is_recognized(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            source = tmp / "manifests/sky130-dsp-fft.json"
+            data = json.loads(source.read_text(encoding="utf-8"))
+            data["evidence"]["8.digital"] = {
+                "file": "measurements/fft-characterization.md"
+            }
+            source.write_text(json.dumps(data), encoding="utf-8")
+            self.assertTrue(ch.build_characterization(tmp).manifest_item8_cited)
 
     def test_missing_sources_remain_visible(self):
         with tempfile.TemporaryDirectory() as d:
@@ -435,6 +553,53 @@ class CharacterizationTests(unittest.TestCase):
                 for e in report.overflow_range_entries
             )
         )
+
+    def test_substituted_runner_up_cannot_populate_selected_configuration(self):
+        for fields, reason in (
+            (("stage_widths", "width_sum"), "stage_widths"),
+            (("stage_widths", "width_sum", "row"), "parameter file definition"),
+        ):
+            with self.subTest(fields=fields), tempfile.TemporaryDirectory() as d:
+                tmp = Path(d)
+                _copy_repo_sources(tmp)
+                cand_path = tmp / "measurements/fft256-candidate.json"
+                data = json.loads(cand_path.read_text(encoding="utf-8"))
+                record = data["records"][0]
+                for field in fields:
+                    record["runner_up"][field] = record["recommended"][field]
+                cand_path.write_text(json.dumps(data), encoding="utf-8")
+                report = ch.build_characterization(tmp)
+                md = ch.render_markdown(tmp)
+
+                source = "measurements/fft256-candidate.json#records[0].runner_up"
+                self.assertTrue(
+                    any(
+                        r.source.startswith(source) and reason in r.reason
+                        for r in report.rejections
+                    ),
+                    report.rejections,
+                )
+                for entries in (
+                    report.model_entries,
+                    report.rtl_entries,
+                    report.overflow_range_entries,
+                ):
+                    self.assertFalse(
+                        any(
+                            e.config == SELECTED_256
+                            and f"{e.source_path}#{e.locator}".startswith(source)
+                            for e in entries
+                        )
+                    )
+                self.assertFalse(
+                    any(
+                        e.label == "candidate runner_up synth"
+                        for e in report.synth_entries
+                    )
+                )
+                self.assertIn(source, md)
+                self.assertNotIn("512/512", md)
+                self.assertIn(".rtl_vs_model.controls[1]", md)
 
     def test_tampered_parameter_file_hash_is_rejected(self):
         with tempfile.TemporaryDirectory() as d:
