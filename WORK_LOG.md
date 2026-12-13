@@ -5,6 +5,11 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-13
+
+- **PR #297**: feat(sim): add reproducible FFT characterization table generator
+- **Issue #296** (closed): T1 item 8 — reproduce per-configuration FFT accuracy and overflow coverage
+
 ### 2026-12-11
 
 - **PR #293**: feat(rtl): split twiddle accumulators across enabled clocks
