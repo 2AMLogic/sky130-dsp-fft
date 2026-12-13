@@ -32,10 +32,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = Path("measurements") / "fft-characterization.md"
 SCHEDULE_SWEEP_SOURCE = "measurements/schedule-sweep.json"
 CANDIDATE_SOURCE = "measurements/fft256-candidate.json"
-SWEEP_CANDIDATES_BY_NAME = {candidate["name"]: candidate for candidate in CANDIDATES}
-
 SPEC_VECTOR_SETS: tuple[str, ...] = ("random50", "random70", "tone50", "tone90")
 SIGNOFF_CORNERS: tuple[str, ...] = ("ss_100C_1v60", "tt_025C_1v80", "ff_n40C_1v95")
+TARGET_CLOCK_PERIOD_NS = 20.0
 CORE_SPEC_ROW_IDS: tuple[str, ...] = (
     "fft-size",
     "input-output-width",
@@ -122,6 +121,14 @@ SELECTED_256_CONFIG = ConfigKey(
     stage_widths=(17, 18, 19, 20, 21, 22, 23, 24),
     twiddle_width=16,
 )
+SWEEP_CONFIGS_BY_NAME = {
+    candidate["name"]: replace(
+        SELECTED_256_CONFIG,
+        stage_widths=candidate["stage_widths"],
+        twiddle_width=candidate["twiddle_width"],
+    )
+    for candidate in CANDIDATES
+}
 EXPECTED_BASELINE_CONFIGS: tuple[tuple[ConfigKey, str], ...] = (
     (
         ConfigKey(64, 16, 16, (17, 18, 19, 20, 21, 22), 16),
@@ -305,6 +312,7 @@ class StaCornerEntry:
     locator: str
     design_revision: str
     netlist_path: str
+    top: str
     corner: str
     binding_signoff: bool
     timing_status: str
@@ -316,7 +324,10 @@ class StaCornerEntry:
     setup_violations: int | None
     hold_violations: int | None
     clock_mode: str
+    clock_period_ns: float | None
+    geometry_source: str
     spef_path: str | None
+    unconstrained_endpoints: int | None
     evidence_stage: str = "pre-route sta"
 
 
@@ -880,8 +891,8 @@ def _ingest_schedule_sweep(
             cfg = ConfigKey(
                 base_cfg.size, base_cfg.input_width, base_cfg.output_width, sw, tw_raw
             )
-            definition = SWEEP_CANDIDATES_BY_NAME.get(cand_name)
-            if definition is None:
+            intended = SWEEP_CONFIGS_BY_NAME.get(cand_name)
+            if intended is None:
                 rejections.append(
                     RejectedRecord(
                         source_id,
@@ -891,11 +902,6 @@ def _ingest_schedule_sweep(
                     )
                 )
                 continue
-            intended = replace(
-                base_cfg,
-                stage_widths=definition["stage_widths"],
-                twiddle_width=definition["twiddle_width"],
-            )
             err = check_config_match(cfg, intended, f"{source_id} ({cand_name})")
             if err is not None:
                 rejections.append(
@@ -1729,7 +1735,17 @@ def _ingest_sta_reports(
         net_hash = _short_sha((prov.get("input") or {}).get("content_hash"))
         rev = f"unknown (netlist `{net_hash}`, klt `{prov.get('klt_version', 'unknown')}`)"
         clock_mode = str(data.get("clock_mode", "unknown"))
+        clocks = (data.get("clock_targets") or {}).get("clocks") or []
+        clock_period = next(
+            (
+                _parse_float(clock.get("period_ns"))
+                for clock in clocks
+                if clock.get("port") == "clk"
+            ),
+            None,
+        )
         spef = data.get("spef_path")
+        spef_path = spef.get("path") if isinstance(spef, dict) else spef
         for cidx, c in enumerate(data.get("corners", [])):
             cname = str(c.get("corner", "unknown"))
             pb = c.get("power_basis") or {}
@@ -1737,6 +1753,8 @@ def _ingest_sta_reports(
                 f"activity={pb.get('activity_source', 'unknown')}, "
                 f"parasitics={pb.get('parasitics', 'unknown')}"
             )
+            completeness = c.get("constraint_completeness") or {}
+            endpoints = completeness.get("unconstrained_endpoints") or {}
             sta_entries.append(
                 StaCornerEntry(
                     report_label=label,
@@ -1744,6 +1762,7 @@ def _ingest_sta_reports(
                     locator=f"corners[{cidx}] ({cname})",
                     design_revision=rev,
                     netlist_path=net_path,
+                    top=data.get("hdl_toplevel") or "unknown",
                     corner=cname,
                     binding_signoff=cname in SIGNOFF_CORNERS,
                     timing_status=str(c.get("timing_status", "unknown")),
@@ -1755,7 +1774,10 @@ def _ingest_sta_reports(
                     setup_violations=_parse_int(c.get("setup_violation_count")),
                     hold_violations=_parse_int(c.get("hold_violation_count")),
                     clock_mode=clock_mode,
-                    spef_path=str(spef) if spef is not None else None,
+                    clock_period_ns=clock_period,
+                    geometry_source=data.get("geometry_source") or "unknown",
+                    spef_path=spef_path,
+                    unconstrained_endpoints=_parse_int(endpoints.get("count")),
                 )
             )
 
@@ -1879,29 +1901,48 @@ def build_characterization(root: Path | str = REPO_ROOT) -> CharacterizationRepo
     )
 
 
-def _binding_sta_summary(report: CharacterizationReport) -> str:
-    parts: list[str] = []
-    for label, short in (
-        ("baseline (16 corners)", "baseline"),
-        ("clk20ns (16 corners)", "clk20ns"),
-    ):
-        matches = [
-            e
-            for e in report.sta_entries
-            if e.report_label == label and e.corner == "ss_100C_1v60"
-        ]
-        if matches and matches[0].worst_slack_ns is not None:
-            parts.append(f"`{matches[0].worst_slack_ns:+.3f} ns` ({short})")
-    if not parts:
-        matches = [
-            e
-            for e in report.sta_entries
-            if e.report_label == "baseline (3 signoff corners)"
-            and e.corner == "ss_100C_1v60"
-        ]
-        if matches and matches[0].worst_slack_ns is not None:
-            parts.append(f"`{matches[0].worst_slack_ns:+.3f} ns` (3-corner baseline)")
-    return " / ".join(parts) if parts else "missing"
+def _clock_summary(report: CharacterizationReport) -> str:
+    target_entries = [
+        e
+        for e in report.sta_entries
+        if e.top == "fft256_stream"
+        and e.binding_signoff
+        and e.clock_period_ns == TARGET_CLOCK_PERIOD_NS
+        and e.timing_status == "constrained"
+        and e.worst_slack_ns is not None
+    ]
+    if any(e.worst_slack_ns < 0 for e in target_entries):
+        outcome = "50 MHz setup target missed in pre-route STA"
+    elif target_entries:
+        outcome = "Reported 50 MHz setup slack is nonnegative at the available pre-route binding corners"
+    else:
+        outcome = "50 MHz setup outcome unknown"
+    slacks = [
+        f"`{e.worst_slack_ns:+.3f} ns` (`{e.source_path}`#{e.locator})"
+        for e in target_entries
+        if e.corner == "ss_100C_1v60"
+    ]
+    return f"{outcome}. Binding `ss_100C_1v60` setup slack at 20 ns is {' / '.join(slacks) or 'missing'}."
+
+
+def _power_coverage(report: CharacterizationReport) -> str:
+    leakage_corners = sorted(
+        {e.corner for e in report.synth_entries if e.leakage_power_nw is not None}
+    )
+    power_bases = sorted(
+        {e.power_basis for e in report.sta_entries if e.estimated_power_mw is not None}
+    )
+    leakage = (
+        "pre-route synth leakage (" + ", ".join(f"`{c}`" for c in leakage_corners) + ")"
+        if leakage_corners
+        else "pre-route synth leakage: missing"
+    )
+    sta = (
+        f"pre-route STA power ({'; '.join(power_bases)})"
+        if power_bases
+        else "pre-route STA power: missing"
+    )
+    return f"{leakage}; {sta}; post-route: missing"
 
 
 def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]:
@@ -1963,19 +2004,21 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
         )
 
     if row_id == "sqnr-vs-double-precision":
-        sel_4dp = [
-            e
-            for e in report.model_entries
-            if e.config == SELECTED_256_CONFIG and e.worst_sqnr.decimals >= 4
-        ]
-        sel_any = sel_4dp or [
-            e for e in report.model_entries if e.config == SELECTED_256_CONFIG
-        ]
-        sel_txt = (
-            f"selected 256-pt worst SQNR {sel_any[0].worst_sqnr.format(with_unit=True)} (`{sel_any[0].worst_set}`)"
-            if sel_any
-            else "selected 256-pt model SQNR missing"
+        worst = min(
+            (
+                e
+                for e in report.model_entries
+                if e.config == SELECTED_256_CONFIG and e.worst_sqnr.kind != "missing"
+            ),
+            key=lambda e: (e.worst_sqnr.numeric_for_min(), -e.worst_sqnr.decimals),
+            default=None,
         )
+        sel_txt = "selected 256-pt model SQNR missing"
+        if worst is not None:
+            sel_txt = (
+                f"selected 256-pt worst available model SQNR {worst.worst_sqnr.format(with_unit=True)} "
+                f"(`{worst.worst_set}`) from `{worst.source_path}`#{worst.locator}"
+            )
         fails = [e for e in report.model_entries if e.meets_proposed_threshold is False]
         fail_txt = (
             "; ".join(
@@ -1994,6 +2037,8 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
             ov0 = report.overflow_range_entries[0]
             sweep_txt = (
                 f"amplitude sweep ({len(report.overflow_range_entries)} records; "
+                f"example for {ov0.schedule_label}, {ov0.config.summary()}, "
+                f"from `{ov0.source_path}`#{ov0.locator}: "
                 f"random max {_fmt_opt_float(ov0.random_max_no_overflow, 2)} FS / "
                 f"first {_fmt_opt_float(ov0.random_first_overflow, 2)} at {ov0.random_first_stage or 'none'}, "
                 f"tone max {_fmt_opt_float(ov0.tone_max_no_overflow, 2)} FS)"
@@ -2006,30 +2051,29 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
         )
 
     if row_id == "clock":
-        sta_summary = _binding_sta_summary(report)
-        has_sta = bool(report.sta_entries)
         return (
-            f"pre-route sta ({'present, target unmet' if has_sta else 'missing'}); post-route sta: missing",
-            f"Pre-route STA binding `ss_100C_1v60` setup slack: {sta_summary} (20 ns ideal clock, no parasitics, 36 unconstrained endpoints, NLDM extrapolation); post-route Fmax missing (#17-20)",
+            f"pre-route STA ({'present' if report.sta_entries else 'missing'}); post-route STA: missing",
+            f"{_clock_summary(report)} Across the corner set, post-route Fmax is missing (#17-20).",
         )
 
     if row_id == "area-budget":
         if synth_reports:
             syn_txt = "; ".join(
-                f"{s.label}: {s.instance_count} cells, {_fmt_opt_float(s.area_um2, 4)} um^2 (`{s.corner}`)"
+                f"{s.label}: {_fmt_opt_float(s.instance_count, 0)} cells, {_fmt_opt_float(s.area_um2, 4)} um^2 (`{s.corner}`)"
                 for s in synth_reports
             )
         else:
             syn_txt = "pre-route synth reports missing"
         return (
-            f"pre-route synth ({len(synth_reports)} reports, single corner); post-route area: missing",
+            f"pre-route synth ({len(synth_reports)} standalone reports); post-route area: missing",
             f"Spec area budget unset; {syn_txt}; post-route routed core/die area missing (#17-20)",
         )
 
     if row_id == "storage":
         if synth_reports:
             macros = ", ".join(
-                f"{s.label}: {s.macro_count} SRAM macros" for s in synth_reports
+                f"{s.label}: {_fmt_opt_float(s.macro_count, 0)} SRAM macros"
+                for s in synth_reports
             )
         else:
             macros = "pre-route synth reports missing"
@@ -2115,8 +2159,8 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         )
     lines.append(
         "| `(no spec row — power)` | Power | none (`spec/spec.md` open item) | — | "
-        "pre-route synth leakage (`tt_025C_1v80` only); pre-route STA `estimated_power_mw` (`engine_default` activity, `estimate_only` parasitics); post-route: missing | "
-        "T1 item 8 (`manifests/design-evidence-tiers.md`) requires digital power across the corner set; spec has no power row and no post-route or activity-driven power evidence exists |"
+        f"{_clean_cell(_power_coverage(report))} | "
+        "T1 item 8 (`manifests/design-evidence-tiers.md`) requires digital power across the corner set. Post-route power remains unmeasured. |"
     )
     lines.append("")
 
@@ -2281,9 +2325,7 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             "selected (0006, 256-pt) | `rtl` | `N/A` | missing | missing/missing | `missing` | "
             "missing | `unknown` | `missing` | none | missing (source missing or rejected) |"
         )
-    sweep_configs = {
-        e.config for e in report.model_entries if e.source_path == SCHEDULE_SWEEP_SOURCE
-    }
+    sweep_configs = set(SWEEP_CONFIGS_BY_NAME.values())
     missing_rtl_sweep = sweep_configs - {e.config for e in report.rtl_entries}
     if missing_rtl_sweep:
         twiddles = ", ".join(
@@ -2412,7 +2454,7 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "| Area (post-route routed core/die) | `post-route` | layout (corner-independent) | missing | `um^2` | unmeasured — no routed layout exists (`#17-20`); spec `area-budget` unset |"
     )
     lines.append(
-        "| Power (post-route / activity-driven) | `post-route` | 3 binding signoff + 16 shipped | missing | `mW` / `nW` | unmeasured — no spec power row exists; pre-route STA power uses `engine_default` activity and `estimate_only` parasitics (`#17-20`) |"
+        "| Power (post-route / activity-driven) | `post-route` | 3 binding signoff + 16 shipped | missing | `mW` / `nW` | unmeasured (`#17-20`) |"
     )
     lines.append(
         "| Functional re-simulation (SDF-annotated) | `post-route` | signoff corners | missing | `pass/fail` | unmeasured — no post-route netlist/SDF exists (`#17-20`); RTL/zero-delay gate FV owned by `#159` |"
@@ -2449,9 +2491,7 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         )
     lines.append("")
 
-    lines.append(
-        "### 6.3 Pre-route STA timing and estimate-only power context (`fft256_stream`, 20 ns ideal clock, no parasitics)"
-    )
+    lines.append("### 6.3 Pre-route STA timing and power context")
     lines.append("")
     all16_by_corner = {
         e.corner: e
@@ -2465,22 +2505,15 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     }
     signoff3_matches_all16 = bool(
         all16_by_corner
-        and signoff3_by_corner
+        and signoff3_by_corner.keys() == set(SIGNOFF_CORNERS)
         and all(
             c in all16_by_corner
-            and (
-                s.timing_status,
-                s.worst_slack_ns,
-                s.worst_hold_slack_ns,
-                s.fmax_mhz,
-                s.estimated_power_mw,
-            )
-            == (
-                all16_by_corner[c].timing_status,
-                all16_by_corner[c].worst_slack_ns,
-                all16_by_corner[c].worst_hold_slack_ns,
-                all16_by_corner[c].fmax_mhz,
-                all16_by_corner[c].estimated_power_mw,
+            and s
+            == replace(
+                all16_by_corner[c],
+                report_label=s.report_label,
+                source_path=s.source_path,
+                locator=s.locator,
             )
             for c, s in signoff3_by_corner.items()
         )
@@ -2497,23 +2530,35 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         )
     elif signoff3_by_corner:
         signoff_note = (
-            "`timing/fft256.sta.report.json` supplies the 3 binding signoff rows below."
+            "The available rows from `timing/fft256.sta.report.json` are listed below."
         )
     else:
-        signoff_note = "`timing/fft256.sta.report.json` is missing."
-    lines.append(
-        "All pre-route STA figures below use `clock_mode=ideal`, `spef_path=null`, `geometry_source=netlist_estimate`, "
-        "no electrical checks, and 36 unconstrained I/O endpoints; setup slack and derived Fmax on the unbuffered "
-        "enable net are NLDM extrapolations far outside the library's characterized load range. "
-        f"`estimated_power_mw` uses `activity_source=engine_default` and `parasitics=estimate_only`. {signoff_note}"
-    )
+        signoff_note = (
+            "No corner records from `timing/fft256.sta.report.json` are available."
+        )
+    if report.sta_entries:
+        conditions = {
+            e.report_label: (
+                f"- {e.report_label} uses `{e.top}` with clock period "
+                f"{_fmt_opt_float(e.clock_period_ns, 3, ' ns')} (`{e.clock_mode}`), "
+                f"geometry `{e.geometry_source}`, SPEF `{e.spef_path or 'unrecorded'}`."
+            )
+            for e in report.sta_entries
+        }
+        lines.extend(conditions.values())
+        lines.append("")
+        lines.append(
+            f"{signoff_note} See `timing/README.md` for the timing limitations of the recorded netlists."
+        )
+    else:
+        lines.append("No pre-route STA corner records available.")
     lines.append("")
     lines.append(
         "| Report | Stage | Corner | Role | Timing status | Worst setup slack (`ns`) | "
         "Worst hold slack (`ns`) | Derived Fmax (`MHz`) | Estimated power (`mW`) | "
-        "Power basis | Setup / hold violations | Design revision | Source & locator |"
+        "Power basis | Setup / hold violations | Unconstrained endpoints | Design revision | Source & locator |"
     )
-    lines.append("|" + "---|" * 13)
+    lines.append("|" + "---|" * 14)
     for st in report.sta_entries:
         if signoff3_matches_all16 and st.report_label == "baseline (3 signoff corners)":
             continue
@@ -2524,15 +2569,29 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             f"| {_clean_cell(st.report_label)} | `{st.evidence_stage}` | `{st.corner}` | "
             f"{role} | `{st.timing_status}` | {_fmt_signed_float(st.worst_slack_ns, 3)} | "
             f"{_fmt_signed_float(st.worst_hold_slack_ns, 5)} | {_fmt_opt_float(st.fmax_mhz, 4)} | "
-            f"{_fmt_opt_float(st.estimated_power_mw, 3)} | {_clean_cell(st.power_basis)} | "
-            f"{sv} / {hv} | {_clean_cell(st.design_revision)} | "
+            f"{_fmt_opt_float(st.estimated_power_mw, 3)} | "
+            f"{_clean_cell(st.power_basis) if st.estimated_power_mw is not None else 'missing'} | "
+            f"{sv} / {hv} | {_fmt_opt_float(st.unconstrained_endpoints, 0)} | {_clean_cell(st.design_revision)} | "
             f"`{st.source_path}`#{_clean_cell(st.locator)} |"
         )
     lines.append("")
 
     lines.append("## 7. Missing or rejected sources")
     lines.append("")
-    if not report.missing_sources and not report.rejections:
+    observed_sweep_names = {
+        e.schedule_label
+        for e in report.model_entries
+        if e.source_path == SCHEDULE_SWEEP_SOURCE and e.worst_sqnr.kind != "missing"
+    }
+    missing_sweep_names = SWEEP_CONFIGS_BY_NAME.keys() - observed_sweep_names
+    if missing_sweep_names:
+        names = ", ".join(f"`{name}`" for name in sorted(missing_sweep_names))
+        lines.append(
+            f"Sweep candidates without usable model SQNR in `{SCHEDULE_SWEEP_SOURCE}` "
+            f"({len(missing_sweep_names)} of {len(SWEEP_CONFIGS_BY_NAME)}): {names}."
+        )
+        lines.append("")
+    if not (report.missing_sources or report.rejections or missing_sweep_names):
         lines.append(
             "None: all expected committed source records are present and configuration-authenticated."
         )
@@ -2584,8 +2643,6 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     sweep_gap = (
         f"{len(missing_rtl_sweep)} of {len(sweep_configs)} sweep configurations lack RTL records "
         f"and {len(missing_overflow_sweep)} of {len(sweep_configs)} lack amplitude-sweep records"
-        if sweep_configs
-        else "no authenticated schedule-sweep configurations available to assess coverage"
     )
     lines.append(
         f"1. **Applicable ratified spec rows**: `spec/fft-rows.json` is still `{report.spec_status}` (unratified), "
@@ -2602,11 +2659,9 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "`klt functional-verification` RTL and zero-delay gate-level reports."
     )
     lines.append(
-        "3. **Current Fmax, area, and power evidence across corners**: pre-route STA binding `ss_100C_1v60` "
-        f"setup slack is {_binding_sta_summary(report)} (target `50 MHz` / `20 ns` unmet; ideal clock, no parasitics, "
-        "36 unconstrained endpoints, NLDM extrapolation); post-route STA with extracted SPEF, post-route core/die "
-        "area, post-route SDF functional verification, and post-route/activity-driven power across the corner set "
-        "do not exist yet (`#17-20`)."
+        f"3. **Current Fmax, area, and power evidence across corners**. {_clock_summary(report)} "
+        "The remaining gaps are post-route STA with extracted SPEF, post-route core/die area, "
+        "post-route SDF functional verification, and post-route/activity-driven power across the corner set (`#17-20`)."
     )
     lines.append(
         "4. **Manifest citation and signoff verdict**: `manifests/sky130-dsp-fft.json` item 8 is currently "

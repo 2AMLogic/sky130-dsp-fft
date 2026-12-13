@@ -502,6 +502,111 @@ class CharacterizationTests(unittest.TestCase):
         self.assertIn("timing/fft256.clk20ns.sta.report.json", md)
         self.assertIn("Missing or rejected sources", md)
 
+    def test_missing_sweep_candidate_preserves_expected_coverage(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            path = tmp / "measurements/schedule-sweep.json"
+            data = json.loads(path.read_bytes())
+            candidates = data["records"][0]["candidates"]
+            candidates[:] = [
+                row for row in candidates if row["name"] != "front-loaded growth"
+            ]
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+            md = ch.render_markdown(tmp)
+
+        missing = md.split("## 7. Missing or rejected sources")[1].split("## 8.")[0]
+        self.assertIn("front-loaded growth", missing)
+        self.assertNotIn("all expected committed source records are present", missing)
+        self.assertIn("6 of 9 sweep configurations lack RTL records", md)
+        self.assertIn("7 of 9 lack amplitude-sweep records", md)
+        self.assertNotIn("53.4264", md)
+
+    def test_selected_sqnr_summary_uses_worst_available_observation(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            path = tmp / "measurements/fft256-candidate.json"
+            data = json.loads(path.read_bytes())
+            del data["records"][0]["recommended"]["model"]["sets"]["random50"]
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+            md = ch.render_markdown(tmp)
+
+        summary = md.split("## 2.")[0]
+        sqnr = next(row for row in summary.splitlines() if row.startswith("| `sqnr-vs"))
+        self.assertIn("65.6481 dB (`random50`)", sqnr)
+        self.assertIn(
+            "`measurements/schedule-sweep.json`#records[0].candidates[0]", sqnr
+        )
+        overflow = next(
+            row for row in summary.splitlines() if row.startswith("| `overflow`")
+        )
+        self.assertIn("half bit/stage (0006 runner-up)", overflow)
+        self.assertIn("records[0].runner_up.overflow_range", overflow)
+
+    def test_missing_timing_and_synthesis_reports_leave_outcome_unknown(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            for rel in SOURCE_FILES:
+                if rel.startswith(("timing/", "synth/")):
+                    (tmp / rel).unlink()
+
+            md = ch.render_markdown(tmp)
+
+        power = next(
+            row for row in md.splitlines() if row.startswith("| `(no spec row")
+        )
+        self.assertIn("pre-route synth leakage: missing", power)
+        self.assertIn("pre-route STA power: missing", power)
+        self.assertIn("50 MHz setup outcome unknown", md)
+        self.assertNotIn("target unmet", md)
+        self.assertNotIn("36 unconstrained", md)
+        self.assertNotIn("engine_default", md)
+        self.assertIn("No pre-route STA corner records available.", md)
+        self.assertIn("post-route Fmax is missing", md)
+
+    def test_timing_and_power_summaries_follow_recorded_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            for rel in (
+                "timing/fft256.sta.report.json",
+                "timing/fft256.clk20ns.sta.report.json",
+                "synth/fft256.clk20ns.synth.report.json",
+            ):
+                (tmp / rel).unlink()
+            path = tmp / "timing/fft256.sta.all-corners.report.json"
+            data = json.loads(path.read_bytes())
+            data["clock_targets"]["clocks"][0]["period_ns"] = 40.0
+            data["corners"] = [
+                row for row in data["corners"] if row["corner"] == "ss_100C_1v60"
+            ]
+            corner = data["corners"][0]
+            corner["constraint_completeness"]["unconstrained_endpoints"]["count"] = 7
+            corner["estimated_power_mw"] = 0
+            corner["power_basis"]["activity_source"] = "vcd"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            path = tmp / "synth/fft256.synth.report.json"
+            data = json.loads(path.read_bytes())
+            data["leakage_power_nw"] = None
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+            md = ch.render_markdown(tmp)
+
+        self.assertIn("50 MHz setup outcome unknown", md)
+        self.assertIn("40.000 ns", md)
+        self.assertIn("-427.975", md)
+        self.assertIn("| 7 |", md)
+        self.assertIn("pre-route synth leakage: missing", md)
+        self.assertIn(
+            "pre-route STA power (activity=vcd, parasitics=estimate_only)", md
+        )
+        self.assertIn("| 0.000 |", md)
+        self.assertNotIn("engine_default", md)
+
     def test_substituted_transform_size_is_rejected_and_cannot_fill_coverage(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
