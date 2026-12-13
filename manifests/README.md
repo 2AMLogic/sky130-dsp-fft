@@ -112,12 +112,13 @@ uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
     --check manifests/item1-attestation-8.json
 ```
 
-Item 9 is cited from `item9-attestation-15.json`, generated from
-`item9-inventory-15.json` (the cocotb streaming-FFT bench and its negative
+Item 9 is cited from `item9-attestation-16.json`, generated from
+`item9-inventory-16.json` (the cocotb streaming-FFT bench and its negative
 control, the `pipeline=2` and `pipeline=3` parameter files exercised by that
 bench, plus the model, reference, amplitude-sweep, schedule-sweep and
-per-size model benches, the tests of the shared append-only record writer, and
-the files the cold_start targets execute around them: `sim/__init__.py`,
+per-size model benches, the shared schedule definitions, the tests of the
+shared append-only record writer, and the files the cold_start targets
+execute around them: `sim/__init__.py`,
 `verification/negctl.sh`, `verification/requirements.txt`,
 `verification/flow_tools.py` and `verification/toolchain.json`). The fv
 requests and reports are deliberately not inventoried (they are evidence
@@ -131,9 +132,9 @@ re-verifies the recorded hashes. Pinned `klayout-tools==0.8.0`:
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-15.json \
-    -o manifests/item9-attestation-15.json
+    --inventory manifests/item9-inventory-16.json \
+    -o manifests/item9-attestation-16.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-15.json \
-    --check manifests/item9-attestation-15.json
+    --inventory manifests/item9-inventory-16.json \
+    --check manifests/item9-attestation-16.json
 ```
