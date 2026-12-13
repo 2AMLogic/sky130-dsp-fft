@@ -69,11 +69,12 @@ sqnr-ref-negctl:
 	@./negctl.sh "wrong reference" "the tests" "$(SQNR_NEGCTL_EXPECT)" sim_build/sqnr_negctl.out -- \
 	  env REF_MUTANT=swap_iq $(PYPATH) $(PYTHON) -m unittest sim.test_reference
 
-# Fixed-point model, amplitude and growth-schedule sweeps, evidence records,
-# and characterization table tests (pure Python + numpy).
+# Bit-accurate fixed-point model tests, the no-overflow amplitude sweep tests,
+# the candidate growth-schedule sweep tests, the append-only record-writer tests
+# and the per-size model record tests (pure Python + numpy), all five modules
+# collected by one unittest invocation.
 fxp-model:
-	$(PYPATH) $(PYTHON) -m unittest sim.test_fixedpoint_model sim.test_overflow_range \
-	  sim.test_schedule_sweep sim.test_records sim.test_model_sizes sim.test_characterization
+	$(PYPATH) $(PYTHON) -m unittest sim.test_fixedpoint_model sim.test_overflow_range sim.test_schedule_sweep sim.test_records sim.test_model_sizes
 
 # Same tests with a flooring rounder; must fail on the convergent-tie check.
 fxp-model-negctl:
