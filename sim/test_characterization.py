@@ -1,0 +1,551 @@
+"""Tests for the reproducible FFT characterization table (`sim/characterization.py`)."""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import io
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from sim import characterization as ch
+
+ROOT = Path(__file__).resolve().parent.parent
+
+SOURCE_FILES = (
+    "spec/fft-rows.json",
+    "spec/decisions/0006-growth-schedule.md",
+    "manifests/sky130-dsp-fft.json",
+    "manifests/design-evidence-tiers.md",
+    "rtl/params/fft64.params",
+    "rtl/params/fft256.params",
+    "rtl/params/fft256.candidate.params",
+    "rtl/params/fft1024.params",
+    "measurements/model-sizes.json",
+    "measurements/schedule-sweep.json",
+    "measurements/fft256-candidate.json",
+    "measurements/fft256-smoke.json",
+    "measurements/overflow-range.json",
+    "timing/fft256.sta.report.json",
+    "timing/fft256.sta.all-corners.report.json",
+    "timing/fft256.clk20ns.sta.report.json",
+    "synth/fft256.synth.report.json",
+    "synth/fft256.clk20ns.synth.report.json",
+)
+
+SELECTED_256 = ch.ConfigKey(
+    size=256,
+    input_width=16,
+    output_width=16,
+    stage_widths=(17, 18, 19, 20, 21, 22, 23, 24),
+    twiddle_width=16,
+)
+
+RUNNER_UP_256 = ch.ConfigKey(
+    size=256,
+    input_width=16,
+    output_width=16,
+    stage_widths=(17, 17, 18, 18, 19, 19, 20, 20),
+    twiddle_width=16,
+)
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _copy_repo_sources(dst: Path) -> None:
+    for rel in SOURCE_FILES:
+        src_path = ROOT / rel
+        dst_path = dst / rel
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_path, dst_path)
+
+
+class CharacterizationTests(unittest.TestCase):
+    def test_clean_checkout_regeneration_is_byte_for_byte_identical_and_read_only(self):
+        before = {rel: _sha256_file(ROOT / rel) for rel in SOURCE_FILES}
+
+        first = ch.render_markdown(ROOT)
+        second = ch.render_markdown(ROOT)
+        self.assertEqual(first, second)
+
+        committed = (ROOT / "measurements" / "fft-characterization.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertEqual(first, committed)
+
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = ch.main(["--root", str(ROOT), "--check"])
+        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+
+        after = {rel: _sha256_file(ROOT / rel) for rel in SOURCE_FILES}
+        self.assertEqual(before, after)
+
+    def test_spec_rows_provisional_status_and_item8_gaps_are_visible(self):
+        report = ch.build_characterization(ROOT)
+        md = ch.render_markdown(ROOT)
+
+        self.assertEqual(report.spec_status, "proposed")
+        self.assertEqual(report.missing_sources, [])
+        self.assertEqual(report.rejections, [])
+
+        for row_id in (
+            "fft-size",
+            "input-output-width",
+            "internal-growth-and-scaling",
+            "sqnr-vs-double-precision",
+            "overflow",
+            "clock",
+            "area-budget",
+            "storage",
+            "signoff",
+        ):
+            self.assertIn(f"`{row_id}`", md)
+
+        self.assertIn("proposed", md)
+        self.assertIn("provisional", md.lower())
+        self.assertIn("manifests/design-evidence-tiers.md", md)
+        self.assertIn("post-route", md.lower())
+        self.assertIn("Fmax", md)
+        self.assertIn("power", md.lower())
+        self.assertIn("area", md.lower())
+        self.assertIn("python3 -m sim.characterization", md)
+
+    def test_configurations_preserve_failed_evidence_revisions_units_and_corners(self):
+        report = ch.build_characterization(ROOT)
+        md = ch.render_markdown(ROOT)
+
+        selected_model = [e for e in report.model_entries if e.config == SELECTED_256]
+        self.assertEqual(len(selected_model), 4)
+        cand_entry = next(
+            e
+            for e in selected_model
+            if e.source_path == "measurements/fft256-candidate.json"
+        )
+        self.assertEqual(cand_entry.worst_set, "random50")
+        self.assertEqual(cand_entry.worst_sqnr.value, 65.6481)
+        self.assertEqual(cand_entry.corner, "N/A")
+        self.assertEqual(
+            cand_entry.recorded_param_sha256,
+            "427427419057361f7bcbca9080a317bcaab7c06c434c8c2597e2c0aecf66f397",
+        )
+        self.assertIn("761f76396f40", cand_entry.design_revision)
+
+        smoke_entries = [
+            e
+            for e in selected_model
+            if e.source_path == "measurements/fft256-smoke.json"
+        ]
+        self.assertEqual(len(smoke_entries), 2)
+        for entry in smoke_entries:
+            self.assertEqual(entry.corner, "N/A")
+            self.assertEqual(entry.worst_sqnr.value, 65.65)
+            self.assertEqual(
+                entry.recorded_param_sha256,
+                "0016f2bd85c2a7910db3af813e48efba2f082d7d1880d53242d96fc65f1273d8",
+            )
+
+        sweep_entries = [
+            e
+            for e in report.model_entries
+            if e.source_path == "measurements/schedule-sweep.json"
+        ]
+        self.assertEqual(len(sweep_entries), 9)
+        front_loaded = next(
+            e
+            for e in sweep_entries
+            if e.config.stage_widths == (18, 20, 21, 22, 22, 22, 22, 22)
+        )
+        self.assertEqual(front_loaded.worst_sqnr.value, 53.4264)
+        self.assertEqual(front_loaded.design_revision, "unknown")
+        self.assertFalse(front_loaded.meets_proposed_threshold)
+
+        size_entries = [
+            e
+            for e in report.model_entries
+            if e.source_path == "measurements/model-sizes.json"
+        ]
+        self.assertEqual({e.config.size for e in size_entries}, {64, 1024})
+        fft1024 = next(e for e in size_entries if e.config.size == 1024)
+        self.assertEqual(fft1024.worst_sqnr.value, 59.6648)
+        self.assertEqual(fft1024.design_revision, "unknown")
+
+        runner_up_rtl = [e for e in report.rtl_entries if e.config == RUNNER_UP_256]
+        self.assertEqual(len(runner_up_rtl), 1)
+        self.assertFalse(runner_up_rtl[0].bit_exact)
+        self.assertEqual(runner_up_rtl[0].mismatches, 512)
+        self.assertEqual(runner_up_rtl[0].samples, 512)
+        self.assertEqual(runner_up_rtl[0].corner, "N/A")
+        self.assertIn("512/512", md)
+
+        self.assertGreaterEqual(len(report.overflow_range_entries), 4)
+        for ovf in report.overflow_range_entries:
+            self.assertEqual(ovf.corner, "N/A")
+            self.assertEqual(ovf.random_max_no_overflow, 0.92)
+            self.assertEqual(ovf.random_first_overflow, 0.93)
+            self.assertEqual(ovf.tone_max_no_overflow, 1.0)
+
+        self.assertIn("timing/fft256.sta.all-corners.report.json", md)
+        self.assertIn("timing/fft256.clk20ns.sta.report.json", md)
+        self.assertIn("synth/fft256.synth.report.json", md)
+        self.assertIn("synth/fft256.clk20ns.synth.report.json", md)
+        self.assertIn("ss_100C_1v60", md)
+        self.assertIn("tt_025C_1v80", md)
+        self.assertIn("ff_n40C_1v95", md)
+
+    def test_independent_sqnr_recomputation_matches_candidate_record(self):
+        result = ch.verify_recorded_sqnr(ROOT)
+        self.assertTrue(result["matches_recorded_4dp"], result)
+        self.assertEqual(result["recorded_min_sqnr_db"], 65.6481)
+        self.assertEqual(result["min_sqnr_db_rounded4"], 65.6481)
+        self.assertAlmostEqual(result["min_sqnr_db"], 65.64807667, places=6)
+        self.assertEqual(result["overflow_components"], 0)
+        self.assertIn("numpy.fft.fft", result["reference"])
+
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = ch.main(["--root", str(ROOT), "--verify-sqnr"])
+        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
+        self.assertIn("65.64807667", out.getvalue())
+
+        with tempfile.TemporaryDirectory() as d:
+            alt_params = Path(d) / "front_loaded.params"
+            alt_params.write_text(
+                (ROOT / "rtl" / "params" / "fft256.candidate.params")
+                .read_text(encoding="utf-8")
+                .replace(
+                    "stage_widths=17,18,19,20,21,22,23,24",
+                    "stage_widths=18,20,21,22,22,22,22,22",
+                ),
+                encoding="utf-8",
+            )
+            alt = ch.independent_sqnr_db(alt_params, set_name="random50", frames=10)
+        self.assertLess(alt["min_sqnr_db"], 60.0)
+
+    def test_distinguishes_missing_zero_and_exact_inf_sqnr_and_incomplete_coverage(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            ms_path = tmp / "measurements" / "model-sizes.json"
+            data = json.loads(ms_path.read_text(encoding="utf-8"))
+            data["records"][0]["sets"] = {
+                "random50": {"min_sqnr_db": 0.0, "overflow_components": 0},
+                "random70": {"min_sqnr_db": "inf", "overflow_components": 0},
+                "tone50": {"min_sqnr_db": None, "overflow_components": None},
+            }
+            data["records"][1]["sets"] = {
+                "random50": {"min_sqnr_db": "inf", "overflow_components": 0},
+                "random70": {"min_sqnr_db": "inf", "overflow_components": 0},
+                "tone50": {"min_sqnr_db": "inf", "overflow_components": 0},
+                "tone90": {"min_sqnr_db": "inf", "overflow_components": 0},
+            }
+            ms_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        e64 = next(
+            e
+            for e in report.model_entries
+            if e.source_path == "measurements/model-sizes.json" and e.config.size == 64
+        )
+        self.assertEqual(e64.sets["random50"].sqnr.kind, "finite")
+        self.assertEqual(e64.sets["random50"].sqnr.value, 0.0)
+        self.assertEqual(e64.sets["random70"].sqnr.kind, "exact_inf")
+        self.assertEqual(e64.sets["tone50"].sqnr.kind, "missing")
+        self.assertIsNone(e64.sets["tone50"].overflow_components)
+        self.assertEqual(e64.sets["tone90"].sqnr.kind, "missing")
+        self.assertEqual(e64.worst_sqnr.kind, "finite")
+        self.assertEqual(e64.worst_sqnr.value, 0.0)
+        self.assertEqual(e64.worst_set, "random50")
+        self.assertFalse(e64.input_complete)
+        self.assertEqual(e64.missing_sets, ("tone50", "tone90"))
+        self.assertIn("incomplete", e64.input_coverage_label)
+        self.assertIn("0.0000", md)
+        self.assertIn("+inf (exact)", md)
+        self.assertIn("missing", md)
+        self.assertIn("incomplete", md)
+
+        e1024 = next(
+            e
+            for e in report.model_entries
+            if e.source_path == "measurements/model-sizes.json"
+            and e.config.size == 1024
+        )
+        self.assertEqual(e1024.worst_sqnr.kind, "exact_inf")
+        self.assertTrue(e1024.input_complete)
+        self.assertTrue(e1024.meets_proposed_threshold)
+
+    def test_missing_sources_remain_visible(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            (tmp / "measurements" / "overflow-range.json").unlink()
+            (tmp / "measurements" / "model-sizes.json").unlink()
+            (tmp / "timing" / "fft256.clk20ns.sta.report.json").unlink()
+
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        missing_paths = {m.path for m in report.missing_sources}
+        self.assertIn("measurements/overflow-range.json", missing_paths)
+        self.assertIn("measurements/model-sizes.json", missing_paths)
+        self.assertIn("timing/fft256.clk20ns.sta.report.json", missing_paths)
+
+        self.assertFalse(any(e.config.size in (64, 1024) for e in report.model_entries))
+        self.assertIn("measurements/overflow-range.json", md)
+        self.assertIn("measurements/model-sizes.json", md)
+        self.assertIn("timing/fft256.clk20ns.sta.report.json", md)
+        self.assertIn("Missing or rejected sources", md)
+
+    def test_substituted_transform_size_is_rejected_and_cannot_fill_coverage(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            smoke_path = tmp / "measurements" / "fft256-smoke.json"
+            data = json.loads(smoke_path.read_text(encoding="utf-8"))
+            fft64_sha = _sha256_file(tmp / "rtl" / "params" / "fft64.params")
+            for rec in data["records"]:
+                rec["generator"]["parameter_file"] = "rtl/params/fft64.params"
+                rec["generator"]["parameter_file_sha256"] = fft64_sha
+                rec["model"]["stage_widths"] = [17, 18, 19, 20, 21, 22]
+                for s in rec["vectors"]["sets"].values():
+                    s["samples_per_frame"] = 64
+                rec["sqnr_simulated"]["sets"]["random50"]["min_sqnr_db"] = 99.99
+            smoke_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        self.assertTrue(
+            any(
+                "measurements/fft256-smoke.json" in r.source
+                and "size" in r.reason.lower()
+                for r in report.rejections
+            ),
+            report.rejections,
+        )
+        self.assertFalse(
+            any(
+                e.source_path == "measurements/fft256-smoke.json"
+                for e in report.model_entries
+                if e.config == SELECTED_256
+            )
+        )
+        self.assertFalse(
+            any(
+                e.source_path == "measurements/fft256-smoke.json"
+                for e in report.rtl_entries
+                if e.config == SELECTED_256
+            )
+        )
+        self.assertNotIn("99.99", md)
+        self.assertIn("measurements/fft256-smoke.json", md)
+
+    def test_substituted_model_sizes_transform_size_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            ms_path = tmp / "measurements" / "model-sizes.json"
+            data = json.loads(ms_path.read_text(encoding="utf-8"))
+            data["records"][0]["size"] = 256
+            data["records"][0]["sets"]["random50"]["min_sqnr_db"] = 88.8888
+            ms_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        self.assertTrue(
+            any(
+                "measurements/model-sizes.json" in r.source
+                and "size" in r.reason.lower()
+                for r in report.rejections
+            ),
+            report.rejections,
+        )
+        self.assertNotIn("88.8888", md)
+        self.assertFalse(any(e.config.size == 64 for e in report.model_entries))
+
+    def test_substituted_scaling_schedule_is_rejected_and_cannot_fill_coverage(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            cand_path = tmp / "measurements" / "fft256-candidate.json"
+            data = json.loads(cand_path.read_text(encoding="utf-8"))
+            data["records"][0]["recommended"]["stage_widths"] = [
+                17,
+                17,
+                18,
+                18,
+                19,
+                19,
+                20,
+                20,
+            ]
+            data["records"][0]["recommended"]["model"]["sets"]["random50"][
+                "min_sqnr_db"
+            ] = 98.7654
+            cand_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+            ovf_path = tmp / "measurements" / "overflow-range.json"
+            ovf = json.loads(ovf_path.read_text(encoding="utf-8"))
+            ovf["records"][0]["stage_widths"] = [17, 17, 18, 18, 19, 19, 20, 20]
+            ovf_path.write_text(json.dumps(ovf, indent=2) + "\n", encoding="utf-8")
+
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        self.assertTrue(
+            any(
+                "measurements/fft256-candidate.json" in r.source
+                and "stage_widths" in r.reason
+                for r in report.rejections
+            ),
+            report.rejections,
+        )
+        self.assertTrue(
+            any(
+                "measurements/overflow-range.json" in r.source
+                and "stage_widths" in r.reason
+                for r in report.rejections
+            ),
+            report.rejections,
+        )
+        self.assertNotIn("98.7654", md)
+        self.assertFalse(
+            any(
+                e.source_path == "measurements/fft256-candidate.json"
+                and e.config == SELECTED_256
+                for e in report.model_entries
+            )
+        )
+        self.assertFalse(
+            any(
+                e.source_path == "measurements/overflow-range.json"
+                and "records[0]" in e.locator
+                for e in report.overflow_range_entries
+            )
+        )
+
+    def test_tampered_parameter_file_hash_is_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            params_path = tmp / "rtl" / "params" / "fft256.candidate.params"
+            params_path.write_text(
+                params_path.read_text(encoding="utf-8").replace(
+                    "stage_widths=17,18,19,20,21,22,23,24",
+                    "stage_widths=17,17,18,18,19,19,20,20",
+                ),
+                encoding="utf-8",
+            )
+
+            report = ch.build_characterization(tmp)
+
+        self.assertTrue(
+            any(
+                "rtl/params/fft256.candidate.params" in r.reason
+                and "sha256" in r.reason.lower()
+                for r in report.rejections
+            ),
+            report.rejections,
+        )
+        self.assertFalse(
+            any(
+                e.source_path == "measurements/fft256-candidate.json"
+                and e.config == SELECTED_256
+                for e in report.model_entries
+            )
+        )
+
+    def test_schedule_sweep_wrong_stage_count_is_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            sw_path = tmp / "measurements" / "schedule-sweep.json"
+            data = json.loads(sw_path.read_text(encoding="utf-8"))
+            data["records"][0]["candidates"][0]["stage_widths"] = [
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+            ]
+            data["records"][0]["candidates"][0]["sets"]["random50"]["min_sqnr_db"] = (
+                91.1111
+            )
+            sw_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        self.assertTrue(
+            any(
+                "measurements/schedule-sweep.json" in r.source
+                and "stage_widths" in r.reason
+                for r in report.rejections
+            ),
+            report.rejections,
+        )
+        self.assertNotIn("91.1111", md)
+
+    def test_check_config_match_rejects_mismatched_dimensions(self):
+        self.assertIsNone(
+            ch.check_config_match(SELECTED_256, SELECTED_256, "test-source")
+        )
+        size_err = ch.check_config_match(
+            ch.ConfigKey(64, 16, 16, (17, 18, 19, 20, 21, 22), 16),
+            SELECTED_256,
+            "measurements/substituted.json#records[0]",
+        )
+        self.assertIsNotNone(size_err)
+        self.assertIn("measurements/substituted.json#records[0]", size_err)
+        self.assertIn("size", size_err)
+
+        sched_err = ch.check_config_match(
+            RUNNER_UP_256,
+            SELECTED_256,
+            "measurements/substituted.json#records[0]",
+        )
+        self.assertIsNotNone(sched_err)
+        self.assertIn("measurements/substituted.json#records[0]", sched_err)
+        self.assertIn("stage_widths", sched_err)
+
+    def test_removed_records_do_not_leak_hardcoded_numbers(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            for rel in (
+                "measurements/overflow-range.json",
+                "measurements/fft256-candidate.json",
+                "measurements/model-sizes.json",
+                "timing/fft256.sta.report.json",
+                "timing/fft256.sta.all-corners.report.json",
+                "timing/fft256.clk20ns.sta.report.json",
+            ):
+                (tmp / rel).unlink()
+
+            md = ch.render_markdown(tmp)
+
+        section_1_to_8 = md.split("## 2. Parameter-file authentication")[0]
+        section_8 = md.split("## 8. Remaining gaps")[1]
+        for leaked in ("70.7297", "59.6648", "512/512", "-427.975", "-427.967"):
+            self.assertNotIn(leaked, md)
+        self.assertNotIn("0.92", section_1_to_8)
+        self.assertNotIn("0.92", section_8)
+        self.assertIn("amplitude sweep MISSING", md)
+        self.assertIn("expected source missing or rejected", md)
+
+
+if __name__ == "__main__":
+    unittest.main()
