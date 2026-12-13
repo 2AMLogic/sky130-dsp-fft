@@ -269,6 +269,83 @@ class CharacterizationTests(unittest.TestCase):
             alt = ch.independent_sqnr_db(alt_params, set_name="random50", frames=10)
         self.assertLess(alt["min_sqnr_db"], 60.0)
 
+    def test_verify_sqnr_rejects_mismatched_or_unauthenticated_candidate(self):
+        rel = "measurements/fft256-candidate.json"
+        for field, value in (
+            ("stage_widths", list(RUNNER_UP_256.stage_widths)),
+            ("parameter_file_sha256", "0" * 64),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as d:
+                tmp = Path(d)
+                _copy_repo_sources(tmp)
+                path = tmp / rel
+                data = json.loads(path.read_bytes())
+                data["records"][0]["recommended"][field] = value
+                path.write_text(json.dumps(data), encoding="utf-8")
+
+                err = io.StringIO()
+                with (
+                    contextlib.redirect_stderr(err),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    self.assertEqual(ch.main(["--root", str(tmp), "--verify-sqnr"]), 1)
+                self.assertIn(f"{rel}#records[0].recommended", err.getvalue())
+
+    def test_smoke_rtl_preserves_partial_and_uneven_input_coverage(self):
+        rel = "measurements/fft256-smoke.json"
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            path = tmp / rel
+            data = json.loads(path.read_bytes())
+            record = data["records"][0]
+            record["vectors"]["sets"].pop("tone90")
+            record["vectors"].pop("stimulus_sha256")
+            record["sqnr_simulated"]["sets"].pop("tone90")
+            record["rtl_vs_model"]["samples"] = 3 * 100 * 256
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+            report = ch.build_characterization(tmp)
+            rtl = next(
+                e
+                for e in report.rtl_entries
+                if e.source_path == rel and e.locator.startswith("records[0]")
+            )
+            self.assertIn("3/4 spec sets", rtl.input_set_desc)
+            self.assertIn("missing tone90", rtl.input_set_desc)
+            for name in ("random50", "random70", "tone50"):
+                self.assertIn(name, rtl.input_set_desc)
+            self.assertIs(rtl.bit_exact, True)
+            self.assertEqual(rtl.format_counts(), "0/76800")
+
+            record["vectors"]["sets"]["random70"]["frames"] = 20
+            record["rtl_vs_model"]["samples"] = 220 * 256
+            path.write_text(json.dumps(data), encoding="utf-8")
+            md = ch.render_markdown(tmp)
+            row = next(line for line in md.splitlines() if "0/56320" in line)
+            self.assertIn("`random70` (20 frames)", row)
+            self.assertIn("missing tone90", row)
+
+    def test_synthesis_table_identifies_top_and_schedule_per_record(self):
+        md = ch.render_markdown(ROOT)
+        synth_table = md.split("### 6.2 ")[1].split("### 6.3 ")[0]
+        smoke_rows = [
+            line for line in synth_table.splitlines() if "legacy smoke synth" in line
+        ]
+        self.assertEqual(len(smoke_rows), 2)
+        for row in smoke_rows:
+            self.assertIn("| `fft256` |", row)
+            self.assertIn(SELECTED_256.format_schedule(), row)
+            self.assertIn("| 61525 |", row)
+        runner_up = next(
+            line
+            for line in synth_table.splitlines()
+            if "candidate runner_up synth" in line
+        )
+        self.assertIn("| `fft256_stream` |", runner_up)
+        self.assertIn(RUNNER_UP_256.format_schedule(), runner_up)
+        self.assertIn("| 58433 |", runner_up)
+
     def test_distinguishes_missing_zero_and_exact_inf_sqnr_and_incomplete_coverage(
         self,
     ):
@@ -663,6 +740,62 @@ class CharacterizationTests(unittest.TestCase):
             report.rejections,
         )
         self.assertNotIn("91.1111", md)
+
+    def test_schedule_sweep_rejects_substituted_named_configurations(self):
+        rel = "measurements/schedule-sweep.json"
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            path = tmp / rel
+            data = json.loads(path.read_bytes())
+            rows = data["records"][0]["candidates"]
+            for field in ("stage_widths", "width_sum"):
+                rows[6][field] = rows[0][field]
+            rows[7]["twiddle_width"] = rows[0]["twiddle_width"]
+            rows[8]["name"] = "unrecognized schedule"
+            path.write_text(json.dumps(data), encoding="utf-8")
+
+            report = ch.build_characterization(tmp)
+            for index, mismatch in (
+                (6, "stage_widths"),
+                (7, "twiddle_width"),
+                (8, "unrecognized schedule"),
+            ):
+                with self.subTest(index=index):
+                    locator = f"records[0].candidates[{index}]"
+                    self.assertTrue(
+                        any(
+                            r.source.startswith(f"{rel}#{locator}")
+                            and mismatch in r.reason
+                            for r in report.rejections
+                        ),
+                        report.rejections,
+                    )
+                    self.assertFalse(
+                        any(
+                            e.source_path == rel and e.locator.startswith(locator)
+                            for e in report.model_entries
+                        )
+                    )
+            selected = [
+                e.worst_sqnr.value
+                for e in report.model_entries
+                if e.source_path == rel and e.config == SELECTED_256
+            ]
+            self.assertEqual(selected, [65.6481])
+
+            rows[6]["name"] = rows[0]["name"]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            report = ch.build_characterization(tmp)
+            self.assertEqual(
+                sum("duplicate sweep row" in r.reason for r in report.rejections), 2
+            )
+            self.assertFalse(
+                any(
+                    e.source_path == rel and e.config == SELECTED_256
+                    for e in report.model_entries
+                )
+            )
 
     def test_check_config_match_rejects_mismatched_dimensions(self):
         self.assertIsNone(

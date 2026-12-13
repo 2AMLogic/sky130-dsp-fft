@@ -19,16 +19,20 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 from rtl.gen import params as generator_params
+from sim.schedule_candidates import CANDIDATES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = Path("measurements") / "fft-characterization.md"
 SCHEDULE_SWEEP_SOURCE = "measurements/schedule-sweep.json"
+CANDIDATE_SOURCE = "measurements/fft256-candidate.json"
+SWEEP_CANDIDATES_BY_NAME = {candidate["name"]: candidate for candidate in CANDIDATES}
 
 SPEC_VECTOR_SETS: tuple[str, ...] = ("random50", "random70", "tone50", "tone90")
 SIGNOFF_CORNERS: tuple[str, ...] = ("ss_100C_1v60", "tt_025C_1v80", "ff_n40C_1v95")
@@ -278,6 +282,8 @@ class OverflowRangeEntry:
 @dataclass(frozen=True)
 class SynthEntry:
     label: str
+    top: str
+    config: ConfigKey | None
     source_path: str
     locator: str
     design_revision: str
@@ -818,10 +824,22 @@ def _ingest_schedule_sweep(
         base_cfg = _config_from_params(auth.params)
         expected_stages = _expected_stages_for_size(base_cfg.size or 0)
         frames = _parse_int(rec.get("frames_per_set"))
-        for cidx, cand in enumerate(rec.get("candidates", [])):
+        candidates = rec.get("candidates", [])
+        name_counts = Counter(str(cand.get("name")) for cand in candidates)
+        for cidx, cand in enumerate(candidates):
             cand_name = str(cand.get("name", f"candidate-{cidx}"))
             locator = f"records[{idx}].candidates[{cidx}] ({date_utc})"
             source_id = f"{rel}#{locator}"
+            if name_counts[cand_name] > 1:
+                rejections.append(
+                    RejectedRecord(
+                        source_id,
+                        "unique candidate name within this sweep",
+                        cand_name,
+                        f"{source_id}: duplicate sweep row {cand_name!r}",
+                    )
+                )
+                continue
             sw_raw = cand.get("stage_widths")
             tw_raw = _parse_int(cand.get("twiddle_width"))
             if not isinstance(sw_raw, list) or not all(
@@ -862,6 +880,28 @@ def _ingest_schedule_sweep(
             cfg = ConfigKey(
                 base_cfg.size, base_cfg.input_width, base_cfg.output_width, sw, tw_raw
             )
+            definition = SWEEP_CANDIDATES_BY_NAME.get(cand_name)
+            if definition is None:
+                rejections.append(
+                    RejectedRecord(
+                        source_id,
+                        "named candidate from sim/schedule_candidates.py",
+                        cand_name,
+                        f"{source_id}: unrecognized sweep row {cand_name!r}",
+                    )
+                )
+                continue
+            intended = replace(
+                base_cfg,
+                stage_widths=definition["stage_widths"],
+                twiddle_width=definition["twiddle_width"],
+            )
+            err = check_config_match(cfg, intended, f"{source_id} ({cand_name})")
+            if err is not None:
+                rejections.append(
+                    RejectedRecord(source_id, intended.summary(), cfg.summary(), err)
+                )
+                continue
             note = (
                 "base param sha256 only; candidate overrides stage_widths/twiddle_width"
             )
@@ -946,17 +986,21 @@ def _ingest_fft256_smoke(
             continue
 
         model_blk = rec.get("model") or {}
-        vec_sets = (rec.get("vectors") or {}).get("sets") or {}
+        vector_block = rec.get("vectors") or {}
+        vec_sets = {
+            name: details
+            for name, details in (vector_block.get("sets") or {}).items()
+            if isinstance(details, dict)
+        }
         sizes_in_vecs = {
-            _parse_int(v.get("samples_per_frame"))
-            for v in vec_sets.values()
-            if isinstance(v, dict)
+            _parse_int(details.get("samples_per_frame"))
+            for details in vec_sets.values()
         }
-        frames_in_vecs = {
-            _parse_int(v.get("frames"))
-            for v in vec_sets.values()
-            if isinstance(v, dict)
+        frames_by_set = {
+            name: _parse_int(details.get("frames"))
+            for name, details in vec_sets.items()
         }
+        frames_in_vecs = set(frames_by_set.values())
         obs_size = next(iter(sizes_in_vecs)) if len(sizes_in_vecs) == 1 else None
         obs_sw = model_blk.get("stage_widths")
         observed_cfg = ConfigKey(
@@ -1007,12 +1051,17 @@ def _ingest_fft256_smoke(
 
         rtl_blk = rec.get("rtl_vs_model")
         if isinstance(rtl_blk, dict):
-            stim_sha = (rec.get("vectors") or {}).get("stimulus_sha256", "")
-            stim_note = (
-                f"4 spec sets x {frames} frames (stimulus sha256 `{_short_sha(stim_sha)}`)"
-                if frames is not None
-                else "spec sets"
+            missing_sets = [name for name in SPEC_VECTOR_SETS if name not in vec_sets]
+            total_sets = len(SPEC_VECTOR_SETS)
+            set_details = ", ".join(
+                f"`{name}` ({count if count is not None else 'unknown'} frames)"
+                for name, count in sorted(frames_by_set.items())
             )
+            stim_note = f"{total_sets - len(missing_sets)}/{total_sets} spec sets ({set_details})"
+            if missing_sets:
+                stim_note += f", missing {', '.join(missing_sets)}"
+            if stim_sha := vector_block.get("stimulus_sha256"):
+                stim_note += f", stimulus sha256 `{_short_sha(stim_sha)}`"
             bit_exact = rtl_blk.get("bit_exact")
             if bit_exact is True:
                 status_note = "PASS (simulated RTL bit-exact)"
@@ -1049,6 +1098,8 @@ def _ingest_fft256_smoke(
             synth_entries.append(
                 SynthEntry(
                     label=f"legacy smoke synth ({date_utc[:10]})",
+                    top=rec.get("module") or "unknown",
+                    config=expected_cfg,
                     source_path=rel,
                     locator=f"records[{idx}] ({date_utc})",
                     design_revision=rev,
@@ -1059,7 +1110,7 @@ def _ingest_fft256_smoke(
                     sequential_area_um2=None,
                     macro_count=None,
                     leakage_power_nw=None,
-                    notes="historical pre-#71 smoke synthesis; superseded by synth/fft256.synth.report.json",
+                    notes="historical pre-#71 smoke synthesis of the generated core",
                 )
             )
 
@@ -1077,7 +1128,7 @@ def _ingest_fft256_candidate(
     missing_sources: list[MissingSource],
     rejections: list[RejectedRecord],
 ) -> None:
-    rel = "measurements/fft256-candidate.json"
+    rel = CANDIDATE_SOURCE
     data = _load_json_optional(
         root,
         rel,
@@ -1129,25 +1180,20 @@ def _ingest_fft256_candidate(
                     size=expected_cfg.size,
                     input_width=expected_cfg.input_width,
                     output_width=expected_cfg.output_width,
-                    stage_widths=tuple(int(w) for w in obs_sw)
+                    stage_widths=tuple(obs_sw)
                     if isinstance(obs_sw, list)
+                    and all(_parse_int(width) is not None for width in obs_sw)
                     else None,
                     twiddle_width=_parse_int(rec_blk.get("twiddle_width")),
                 )
-                slot_target = ConfigKey(
-                    256,
-                    expected_cfg.input_width,
-                    expected_cfg.output_width,
-                    expected_cfg.stage_widths if expected_cfg.size == 256 else None,
-                    expected_cfg.twiddle_width,
+                intended_cfg = (
+                    SELECTED_256_CONFIG if obs_cfg == expected_cfg else expected_cfg
                 )
-                err = check_config_match(obs_cfg, expected_cfg, source_id) or (
-                    check_config_match(expected_cfg, slot_target, source_id)
-                )
+                err = check_config_match(obs_cfg, intended_cfg, source_id)
                 if err is not None:
                     rejections.append(
                         RejectedRecord(
-                            source_id, expected_cfg.summary(), obs_cfg.summary(), err
+                            source_id, intended_cfg.summary(), obs_cfg.summary(), err
                         )
                     )
                 else:
@@ -1467,9 +1513,12 @@ def _append_candidate_branch(
     if isinstance(syn_blk, dict):
         target = syn_blk.get("fresh_run") if not is_runner_up else syn_blk
         if isinstance(target, dict) and target.get("instance_count") is not None:
+            top_match = re.search(r"\btop ([\w$]+),", target.get("request") or "")
             synth_entries.append(
                 SynthEntry(
                     label=f"candidate {loc_prefix.split('.')[-1]} synth",
+                    top=top_match[1] if top_match else "unknown",
+                    config=cfg,
                     source_path=rel,
                     locator=f"{loc_prefix}.synthesis ({date_utc})",
                     design_revision=rev,
@@ -1598,6 +1647,7 @@ def _ingest_synth_reports(
     synth_entries: list[SynthEntry],
     missing_sources: list[MissingSource],
 ) -> None:
+    baseline_source_hash = None
     for label, rel in (
         ("baseline unconstrained synth", "synth/fft256.synth.report.json"),
         ("clk20ns target synth", "synth/fft256.clk20ns.synth.report.json"),
@@ -1625,10 +1675,25 @@ def _ingest_synth_reports(
             else "none (clock_period_ns null)"
         )
         net_sha = _short_sha(data.get("netlist_sha256"))
-        src_sha = _short_sha((prov.get("input") or {}).get("content_hash"))
+        source_hash = (prov.get("input") or {}).get("content_hash")
+        src_sha = _short_sha(source_hash)
+        top = data.get("hdl_toplevel") or "unknown"
+        # Decision 0006 identifies the unconstrained wrapper baseline. The
+        # clock-targeted report uses the same HDL source.
+        if rel == "synth/fft256.synth.report.json" and top == "fft256_stream":
+            baseline_source_hash = source_hash
+        config = (
+            SELECTED_256_CONFIG
+            if top == "fft256_stream"
+            and source_hash
+            and source_hash == baseline_source_hash
+            else None
+        )
         synth_entries.append(
             SynthEntry(
                 label=label,
+                top=top,
+                config=config,
                 source_path=rel,
                 locator=f"run_id={data.get('run_id', 'unknown')}",
                 design_revision=f"unknown (netlist `{net_sha}`, src `{src_sha}`)",
@@ -2357,21 +2422,26 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     )
     lines.append("")
 
-    lines.append(
-        "### 6.2 Pre-route synthesis area and leakage context (`fft256_stream`, 256-point selected schedule)"
-    )
+    lines.append("### 6.2 Pre-route synthesis area and leakage context")
     lines.append("")
     lines.append(
-        "| Context | Stage | Corner | Clock target | Cells (`count`) | Total area (`um^2`) | "
+        "| Context | Synthesized top | Schedule (stage widths and twiddle bits) | "
+        "Stage | Corner | Clock target | Cells (`count`) | Total area (`um^2`) | "
         "Sequential area (`um^2`) | SRAM macros (`count`) | Leakage power (`nW`) | "
         "Design revision | Source & locator | Notes |"
     )
-    lines.append("|" + "---|" * 12)
+    lines.append("|" + "---|" * 14)
     for s in report.synth_entries:
         cells = "missing" if s.instance_count is None else str(s.instance_count)
         macros = "missing" if s.macro_count is None else str(s.macro_count)
+        schedule = (
+            f"`{s.config.format_schedule()}` (tw={s.config.format_twiddle()})"
+            if s.config is not None
+            else "unknown"
+        )
         lines.append(
-            f"| {_clean_cell(s.label)} | `{s.evidence_stage}` | `{s.corner}` | "
+            f"| {_clean_cell(s.label)} | `{_clean_cell(s.top)}` | {schedule} | "
+            f"`{s.evidence_stage}` | `{s.corner}` | "
             f"{_clean_cell(s.clock_target)} | {cells} | {_fmt_opt_float(s.area_um2, 4)} | "
             f"{_fmt_opt_float(s.sequential_area_um2, 4)} | {macros} | "
             f"{_fmt_opt_float(s.leakage_power_nw, 4)} | {_clean_cell(s.design_revision)} | "
@@ -2601,19 +2671,43 @@ def independent_sqnr_db(
 
 def verify_recorded_sqnr(root: Path | str = REPO_ROOT) -> dict[str, Any]:
     root_path = Path(root)
-    params_path = root_path / "rtl" / "params" / "fft256.candidate.params"
-    computed = independent_sqnr_db(params_path, set_name="random50")
-    cand_doc = json.loads(
-        (root_path / "measurements" / "fft256-candidate.json").read_text(
-            encoding="utf-8"
-        )
+    param_file = "rtl/params/fft256.candidate.params"
+    branch_locator = "records[0].recommended"
+    source = f"{CANDIDATE_SOURCE}#{branch_locator}.model.sets.random50"
+    report = build_characterization(root_path)
+    entry = next(
+        (
+            entry
+            for entry in report.model_entries
+            if entry.source_path == CANDIDATE_SOURCE
+            and entry.locator.startswith(f"{branch_locator}.model (")
+            and entry.recorded_param_file == param_file
+            and entry.config == SELECTED_256_CONFIG
+        ),
+        None,
     )
-    recorded_set = cand_doc["records"][0]["recommended"]["model"]["sets"]["random50"]
-    recorded_sqnr = recorded_set["min_sqnr_db"]
-    recorded_ovf = recorded_set["overflow_components"]
+    if entry is None:
+        reason = next(
+            (
+                r.reason
+                for r in report.rejections
+                if r.source.startswith(f"{CANDIDATE_SOURCE}#{branch_locator} (")
+            ),
+            f"no validated observation for the selected configuration using {param_file}",
+        )
+        raise ValueError(f"{source}: {reason}")
+
+    score = entry.sets["random50"]
+    if score.sqnr.kind == "missing" or score.overflow_components is None:
+        raise ValueError(f"{source}: missing SQNR or overflow component count")
+    recorded_sqnr = "inf" if score.sqnr.kind == "exact_inf" else score.sqnr.value
+    recorded_ovf = score.overflow_components
+    computed = independent_sqnr_db(
+        root_path / param_file, set_name="random50", frames=entry.frames_per_set
+    )
     return {
         **computed,
-        "recorded_source": "measurements/fft256-candidate.json#records[0].recommended.model.sets.random50",
+        "recorded_source": source,
         "recorded_min_sqnr_db": recorded_sqnr,
         "recorded_overflow_components": recorded_ovf,
         "matches_recorded_4dp": (
@@ -2658,7 +2752,11 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root.resolve()
 
     if args.verify_sqnr:
-        res = verify_recorded_sqnr(root)
+        try:
+            res = verify_recorded_sqnr(root)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
         print(f"parameter_file:   {res['parameter_file']}")
         print(f"numpy_version:    {res['numpy_version']}")
         print(f"reference:        {res['reference']}")
