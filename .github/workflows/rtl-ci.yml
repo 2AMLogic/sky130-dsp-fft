@@ -37,6 +37,8 @@ jobs:
         run: make -C verification sqnr-ref
       - name: SQNR reference negative control
         run: make -C verification sqnr-ref-negctl
+      - name: Check committed FFT characterization table
+        run: python3 -m sim.characterization --check
       - name: Fixed-point model
         run: make -C verification fxp-model
       - name: Fixed-point model negative control
