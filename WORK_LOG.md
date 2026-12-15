@@ -7,6 +7,7 @@ Maintained by the Guide triage role.
 
 ### 2026-12-13
 
+- **PR #294**: chore(loom): resync installed Loom to v0.20.125
 - **PR #297**: feat(sim): add reproducible FFT characterization table generator
 - **Issue #296** (closed): T1 item 8 — reproduce per-configuration FFT accuracy and overflow coverage
 
