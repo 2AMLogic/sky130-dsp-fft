@@ -3,7 +3,19 @@
 Chronological record of merged PRs and closed issues, newest first.
 Maintained by the Guide triage role.
 
+## Archives
+
+- [2026-10](work_log/WORK_LOG_2026-10.md)
+
 ## Entries
+
+### 2026-12-17
+
+- **PR #302**: Bump Repo Skills 0.26.1 -> 0.29.20
+
+### 2026-12-16
+
+- **PR #301**: chore(loom): resync installed Loom to v0.20.144
 
 ### 2026-12-13
 
@@ -285,7 +297,3 @@ Maintained by the Guide triage role.
 - **Issue #3** (closed): Add the T1 signoff scaffolding: block manifest, vendored checklist and CI (item 10)
 - **PR #7**: feat: add RTL lint, cocotb sim and Yosys smoke flow on a placeholder adder
 - **Issue #4** (closed): Stand up the RTL lint, cocotb simulation and Yosys smoke flow on a placeholder module (T1 item 9)
-
-### 2026-10-17
-
-- **PR #1**: chore(loom): Install Loom 0.19.1180
