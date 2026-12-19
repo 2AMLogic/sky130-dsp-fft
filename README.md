@@ -122,7 +122,7 @@ Run from the repository root. Toolchain pins and the full cold start are in
 |---|---|---|
 | RTL lint of the generated core, simulation, model tests and their negative controls | `make -C verification all` | `python3 -m venv .venv && .venv/bin/pip install -r verification/requirements.txt`; Icarus Verilog, Verilator and Yosys at the versions in `verification/toolchain.json` (`all` runs `check-tools` first) |
 | `measurements/fft256-smoke.json` (Icarus vs model, simulated SQNR and a no-macro check on the committed synth report) | `make -C verification smoke-fft256` | as above (no Yosys or PDK needed for this target); local only, not run in CI |
-| Tier verdict of record `manifests/sky130-dsp-fft.signoff.json` | the `klt signoff --manifest` command in [`manifests/README.md`](manifests/README.md#regenerate) | `uvx` and `klayout-tools==0.8.0` |
+| Tier verdict of record `manifests/sky130-dsp-fft.signoff.json` | the `klt signoff --manifest` command in [`manifests/README.md`](manifests/README.md#regenerate) | `uvx` and `klayout-tools==0.10.0` |
 | Item 10 attestation (current file named in [`manifests/README.md`](manifests/README.md#regenerate)) | the `klt signoff --attest 10` command in [`manifests/README.md`](manifests/README.md#regenerate) | as above; the `local_only` checks need the verification toolchain |
 
 CI re-checks the signoff record and the item 10 attestation
