@@ -26,9 +26,19 @@ klt 0.8.0 and 0.9.0): klt's statistical scan of the spec rows refused the
 `target` of row `internal-growth-and-scaling` on the word "accuracy" in a
 disclaimer. That cell no longer uses the word, and no projected cell matches
 klt's word list (re-scanned against `STATISTICAL_TEXT_RE` plus the check in
-`TestStatement.test_no_statistical_wording_in_projected_cells`). klt 0.9.0 and later also
-honour `reviewed_not_statistical: true` on a row's statement entry (klayout-tools
-issue 4793, PR 4796) should a cell need to keep such a word.
+`TestStatement.test_no_statistical_wording_in_projected_cells`). Re-measured
+2026-12-19 on a scratch copy with klt 0.10.0, the `signoff.yml` grading pin:
+its scan of the 20 projected rows gives no text hit and no key hit, and a
+ratified copy of the committed projection grades `not_applicable` with no
+waiver. The operator ruling of 2026-12-19 (issue 275) still takes the waiver
+route so the cell text stays untouched: that row's statement entry carries
+`reviewed_not_statistical: true`, which klt 0.9.0 and later honour
+(klayout-tools issue 4793, PR 4796). Measured on 0.10.0 with the refused word
+put back in that cell: `not_applicable_statistical_row` without the waiver,
+`not_applicable` with it. The waiver skips the text-pattern scan for that row
+id only; a key hit still refuses.
+`TestStatement.test_waiver_is_on_the_reviewed_row_only` keeps it on that one
+row, and both `test_no_statistical_wording_*` checks still apply to that row.
 `STATISTICAL_TEXT_RE` below is applied to the statement's `class` and
 `reason` and, as of this change, to the `target`, `fallback` and `stretch` cell of every projected row.
 """
@@ -65,9 +75,10 @@ ROW_FIELDS: tuple[str, ...] = (
 #: Ratification flips this in the same change that flips the spec.
 SPEC_STATUS = "proposed"
 
-#: klayout-tools' own scan for statistical wording (`signoff.py`
-#: `_NA_STATISTICAL_TEXT_RE`, 0.8.0), mirrored as a tripwire on the
-#: statement's own text. The tool remains the authority.
+#: klayout-tools' own scan for statistical wording (`signoff_na.py`
+#: `_NA_STATISTICAL_TEXT_RE` at the 0.10.0 pin; the same pattern in
+#: `signoff.py` at 0.8.0), mirrored as a tripwire on the statement's own
+#: text. The tool remains the authority.
 STATISTICAL_TEXT_RE = re.compile(
     r"σ|\bsigma\b|\bcpk\b|\bppk\b|\byield\b|\bmonte[ _-]?carlo\b"
     r"|\bmismatch\b|\bmatching\b|\boffset\b|\baccuracy\b",
@@ -212,6 +223,15 @@ class TestStatement(unittest.TestCase):
             for key in ("id", "class", "reason"):
                 self.assertIsInstance(row[key], str)
                 self.assertTrue(row[key].strip(), f"row {row['id']}: empty {key}")
+
+    def test_waiver_is_on_the_reviewed_row_only(self) -> None:
+        """Only the row the operator ruling reviewed carries the waiver."""
+        waived = [
+            row["id"]
+            for row in self.statement["rows"]
+            if row.get("reviewed_not_statistical") is True
+        ]
+        self.assertEqual(waived, ["internal-growth-and-scaling"])
 
     def test_no_statistical_wording_in_the_statement(self) -> None:
         """A class or reason using statistical words would be refused."""

@@ -39,7 +39,7 @@ model, on the selected growth schedule (decision 0006, operator ruling
 
 T1 checklist ([`manifests/design-evidence-tiers.md`](manifests/design-evidence-tiers.md),
 tracker #5, whose own 2026-10-17 table is stale), from the verdict of record,
-klt 0.8.0: **3 of 11 met**.
+klt 0.10.0: **3 of 11 met**.
 
 | # | Item | State | Where the work is |
 |---|---|---|---|
@@ -52,7 +52,7 @@ klt 0.8.0: **3 of 11 met**.
 | 7 | Post-layout verification | unmet | no issue; needs the routed netlist and SDF |
 | 8 | Characterization report | unmet | no issue; needs items 5 and 7 |
 | 9 | Testbenches shipped | met | `manifests/item9-attestation-16.json` |
-| 10 | Repo hygiene | met | `manifests/item10-attestation-27.json` |
+| 10 | Repo hygiene | met | `manifests/item10-attestation-28.json` |
 | 11 | Power delivery (structural) | unmet | #20, behind #17 |
 
 PR [#282](https://github.com/2AMLogic/sky130-dsp-fft/pull/282) updated the

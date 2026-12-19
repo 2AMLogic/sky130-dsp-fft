@@ -25,14 +25,14 @@ rather than read by hand.
 ## Regenerate
 
 ```console
-uvx --from "klayout-tools==0.8.0" klt signoff \
+uvx --from "klayout-tools==0.10.0" klt signoff \
     --manifest manifests/sky130-dsp-fft.json \
     --tiers-doc manifests/design-evidence-tiers.md \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-27.json`, generated from
-`item10-inventory-27.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-28.json`, generated from
+`item10-inventory-28.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -52,24 +52,28 @@ unchanged. Every hygiene file is hash-pinned, so any edit to one of them needs
 a new superseding pair:
 
 ```console
-uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-27.json \
-    -o manifests/item10-attestation-27.json
-uvx --from "klayout-tools==0.8.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-27.json \
-    --check manifests/item10-attestation-27.json
+uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
+    --inventory manifests/item10-inventory-28.json \
+    -o manifests/item10-attestation-28.json
+uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
+    --inventory manifests/item10-inventory-28.json \
+    --check manifests/item10-attestation-28.json
 ```
 
 `klt signoff --manifest` exits `3` when at least one T1 item is `unmet` (a
 valid, clean run) and `0` when every item is `met`. Any change that affects
 the verdict (new evidence, a manifest edit, a vendored-doc bump, a `klt` pin
 bump) regenerates and commits the record in the same PR. This repo carries
-**two** pins: `klayout-tools==0.8.0` grades the verdict record and attests
-items 9 and 10 — that pin appears in this file and in
-`.github/workflows/signoff.yml`; change those two together — while item 1
-attests under `klayout-tools==0.9.0`, the lowest released version whose
-`klt synthesize` carries the `--netlist`/`--skip-deck` freshness flags its
-inventory records (see "Current verdict" below).
+**three** pins. `klayout-tools==0.10.0` grades the verdict record and attests
+item 10 — that pin appears in this file and in
+`.github/workflows/signoff.yml`; change those two together. Item 9 is checked
+under `klayout-tools==0.8.0`, the grader its committed envelope was generated
+with: the 0.10.0 grader adds a dependency-binding check per inventoried file
+(55 against the recorded 29) and reports that envelope drifted
+(`build_drift: stale`), so the workflow installs 0.8.0 in its own venv for
+that one check. Item 1 attests under `klayout-tools==0.9.0`, the lowest
+released version whose `klt synthesize` carries the `--netlist`/`--skip-deck`
+freshness flags its inventory records (see "Current verdict" below).
 
 ## Freshness is CI-enforced
 
@@ -91,7 +95,7 @@ streaming wrapper, two synthesis requests, and the two derived gate-level
 netlists with their freshness checks: the timing-unconstrained pair, and
 since issue #165 the clock-constrained pair beside it). The superseded files
 are recorded evidence and stay unchanged. Item 1 attests under
-`klayout-tools==0.9.0` (see the two-pin note in "Regenerate"): its netlist
+`klayout-tools==0.9.0` (see the pin note in "Regenerate"): its netlist
 freshness check needs `klt synthesize --netlist --skip-deck`, which the
 `0.8.0` CI pin does not provide. The committed envelope was generated and
 re-verified under the released pin. Its netlist freshness check shells out to a
@@ -128,7 +132,8 @@ evidence and stay unchanged; their hashes still match the commit that produced
 them, but `--check` against the current tree no longer applies to them. Item
 9's checks are `local_only` (they need Icarus and the cocotb venv, see
 `verification/README.md`), so `--check` in CI skips running them and only
-re-verifies the recorded hashes. Pinned `klayout-tools==0.8.0`:
+re-verifies the recorded hashes. Kept on `klayout-tools==0.8.0`, the grader
+this envelope was generated with (see the pin note in "Regenerate"):
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
