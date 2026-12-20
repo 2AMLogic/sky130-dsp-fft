@@ -9,6 +9,11 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-19
+
+- **PR #304**: chore(signoff): grade with klt 0.10.0 and waive the item 6 row
+- **Issue #275** (closed): Item 6: committed not-applicable statement for the digital rows (hash-bound, one-to-one cover)
+
 ### 2026-12-17
 
 - **PR #302**: Bump Repo Skills 0.26.1 -> 0.29.20
@@ -289,11 +294,3 @@ Maintained by the Guide triage role.
 
 - **PR #12**: Bump Repo Skills 0.24.3 -> 0.24.7
 
-### 2026-10-20
-
-- **PR #11**: fix(verification): require intended assertion text in negctl
-- **Issue #8** (closed): Make negctl assert the mutant fails for the expected reason
-- **PR #9**: ci: add T1 signoff manifest, vendored checklist and verdict-of-record check
-- **Issue #3** (closed): Add the T1 signoff scaffolding: block manifest, vendored checklist and CI (item 10)
-- **PR #7**: feat: add RTL lint, cocotb sim and Yosys smoke flow on a placeholder adder
-- **Issue #4** (closed): Stand up the RTL lint, cocotb simulation and Yosys smoke flow on a placeholder module (T1 item 9)
