@@ -9,6 +9,15 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #310**: chore(loom): resync installed Loom to v0.20.165
+- **PR #308**: chore(loom): resync installed Loom to v0.20.164
+
+### 2026-12-21
+
+- **PR #307**: docs: refresh the roadmap to 2026-12-21
+
 ### 2026-12-19
 
 - **PR #304**: chore(signoff): grade with klt 0.10.0 and waive the item 6 row
