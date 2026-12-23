@@ -4,7 +4,7 @@ Prioritized roadmap from current GitHub label state.
 Maintained by the Guide triage role; the region between the markers is generated.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-19T21:13:44Z (snapshot; compare against live labels)_
+_Generated: 2026-12-23T17:04:52Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -15,7 +15,7 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(held)*
+- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT
 
 ## Important
 
@@ -60,7 +60,7 @@ _None._
 
 Issues carrying `loom:curated`.
 
-- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(curated)* *(held)*
+- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(curated)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
