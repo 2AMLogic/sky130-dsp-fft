@@ -9,6 +9,13 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-24
+
+- **PR #318**: refactor(sim): drop write-only dataclass fields from characterization
+- **PR #315**: chore(loom): resync installed Loom to v0.20.176
+- **PR #314**: Bump Repo Skills 0.29.20 -> 0.29.29
+- **Issue #317** (closed): Remove seven write-only dataclass fields from sim/characterization.py
+
 ### 2026-12-22
 
 - **PR #310**: chore(loom): resync installed Loom to v0.20.165
