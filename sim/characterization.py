@@ -204,8 +204,6 @@ class ModelEntry:
     recorded_param_file: str
     recorded_param_sha256: str
     param_auth_status: str
-    model_id: str
-    comparison_ref: str
     frames_per_set: int | None
     sets: dict[str, SetScore]
     worst_sqnr: SqnrValue
@@ -217,7 +215,6 @@ class ModelEntry:
     proposed_threshold_db: float | None
     meets_proposed_threshold: bool | None
     corner: str = "N/A"
-    units: str = "dB (SQNR), components (overflow)"
     evidence_stage: str = "model"
     notes: str = ""
 
@@ -233,14 +230,12 @@ class RtlEntry:
     recorded_param_file: str
     recorded_param_sha256: str
     param_auth_status: str
-    comparison_ref: str
     input_set_desc: str
     samples: int | None
     mismatches: int | None
     bit_exact: bool | None
     first_valid_cycle: int | None
     corner: str = "N/A"
-    units: str = "mismatches/samples"
     evidence_stage: str = "rtl"
     status_note: str = ""
 
@@ -281,7 +276,6 @@ class OverflowRangeEntry:
     tone_bound: str | None
     tone_stimulus_desc: str
     corner: str = "N/A"
-    units: str = "fraction of full scale"
     evidence_stage: str = "model (amplitude sweep)"
     notes: str = ""
 
@@ -351,7 +345,6 @@ class CharacterizationReport:
     spec_source_file: str
     spec_source_hash: str
     spec_rows: dict[str, dict[str, str]]
-    sqnr_thresholds_by_width: dict[int, float]
     manifest_item8_cited: bool
     param_auths: list[ParamAuth]
     uncommitted_params: list[tuple[str, str, ConfigKey, str]]
@@ -669,7 +662,6 @@ def _make_model_entry(
     recorded_param_file: str,
     recorded_param_sha256: str,
     param_auth_status: str,
-    model_id: str,
     raw_sets: dict[str, Any] | None,
     decimals: int,
     frames_per_set: int | None,
@@ -701,8 +693,6 @@ def _make_model_entry(
         recorded_param_file=recorded_param_file,
         recorded_param_sha256=recorded_param_sha256,
         param_auth_status=param_auth_status,
-        model_id=model_id,
-        comparison_ref=MODEL_SQNR_REF,
         frames_per_set=frames_per_set,
         sets=sets,
         worst_sqnr=worst_sqnr,
@@ -787,7 +777,6 @@ def _ingest_model_sizes(
                 recorded_param_file=param_file,
                 recorded_param_sha256=param_sha,
                 param_auth_status=auth.status,
-                model_id=str(rec.get("model", "unknown")),
                 raw_sets=rec.get("sets"),
                 decimals=4,
                 frames_per_set=_parse_int(rec.get("frames_per_set")),
@@ -922,7 +911,6 @@ def _ingest_schedule_sweep(
                     recorded_param_file=param_file,
                     recorded_param_sha256=param_sha,
                     param_auth_status=auth.status,
-                    model_id=str(rec.get("model", "unknown")),
                     raw_sets=cand.get("sets"),
                     decimals=4,
                     frames_per_set=frames,
@@ -1046,7 +1034,6 @@ def _ingest_fft256_smoke(
                 recorded_param_file=param_file,
                 recorded_param_sha256=param_sha,
                 param_auth_status=auth.status,
-                model_id=str(model_blk.get("id", "unknown")),
                 raw_sets=(rec.get("sqnr_simulated") or {}).get("sets"),
                 decimals=2,
                 frames_per_set=frames,
@@ -1090,7 +1077,6 @@ def _ingest_fft256_smoke(
                     recorded_param_file=param_file,
                     recorded_param_sha256=param_sha,
                     param_auth_status=auth.status,
-                    comparison_ref=RTL_EXACT_REF,
                     input_set_desc=stim_note,
                     samples=_parse_int(rtl_blk.get("samples")),
                     mismatches=_parse_int(rtl_blk.get("mismatches")),
@@ -1382,7 +1368,6 @@ def _append_candidate_rtl_controls(
                 recorded_param_file="",
                 recorded_param_sha256="",
                 param_auth_status="not_recorded",
-                comparison_ref=RTL_EXACT_REF,
                 input_set_desc="missing (historical control)",
                 samples=None,
                 mismatches=None,
@@ -1429,7 +1414,6 @@ def _append_candidate_branch(
                 recorded_param_file=param_file,
                 recorded_param_sha256=param_sha,
                 param_auth_status=param_auth_status,
-                model_id=str(model_blk.get("id", "unknown")),
                 raw_sets=model_blk.get("sets"),
                 decimals=4,
                 frames_per_set=_parse_int(model_blk.get("frames_per_set")),
@@ -1473,7 +1457,6 @@ def _append_candidate_branch(
                 recorded_param_file=param_file,
                 recorded_param_sha256=param_sha,
                 param_auth_status=param_auth_status,
-                comparison_ref=RTL_EXACT_REF,
                 input_set_desc="`verification/test_gen_exact.py` (256, natural, pipeline=1; 2 frames = 512 samples)",
                 samples=_parse_int(rtl_blk.get("expected_samples")),
                 mismatches=_parse_int(rtl_blk.get("mismatches")),
@@ -1887,7 +1870,6 @@ def build_characterization(root: Path | str = REPO_ROOT) -> CharacterizationRepo
             (spec_doc.get("source") or {}).get("content_hash", "unknown")
         ),
         spec_rows=spec_rows,
-        sqnr_thresholds_by_width=thresholds,
         manifest_item8_cited=item8_cited,
         param_auths=param_auths,
         uncommitted_params=uncommitted_params,
