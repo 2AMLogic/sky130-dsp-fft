@@ -435,3 +435,86 @@ worst path into each.
 
 The additional 351 flops also load the shared enable. Its slow-corner
 slack is −469.282 ns, and reorder write-data slack is −13.810 ns.
+
+## Pre-placement repair trial (issue #320)
+
+**Result: no `equivalent` verdict, so the repaired netlist supports no slack
+claim and nothing is adopted.** `klt synthesize` with
+`"preplacement_repair": {"enabled": true}` failed with the equivalence proof
+`inconclusive` under a 3600 s limit, and published no repaired netlist. The
+committed netlists, reports and requests are unchanged.
+
+All numbers in this section are **pre-route, with pin capacitance only**: no
+wire load, no placement, no routing parasitics, ideal clock.
+
+### Setup
+
+Both mappings used the committed RTL, `synth/fft256.clk20ns.synth.json`
+(constraints unchanged: `clock_period_ns: 20` only), klayout-tools **0.10.9**
+(`uvx`), Yosys **0.67+post**, mapping corner `tt_025C_1v80`, OpenROAD
+`26Q3-1510-g6cb3f2b704` and the pinned sky130A PDK. The trial request adds
+only the `preplacement_repair` object and rewrites the source paths. Both ran
+with `--yosys-timeout-s 3600 --equiv-timeout-s 3600`. Requests and outputs
+lived under `.klt/` and are not kept.
+
+| netlist | SHA-256 |
+|---|---|
+| control (stage off) | `e7dc4f8a9a51772c38635418468c8a73fa24b2c045987e80049d4af15416d952` |
+| mapped netlist of the repair run (before repair) | the same `e7dc4f8a…` |
+| OpenROAD's flat export of it, before repair (`_preplacement.original.v`) | `88eebc4b37c6d11774755e9889fb0402a545e1564889a37fc193183a1e476840` |
+| repaired export, **unproven** (`_preplacement.pending.v`) | `9cadefc112ffe53107281aa288d0116782b2c0b346f40bbfe9810c59945e85fe` |
+
+### Control against the committed klt 0.9.0 netlist
+
+The netlist differs (`e7dc4f8a…` against `e667b574…`; 60462 instances against
+60715, 1073478.3008 µm² against 1074427.9616 µm²). Flops are the same
+(26028 + 19). The nine class slacks in the clk20ns column of "What limits the
+netlist" and the max-capacitance violator counts (547 / 546 / 34) are all
+reproduced exactly, so the tool version alone moves none of them.
+
+### Probe readings
+
+`timing/probe-paths.sh <netlist>`, worst setup slack in ns at
+`ss_100C_1v60` / `tt_025C_1v80` / `ff_n40C_1v95`. The repaired column is what
+the probe reads on the unproven export. It is recorded to size the next step,
+**not** as a property of this design.
+
+| class | endpoints (both) | control | repaired export (unproven) |
+|---|---|---|---|
+| `enable` | 26028 | −427.967 / −240.616 / −153.379 | +7.795 / +13.505 / +15.906 |
+| `reorder_data` | 16384 | −13.810 / +0.662 / +8.207 | +13.485 / +16.768 / +18.009 |
+| `datapath` | 9612 | −17.532 / +1.853 / +9.510 | −17.532 / +1.853 / +9.510 |
+
+| | control | repaired export (unproven) |
+|---|---|---|
+| max-capacitance violators, ss / tt / ff | 547 / 546 / 34 | 83 / 0 / 0 |
+| instances | 60462 | 61823 (+1361: 1358 `buf_12`, 3 `buf_4`) |
+| cell area (Yosys `stat` with the `tt` Liberty) | 1073478.3008 µm² | 1104758.3008 µm² (+31280, +2.91 %) |
+| flops (`edfxtp_1` + `dfxtp_1`) | 26028 + 19 | 26028 + 19 |
+
+The enable driver `_37_` is an `and2_1` in the control and an `and2_0` in the
+export. The stage repairs at the mapping corner: at `ss_100C_1v60` 83 driver
+pins still violate (80 of them under `u_core/u_ro`, largest load 0.09 pF).
+
+The probe on the repair run's mapped netlist, the file a failed or successful
+response still treats as the netlist, reproduces the control slacks: the
+difference in the readings comes from the repaired file.
+
+### Equivalence
+
+| proof | time limit | verdict |
+|---|---|---|
+| the stage's own (`klt equiv`, `yosys-sequential`, mapped netlist against export) | 3600 s | `inconclusive`: stage 1 re-ran `equiv_make` 3 times with 58 internal wires dropped as cut points; synthesis exited 1 after 72 min wall clock, mapping included |
+| supplementary, outside the stage: the same engine after `flatten -separator /` on the mapped netlist | 3600 s | no verdict: stage 1 ended `process_timeout`; the engine's follow-on register-transition analysis had not returned 89 min after the start, and the run was stopped by hand |
+
+Why the stage's proof cannot succeed here: it flattens the hierarchical mapped
+netlist, which names internal objects `u_core._000_`, while OpenROAD's export
+names the same object `u_core/_000_`. Signals under `u_core` therefore do not
+pair by name. That gap is filed as klayout-tools#11118. The supplementary run
+removes that mismatch (`gold` flattened with Yosys `flatten -separator /`,
+then `klt equiv` on it and the export) and its stage 1 still did not finish within the limit, so the naming
+fix alone may not be enough at this size.
+
+The stage's connectivity and scope checks run before the proof and did not
+report a failure, but synthesis publishes no `deltas` or determinism result
+when it fails, and structural checks are not an `equivalent` verdict.
