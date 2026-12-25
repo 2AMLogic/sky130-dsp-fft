@@ -221,21 +221,22 @@ def _cmul_core(pipeline):
     #197): both schedules feeding the accumulators into the rounders, so an
     arithmetic fix lands here once for every schedule. The products are
     wires at pipeline 0/1 and enabled registers at pipeline 2/3. Pipeline 3
-    also registers the accumulator halves before carry propagation and rounding."""
+    also registers the accumulator halves before carry propagation and rounding.
+    Pipeline 4 uses the pipeline 3 multiplier unchanged."""
     registered = pipeline >= 2
     operands = _REGISTERED if registered else _OPERANDS
 
     def schedule(pre, products, acc):
         # At 3, sample the pre-adds alongside the unmodified operands so
         # the multiplier has a full clock for its product.
-        split = pipeline == 3
+        split = pipeline >= 3
         text = _cmul_signals(pre, _OPERANDS if split else operands, split)
         text += _cmul_signals([("[PW-1:0]", name, expr) for name, expr in products],
                               operands, registered)
         return text + "".join(_accumulator(component, *expr, split=split)
                               for component, expr in zip(("re", "im"), acc))
 
-    split_width = "  localparam LO = PW / 2;\n" if pipeline == 3 else ""
+    split_width = "  localparam LO = PW / 2;\n" if pipeline >= 3 else ""
     return (_CMUL_OPERANDS if registered else "") + split_width + """\
   wire signed [PW-1:0] acc_re;
   wire signed [PW-1:0] acc_im;
@@ -304,7 +305,7 @@ def _cmul_module(red, pipeline):
     comment = _CMUL_COMMENT
     if pipeline == 2:
         comment += _CMUL_PIPE2_COMMENT
-    elif pipeline == 3:
+    elif pipeline >= 3:
         comment += "// Four enabled stages: operands, products, accumulator halves, rounded output.\n"
     if red:
         comment += _CMUL_RED_COMMENT
@@ -422,6 +423,27 @@ def _reduction_kinds(p):
     return stage_red, wide
 
 
+def _stage_controls(i, lgd, odd, t, nb):
+    """pipeline 4 (issue #321): stage i's phase (and half, on a stage B) as
+    enabled registers, decoded one count early so each register holds what
+    idx<i> = cnt - t decodes to in the same clock. Returns (lines, phase,
+    half): the declarations and the names to put on the stage's ports."""
+    mask = (1 << nb) - 1
+    ctrls = [("ph%d" % i, lgd)]
+    if odd:
+        ctrls.append(("hf%d" % i, lgd + 1))
+    lines = ["  // controls of the next count, registered; reset to the count 0 decode",
+             "  wire [%d:0] idx%d_next = cnt[%d:0] - %d'd%d;" % (
+                 nb - 1, i, nb - 1, nb, (t - 1) & mask)]
+    for name, bit in ctrls:
+        lines += [
+            "  reg %s;" % name,
+            "  always @(posedge clk)",
+            "    if (rst) %s <= 1'b%d; else if (en) %s <= idx%d_next[%d];" % (
+                name, ((-t & mask) >> bit) & 1, name, i, bit)]
+    return lines, "ph%d" % i, "hf%d" % i if odd else "1'b0"
+
+
 def _top(p, nb):
     n = p["size"]
     iw, ow, tw = p["input_width"], p["output_width"], p["twiddle_width"]
@@ -454,7 +476,7 @@ def _top(p, nb):
     # Enabled clocks a sample spends in a stage's output register, and in a
     # twiddle multiplier (operands and products at 2, split accumulator at 3).
     sreg = 1 if pipe else 0
-    mreg = (0, 1, 3, 4)[pipe]
+    mreg = (0, 1, 3, 4, 4)[pipe]
     for i, (w, drop, mul) in enumerate(_stage_drops(p)):
         d = n >> (i + 1)
         lgd = nb - 1 - i
@@ -471,12 +493,17 @@ def _top(p, nb):
                 drop, "" if drop == 1 else "s",
                 "rounded in the twiddle multiplier that follows" if mul
                 else "rounded convergent inside the stage"))
-        a("  wire [%d:0] idx%d = cnt[%d:0] - %d'd%d;" % (nb - 1, i, nb - 1, nb, t & mask))
+        if pipe == 4:
+            lines, phase, half = _stage_controls(i, lgd, odd, t, nb)
+            L.extend(lines)
+        else:
+            a("  wire [%d:0] idx%d = cnt[%d:0] - %d'd%d;" % (nb - 1, i, nb - 1, nb, t & mask))
+            phase = "idx%d[%d]" % (i, lgd)
+            half = "idx%d[%d]" % (i, lgd + 1) if odd else "1'b0"
         a("  wire signed [%d:0] s%d_re, s%d_im;" % (ws - 1, i, i))
-        half = "idx%d[%d]" % (i, lgd + 1) if odd else "1'b0"
         a("  fft_sdf_stage #(.WI(%d), .W(%d), .D(%d), .ROT(%d), .PIPE(%d)) u_s%d (" % (
             wcur, ws, d, 1 if odd else 0, sreg, i))
-        a("      .clk(clk), .en(en), .phase(idx%d[%d]), .half(%s)," % (i, lgd, half))
+        a("      .clk(clk), .en(en), .phase(%s), .half(%s)," % (phase, half))
         a("      .in_re(%s_re), .in_im(%s_im), .out_re(s%d_re), .out_im(s%d_im));" % (cur, cur, i, i))
         t += d + sreg
         cur, wcur = "s%d" % i, ws

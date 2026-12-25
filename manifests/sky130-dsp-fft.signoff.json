@@ -33,25 +33,25 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item1-attestation-8.json",
+        "file": "manifests/item1-attestation-9.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:eb422b6d67f530a2c8d246be7bc182707ae49e40934608f1c5f7335757e508f9",
+        "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 1,
           "path": null,
-          "content_hash": "sha256:eb422b6d67f530a2c8d246be7bc182707ae49e40934608f1c5f7335757e508f9",
+          "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63",
           "input_verified": true,
           "members": [
             {
               "path": {
-                "path": "manifests/item1-inventory-8.json",
+                "path": "manifests/item1-inventory-9.json",
                 "scope": "repo"
               },
-              "content_hash": "sha256:751615d98978c2be1cba50ee8f82b876736518566d36e9fd4219c9fa7da8d870",
+              "content_hash": "sha256:f21164709934928b2c10f4efdbe4aabd412b439e6410ef5a3e5568c0915daf83",
               "status": "verified"
             },
             {
@@ -91,7 +91,7 @@
                 "path": "rtl/gen/emit.py",
                 "scope": "repo"
               },
-              "content_hash": "sha256:1cdd01217ba52c5374eb45f3c5d7add6ea73cc56de1a63b2410c67e5daeaa58d",
+              "content_hash": "sha256:90d0a546961abc397fa2f2bbe3c18febf50b5caa3a17f3f98a4a06baa9bb302d",
               "status": "verified"
             },
             {
@@ -99,7 +99,7 @@
                 "path": "rtl/gen/params.py",
                 "scope": "repo"
               },
-              "content_hash": "sha256:06ad6e434ba8afff5271d9bca06234bd22b23f73c1455c74fdf1b2e3080f34b1",
+              "content_hash": "sha256:1f8ca83b241c14ae1a4424fc7bf42cf73373d4fc3d01f9003d7ca84ad25c08f1",
               "status": "verified"
             },
             {
@@ -192,7 +192,7 @@
             }
           ],
           "summary": "T1 item 1 (Design sources): 25/25 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item1-inventory-8.json",
+          "source": "manifests/item1-inventory-9.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
@@ -304,28 +304,28 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item9-attestation-17.json",
+        "file": "manifests/item9-attestation-18.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0",
+        "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": {
-            "path": "manifests/item9-inventory-17.json",
+            "path": "manifests/item9-inventory-18.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0",
+          "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf",
           "input_verified": true,
-          "summary": "T1 item 9 (Testbenches shipped): 29/29 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item9-inventory-17.json",
+          "summary": "T1 item 9 (Testbenches shipped): 30/30 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item9-inventory-18.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
-            "check_count": 29,
-            "passed_count": 29
+            "check_count": 30,
+            "passed_count": 30
           }
         }
       }
@@ -341,29 +341,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-29.json",
+        "file": "manifests/item10-attestation-30.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14",
+        "content_hash": "sha256:7af4befdaac8ba609a14fec2e8f8495b19760b74f66c04b1c3dea2c63abf9d5c",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-29.json",
+            "path": "manifests/item10-inventory-30.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14",
+          "content_hash": "sha256:7af4befdaac8ba609a14fec2e8f8495b19760b74f66c04b1c3dea2c63abf9d5c",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-29.json",
+          "source": "manifests/item10-inventory-30.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-28.json and manifests/item10-attestation-28.json because verification/README.md documents the width evidence runs of gen-exact (#322)."
+            "description": "Supersedes manifests/item10-inventory-29.json and manifests/item10-attestation-29.json because verification/README.md documents the pipeline=4 coverage (#321)."
           }
         }
       }

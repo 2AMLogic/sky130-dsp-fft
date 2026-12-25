@@ -3,16 +3,16 @@
   "kind": "digital",
   "evidence": {
     "1": {
-      "file": "manifests/item1-attestation-8.json",
-      "content_hash": "sha256:eb422b6d67f530a2c8d246be7bc182707ae49e40934608f1c5f7335757e508f9"
+      "file": "manifests/item1-attestation-9.json",
+      "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63"
     },
     "9": {
-      "file": "manifests/item9-attestation-17.json",
-      "content_hash": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0"
+      "file": "manifests/item9-attestation-18.json",
+      "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf"
     },
     "10": {
-      "file": "manifests/item10-attestation-29.json",
-      "content_hash": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14"
+      "file": "manifests/item10-attestation-30.json",
+      "content_hash": "sha256:7af4befdaac8ba609a14fec2e8f8495b19760b74f66c04b1c3dea2c63abf9d5c"
     },
     "6.digital": {
       "not_applicable": {

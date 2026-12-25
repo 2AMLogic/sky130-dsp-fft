@@ -104,7 +104,7 @@ lint-wrapper:
 # cocotb bench of the streaming wrapper over the generated core: bit-exact vs
 # the model on the sim/vectors.py sets, handshake/back-pressure/reset tests.
 # The runner runs it on the committed tree (pipeline=1) and on fresh
-# pipeline=2 and pipeline=3 RTL from their parameter files.
+# pipeline=2, 3 and 4 RTL from their parameter files.
 fft-bench:
 	$(PYPATH) $(PYTHON) test_fft256_stream.py
 
@@ -190,9 +190,9 @@ fft-bench-negctl:
 	@./negctl.sh "perturbed output" "the bench" "$(FFT_BENCH_NEGCTL_EXPECT)" sim_build/fft_bench_negctl.out -- \
 	  env FFT_BENCH_PERTURB=1000 $(PYPATH) $(PYTHON) test_fft256_stream.py
 
-# Bit-exact check of the generated FFT against the model at twenty
-# configurations (sizes 4/16/64/256, natural/bitrev, pipeline 0/1/2/3, the
-# equal-width schedules, 4mult at pipelines 2 and 3): fresh regen in a temp dir,
+# Bit-exact check of the generated FFT against the model at twenty-six
+# configurations (sizes 4/16/64/256, natural/bitrev, pipeline 0/1/2/3/4, the
+# equal-width schedules, 4mult at pipelines 2, 3 and 4): fresh regen in a temp dir,
 # Icarus, every captured output component equal to FixedPointFFT.run (issue #90).
 gen-exact:
 	$(PYPATH) $(PYTHON) test_gen_exact.py
@@ -207,6 +207,8 @@ gen-exact-negctl:
 	  env GEN_EXACT_PERTURB=1000 $(PYPATH) $(PYTHON) test_gen_exact.py
 	@./negctl.sh "wrong expected width" "the exact check" "$(GEN_EXACT_NEGCTL_EXPECT)" sim_build/gen_exact_width_negctl.out -- \
 	  env GEN_EXACT_PARAMS=../rtl/params/fft256.w12.params GEN_EXACT_MODEL_OUTPUT_WIDTH=16 $(PYPATH) $(PYTHON) test_gen_exact.py
+	@./negctl.sh "off-by-one early decode" "the exact check" "$(GEN_EXACT_NEGCTL_EXPECT)" sim_build/gen_exact_decode_negctl.out -- \
+	  env GEN_EXACT_PARAMS=../rtl/params/fft256.pipeline4.params GEN_EXACT_MUTANT=early_decode $(PYPATH) $(PYTHON) test_gen_exact.py
 
 # Append an RTL bit-exact record (400 frames of the spec's vector sets) for each
 # evidence configuration (issue #322). Appends on every run; not in `all`.
