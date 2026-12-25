@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 
 from sim import characterization as ch
+from sim import fixedpoint_model as fm
+from sim import vectors
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -63,6 +65,30 @@ def _copy_repo_sources(dst: Path) -> None:
         dst_path = dst / rel
         dst_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src_path, dst_path)
+
+
+def _numpy_min_sqnr_db(params, frames: int) -> tuple[float, int]:
+    """Minimum frame-wise `random50` SQNR (dB) and overflow component count.
+
+    Deliberately not built on `reference.set_sqnr_db` or `score_set`: the
+    reference transform (`numpy.fft.fft`) and the power-ratio formula are both
+    independent of the code that produced the committed record.
+    """
+    import numpy as np
+
+    data = vectors.generate_frames(
+        "random50", n=params.size, width=params.input_width, frames=frames
+    )
+    model = fm.FixedPointFFT(params)
+    sqnrs = []
+    for frame in data:
+        res = model.run(frame.real.astype(np.int64), frame.imag.astype(np.int64))
+        cand = (res.re + 1j * res.im) * 2.0**res.total_shift
+        ref = np.fft.fft(frame)
+        signal = np.sum(np.abs(ref) ** 2)
+        error = np.sum(np.abs(cand - ref) ** 2)
+        sqnrs.append(10.0 * np.log10(signal / error))
+    return float(min(sqnrs)), sum(model.stats.overflow)
 
 
 class CharacterizationTests(unittest.TestCase):
@@ -240,56 +266,34 @@ class CharacterizationTests(unittest.TestCase):
         self.assertIn("ff_n40C_1v95", md)
 
     def test_independent_sqnr_recomputation_matches_candidate_record(self):
-        result = ch.verify_recorded_sqnr(ROOT)
-        self.assertTrue(result["matches_recorded_4dp"], result)
-        self.assertEqual(result["recorded_min_sqnr_db"], 65.6481)
-        self.assertEqual(result["min_sqnr_db_rounded4"], 65.6481)
-        self.assertAlmostEqual(result["min_sqnr_db"], 65.64807667, places=6)
-        self.assertEqual(result["overflow_components"], 0)
-        self.assertIn("numpy.fft.fft", result["reference"])
+        candidate = json.loads(
+            (ROOT / "measurements" / "fft256-candidate.json").read_bytes()
+        )["records"][0]["recommended"]
+        recorded = candidate["model"]["sets"]["random50"]
+        params_path = ROOT / candidate["parameter_file"]
+        params = fm.load_params(str(params_path))
+        self.assertEqual(list(params.stage_widths), candidate["stage_widths"])
+        self.assertEqual(params.twiddle_width, candidate["twiddle_width"])
 
-        out = io.StringIO()
-        err = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = ch.main(["--root", str(ROOT), "--verify-sqnr"])
-        self.assertEqual(rc, 0, out.getvalue() + err.getvalue())
-        self.assertIn("65.64807667", out.getvalue())
+        min_sqnr, overflow = _numpy_min_sqnr_db(params, vectors.FRAMES_PER_SET)
+        self.assertEqual(recorded["min_sqnr_db"], 65.6481)
+        self.assertEqual(round(min_sqnr, 4), recorded["min_sqnr_db"])
+        self.assertAlmostEqual(min_sqnr, 65.64807667, places=6)
+        self.assertEqual(overflow, 0)
+        self.assertEqual(recorded["overflow_components"], overflow)
 
+        # Negative control: the same scoring path must see a bad schedule.
         with tempfile.TemporaryDirectory() as d:
-            alt_params = Path(d) / "front_loaded.params"
-            alt_params.write_text(
-                (ROOT / "rtl" / "params" / "fft256.candidate.params")
-                .read_text(encoding="utf-8")
-                .replace(
+            alt_path = Path(d) / "front_loaded.params"
+            alt_path.write_text(
+                params_path.read_text(encoding="utf-8").replace(
                     "stage_widths=17,18,19,20,21,22,23,24",
                     "stage_widths=18,20,21,22,22,22,22,22",
                 ),
                 encoding="utf-8",
             )
-            alt = ch.independent_sqnr_db(alt_params, set_name="random50", frames=10)
-        self.assertLess(alt["min_sqnr_db"], 60.0)
-
-    def test_verify_sqnr_rejects_mismatched_or_unauthenticated_candidate(self):
-        rel = "measurements/fft256-candidate.json"
-        for field, value in (
-            ("stage_widths", list(RUNNER_UP_256.stage_widths)),
-            ("parameter_file_sha256", "0" * 64),
-        ):
-            with self.subTest(field=field), tempfile.TemporaryDirectory() as d:
-                tmp = Path(d)
-                _copy_repo_sources(tmp)
-                path = tmp / rel
-                data = json.loads(path.read_bytes())
-                data["records"][0]["recommended"][field] = value
-                path.write_text(json.dumps(data), encoding="utf-8")
-
-                err = io.StringIO()
-                with (
-                    contextlib.redirect_stderr(err),
-                    contextlib.redirect_stdout(io.StringIO()),
-                ):
-                    self.assertEqual(ch.main(["--root", str(tmp), "--verify-sqnr"]), 1)
-                self.assertIn(f"{rel}#records[0].recommended", err.getvalue())
+            alt_sqnr, _ = _numpy_min_sqnr_db(fm.load_params(str(alt_path)), 10)
+        self.assertLess(alt_sqnr, 60.0)
 
     def test_smoke_rtl_preserves_partial_and_uneven_input_coverage(self):
         rel = "measurements/fft256-smoke.json"

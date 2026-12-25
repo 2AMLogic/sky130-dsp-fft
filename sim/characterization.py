@@ -8,7 +8,6 @@ CLI (from the repository root):
     python3 -m sim.characterization
     python3 -m sim.characterization --write measurements/fft-characterization.md
     python3 -m sim.characterization --check
-    .venv/bin/python -m sim.characterization --verify-sqnr
 """
 
 from __future__ import annotations
@@ -2109,7 +2108,6 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "python3 -m sim.characterization --write measurements/fft-characterization.md"
     )
     lines.append("python3 -m sim.characterization --check")
-    lines.append(".venv/bin/python -m sim.characterization --verify-sqnr")
     lines.append(".venv/bin/python -m unittest sim.test_characterization")
     lines.append("```")
     lines.append("")
@@ -2655,105 +2653,6 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     return "\n".join(lines)
 
 
-def independent_sqnr_db(
-    params_path: Path | str,
-    set_name: str = "random50",
-    frames: int | None = None,
-) -> dict[str, Any]:
-    """Independently recompute minimum frame-wise SQNR in dB using `numpy.fft.fft`."""
-    import numpy as np
-
-    from sim import fixedpoint_model as fm
-    from sim import vectors
-
-    path = Path(params_path)
-    p = fm.load_params(str(path))
-    n_frames = vectors.FRAMES_PER_SET if frames is None else frames
-    data = vectors.generate_frames(
-        set_name, n=p.size, width=p.input_width, frames=n_frames
-    )
-    model = fm.FixedPointFFT(p)
-    frame_sqnrs: list[float] = []
-    for frame in data:
-        res = model.run(frame.real.astype(np.int64), frame.imag.astype(np.int64))
-        cand = (res.re.astype(np.float64) + 1j * res.im.astype(np.float64)) * float(
-            2.0**res.total_shift
-        )
-        ref = np.fft.fft(frame)
-        sig = float(np.sum(np.abs(ref) ** 2))
-        if sig == 0.0:
-            raise ValueError("SQNR undefined: reference frame is all zero")
-        err = float(np.sum(np.abs(cand - ref) ** 2))
-        sqnr = float("inf") if err == 0.0 else 10.0 * float(np.log10(sig / err))
-        frame_sqnrs.append(sqnr)
-    min_sqnr = min(frame_sqnrs)
-    return {
-        "parameter_file": str(path),
-        "parameter_file_sha256": p.sha256,
-        "size": p.size,
-        "input_width": p.input_width,
-        "output_width": p.output_width,
-        "stage_widths": list(p.stage_widths),
-        "twiddle_width": p.twiddle_width,
-        "set_name": set_name,
-        "frames": n_frames,
-        "numpy_version": np.__version__,
-        "reference": "numpy.fft.fft (forward, natural-order, unscaled, complex128)",
-        "min_sqnr_db": min_sqnr,
-        "min_sqnr_db_rounded4": ("inf" if math.isinf(min_sqnr) else round(min_sqnr, 4)),
-        "worst_frame_index": frame_sqnrs.index(min_sqnr),
-        "overflow_components": sum(model.stats.overflow),
-    }
-
-
-def verify_recorded_sqnr(root: Path | str = REPO_ROOT) -> dict[str, Any]:
-    root_path = Path(root)
-    param_file = "rtl/params/fft256.candidate.params"
-    branch_locator = "records[0].recommended"
-    source = f"{CANDIDATE_SOURCE}#{branch_locator}.model.sets.random50"
-    report = build_characterization(root_path)
-    entry = next(
-        (
-            entry
-            for entry in report.model_entries
-            if entry.source_path == CANDIDATE_SOURCE
-            and entry.locator.startswith(f"{branch_locator}.model (")
-            and entry.recorded_param_file == param_file
-            and entry.config == SELECTED_256_CONFIG
-        ),
-        None,
-    )
-    if entry is None:
-        reason = next(
-            (
-                r.reason
-                for r in report.rejections
-                if r.source.startswith(f"{CANDIDATE_SOURCE}#{branch_locator} (")
-            ),
-            f"no validated observation for the selected configuration using {param_file}",
-        )
-        raise ValueError(f"{source}: {reason}")
-
-    score = entry.sets["random50"]
-    if score.sqnr.kind == "missing" or score.overflow_components is None:
-        raise ValueError(f"{source}: missing SQNR or overflow component count")
-    recorded_sqnr = "inf" if score.sqnr.kind == "exact_inf" else score.sqnr.value
-    recorded_ovf = score.overflow_components
-    computed = independent_sqnr_db(
-        root_path / param_file, set_name="random50", frames=entry.frames_per_set
-    )
-    return {
-        **computed,
-        "recorded_source": source,
-        "recorded_min_sqnr_db": recorded_sqnr,
-        "recorded_overflow_components": recorded_ovf,
-        "matches_recorded_4dp": (
-            computed["min_sqnr_db_rounded4"] == recorded_sqnr
-            and computed["overflow_components"] == recorded_ovf
-        ),
-    }
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python3 -m sim.characterization",
@@ -2780,34 +2679,8 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="Verify PATH matches a fresh regeneration byte-for-byte (default: measurements/fft-characterization.md)",
     )
-    mode.add_argument(
-        "--verify-sqnr",
-        action="store_true",
-        help="Independently recompute random50 SQNR with numpy.fft.fft and compare against measurements/fft256-candidate.json",
-    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
-
-    if args.verify_sqnr:
-        try:
-            res = verify_recorded_sqnr(root)
-        except ValueError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 1
-        print(f"parameter_file:   {res['parameter_file']}")
-        print(f"numpy_version:    {res['numpy_version']}")
-        print(f"reference:        {res['reference']}")
-        print(f"set_name:         {res['set_name']} ({res['frames']} frames)")
-        print(
-            f"recomputed_sqnr:  {res['min_sqnr_db']:.8f} dB (4dp: {res['min_sqnr_db_rounded4']})"
-        )
-        print(
-            f"recorded_sqnr:    {res['recorded_min_sqnr_db']} dB ({res['recorded_source']})"
-        )
-        print(
-            f"overflow:         {res['overflow_components']} (recorded: {res['recorded_overflow_components']})"
-        )
-        return 0 if res["matches_recorded_4dp"] else 1
 
     rendered = render_markdown(root)
     if args.write is not None:

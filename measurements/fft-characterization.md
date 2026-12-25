@@ -7,7 +7,6 @@
 ```sh
 python3 -m sim.characterization --write measurements/fft-characterization.md
 python3 -m sim.characterization --check
-.venv/bin/python -m sim.characterization --verify-sqnr
 .venv/bin/python -m unittest sim.test_characterization
 ```
 
