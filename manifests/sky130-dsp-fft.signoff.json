@@ -5,11 +5,10 @@
   "tier": null,
   "t1_item_count": 11,
   "build_t1_item_count": 11,
-  "t1_met_count": 1,
+  "t1_met_count": 3,
   "unmet_reason_counts": {
     "no_evidence": 7,
-    "not_applicable_spec_unratified": 1,
-    "stale_evidence": 2
+    "not_applicable_spec_unratified": 1
   },
   "source_doc": "manifests/design-evidence-tiers.md",
   "source_doc_content_hash": "sha256:a26b90262320d0fbd32b3f549a02b6300832706041797a559d8bf6bdb62efdc7",
@@ -301,20 +300,34 @@
       "partition": null,
       "text": "every claimed measurement's testbench committed, with a documented cold-start invocation a third party can run; pinned PDK revision.",
       "notes": [],
-      "status": "unmet",
-      "reason": "stale_evidence",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null,
-      "detail": {
-        "content_hash_pin": "stale",
-        "hash_check": {
-          "field": "provenance.input.content_hash",
-          "expected": "sha256:1bde05c0691bf803950d9863156c3da968c6be1a5452eb7564a8e721209153c4",
-          "actual": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0",
-          "match": false
-        },
-        "pin_is_envelope_file_hash": true,
-        "hint": "the pinned content_hash is the sha256 of the evidence envelope file manifests/item9-attestation-17.json itself; content_hash must be the envelope's provenance.input.content_hash (the recorded input hash), not the hash of the evidence envelope file"
+      "citation": {
+        "file": "manifests/item9-attestation-17.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 9,
+          "path": {
+            "path": "manifests/item9-inventory-17.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0",
+          "input_verified": true,
+          "summary": "T1 item 9 (Testbenches shipped): 29/29 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item9-inventory-17.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 1,
+            "check_count": 29,
+            "passed_count": 29
+          }
+        }
       }
     },
     {
@@ -324,20 +337,35 @@
       "partition": null,
       "text": "a README stating what the block is, its spec table, and how to reproduce every result; a license; CI that at minimum keeps the harness and evidence formats valid.",
       "notes": [],
-      "status": "unmet",
-      "reason": "stale_evidence",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null,
-      "detail": {
-        "content_hash_pin": "stale",
-        "hash_check": {
-          "field": "provenance.input.content_hash",
-          "expected": "sha256:40c682decf58b8e35635657a124e0bf5b50fd3452141f15bfec2fb5c910a42dc",
-          "actual": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14",
-          "match": false
-        },
-        "pin_is_envelope_file_hash": true,
-        "hint": "the pinned content_hash is the sha256 of the evidence envelope file manifests/item10-attestation-29.json itself; content_hash must be the envelope's provenance.input.content_hash (the recorded input hash), not the hash of the evidence envelope file"
+      "citation": {
+        "file": "manifests/item10-attestation-29.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 10,
+          "path": {
+            "path": "manifests/item10-inventory-29.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14",
+          "input_verified": true,
+          "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item10-inventory-29.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 1,
+            "check_count": 14,
+            "passed_count": 14,
+            "description": "Supersedes manifests/item10-inventory-28.json and manifests/item10-attestation-28.json because verification/README.md documents the width evidence runs of gen-exact (#322)."
+          }
+        }
       }
     },
     {
