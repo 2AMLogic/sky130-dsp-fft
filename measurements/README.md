@@ -26,6 +26,18 @@ Recorded results, append-only evidence. Every record names its liberty corner.
   the rows must not be ranked by `width_sum`. An exact SQNR match is written as the
   string `"inf"` and any other non-finite value as `null`, because strict JSON cannot
   carry a non-finite number. Never edit or drop an earlier record.
+- `rtl-exact.json`: `{"records": [...]}`; `make -C verification gen-exact-record`
+  appends one dated record per evidence configuration (64-point 16-bit,
+  256-point 12-bit and 18-bit): params file and sha256, widths, `stage_widths`,
+  twiddle width, the stimulus (every `sim/vectors.py` set, 100 frames each,
+  seeds and sha256), compared sample and mismatch counts, and the first
+  mismatch if any. A failing run is recorded too. SIMULATED RTL (Icarus)
+  against the fixed-point model; corner `N/A`, no timing claim, no design
+  selected. Never edit or drop an earlier record.
+- `model-sizes.json` also holds the 256-point 12-bit and 18-bit evidence
+  configurations (`rtl/params/fft256.w12.params`, `fft256.w18.params`); those
+  records carry the widths, the vector-set definitions and seeds, and the
+  comparison with the proposed (unratified) threshold.
 - `model-sizes.json`: `{"records": [...]}`; each `python3 -m sim.model_sizes <params>... --record measurements/model-sizes.json`
   run appends one dated record **per parameter file** for the spec's FFT-size
   row, 64/1024 (model id, params file and sha256, size, `stage_widths`,

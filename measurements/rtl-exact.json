@@ -1,0 +1,251 @@
+{
+  "records": [
+    {
+      "date_utc": "2026-12-25T08:05:40Z",
+      "note": "SIMULATED RTL (Icarus) vs fixedpoint_model, exact integer equality; not silicon, no timing claim. Spec not ratified: provisional evidence, no design selected.",
+      "model": "fixedpoint_model r22sdf v1",
+      "parameter_file": "rtl/params/fft64.params",
+      "parameter_file_sha256": "6570ed22cd303e86895370162d6d73997fc5fb67b5850f9e94dcadcf7cad9adb",
+      "size": 64,
+      "input_width": 16,
+      "output_width": 16,
+      "stage_widths": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22
+      ],
+      "twiddle_width": 16,
+      "stimulus": {
+        "sets": {
+          "random50": {
+            "kind": "random",
+            "fraction": 0.5,
+            "seeds": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "frames": 100
+          },
+          "random70": {
+            "kind": "random",
+            "fraction": 0.7,
+            "seeds": [
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "frames": 100
+          },
+          "tone50": {
+            "kind": "tone",
+            "fraction": 0.5,
+            "bin_offset": 0.3,
+            "seed": 1,
+            "frames": 100
+          },
+          "tone90": {
+            "kind": "tone",
+            "fraction": 0.9,
+            "bin_offset": 0.3,
+            "seed": 1,
+            "frames": 100
+          }
+        },
+        "sha256": "bcb39b8f482a36ef4a0c087bfd75ef88b935dada0fcf150d537c402c34de018b"
+      },
+      "samples": 25600,
+      "mismatches": 0,
+      "bit_exact": true,
+      "first_mismatch": null,
+      "model_overflow_components": 0,
+      "generator": {
+        "repo_head": "2c83b01a253382765c69c625aac49827aed1f246",
+        "generator_last_commit": "5bdf08b59c2fced8697d42db9f842e119c7cf2ee"
+      }
+    },
+    {
+      "date_utc": "2026-12-25T08:05:55Z",
+      "note": "SIMULATED RTL (Icarus) vs fixedpoint_model, exact integer equality; not silicon, no timing claim. Spec not ratified: provisional evidence, no design selected.",
+      "model": "fixedpoint_model r22sdf v1",
+      "parameter_file": "rtl/params/fft256.w12.params",
+      "parameter_file_sha256": "713330236b31877d1394d524563cabb1657d7bff395889b97598711c3151ff91",
+      "size": 256,
+      "input_width": 12,
+      "output_width": 12,
+      "stage_widths": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "twiddle_width": 16,
+      "stimulus": {
+        "sets": {
+          "random50": {
+            "kind": "random",
+            "fraction": 0.5,
+            "seeds": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "frames": 100
+          },
+          "random70": {
+            "kind": "random",
+            "fraction": 0.7,
+            "seeds": [
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "frames": 100
+          },
+          "tone50": {
+            "kind": "tone",
+            "fraction": 0.5,
+            "bin_offset": 0.3,
+            "seed": 1,
+            "frames": 100
+          },
+          "tone90": {
+            "kind": "tone",
+            "fraction": 0.9,
+            "bin_offset": 0.3,
+            "seed": 1,
+            "frames": 100
+          }
+        },
+        "sha256": "9f763ac486ff5708cc0c0ea0925658a561b3e9bab864621fe1a92c4166e447c9"
+      },
+      "samples": 102400,
+      "mismatches": 0,
+      "bit_exact": true,
+      "first_mismatch": null,
+      "model_overflow_components": 0,
+      "generator": {
+        "repo_head": "2c83b01a253382765c69c625aac49827aed1f246",
+        "generator_last_commit": "5bdf08b59c2fced8697d42db9f842e119c7cf2ee"
+      }
+    },
+    {
+      "date_utc": "2026-12-25T08:06:12Z",
+      "note": "SIMULATED RTL (Icarus) vs fixedpoint_model, exact integer equality; not silicon, no timing claim. Spec not ratified: provisional evidence, no design selected.",
+      "model": "fixedpoint_model r22sdf v1",
+      "parameter_file": "rtl/params/fft256.w18.params",
+      "parameter_file_sha256": "332bef5b55f21793a23832e1e625ef0a3bd40bc1641207e50a4abacc4079319b",
+      "size": 256,
+      "input_width": 18,
+      "output_width": 18,
+      "stage_widths": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26
+      ],
+      "twiddle_width": 16,
+      "stimulus": {
+        "sets": {
+          "random50": {
+            "kind": "random",
+            "fraction": 0.5,
+            "seeds": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "frames": 100
+          },
+          "random70": {
+            "kind": "random",
+            "fraction": 0.7,
+            "seeds": [
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "frames": 100
+          },
+          "tone50": {
+            "kind": "tone",
+            "fraction": 0.5,
+            "bin_offset": 0.3,
+            "seed": 1,
+            "frames": 100
+          },
+          "tone90": {
+            "kind": "tone",
+            "fraction": 0.9,
+            "bin_offset": 0.3,
+            "seed": 1,
+            "frames": 100
+          }
+        },
+        "sha256": "9d1dc3de26a399d3b28b0103c04a1eaf63e70ae6fe05e34fe11c3b70c26e356b"
+      },
+      "samples": 102400,
+      "mismatches": 0,
+      "bit_exact": true,
+      "first_mismatch": null,
+      "model_overflow_components": 0,
+      "generator": {
+        "repo_head": "2c83b01a253382765c69c625aac49827aed1f246",
+        "generator_last_commit": "5bdf08b59c2fced8697d42db9f842e119c7cf2ee"
+      }
+    }
+  ]
+}
