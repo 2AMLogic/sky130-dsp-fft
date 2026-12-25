@@ -33,7 +33,8 @@ Evidenced on `main`:
 - **Generator and RTL.** Own radix-2^2 SDF generator in `rtl/gen/` (decisions
   0001, 0004; #27, #29); `rtl/generated/` regenerated from
   `rtl/params/fft256.params`; valid/ready wrapper in `rtl/wrapper/`. Opt-in
-  `pipeline=2` and `pipeline=3` parameter files sit beside it (#286, #288).
+  `pipeline=2`, `pipeline=3` and `pipeline=4` parameter files sit beside it
+  (#286, #288, #321).
 - **Numerics.** Double-precision reference and bit-accurate fixed-point model
   in `sim/`; simulated SQNR minimum 65.65 dB over the spec's vector sets with
   zero overflow on the selected schedule (`measurements/fft256-smoke.json`).
@@ -110,7 +111,9 @@ in front are held on compute, not on design. They are the whole of "now".
 - **Timing closure at 50 MHz.** Measured, not closed. `pipeline=3` brings the
   worst `datapath`-class setup slack at `ss_100C_1v60` from −9.826 ns
   (`pipeline=2`) to −1.366 ns, with three butterfly-stage paths still missing
-  20 ns. Neither setting helps the other two path classes at that corner. The
+  20 ns. `pipeline=4` (#321) registers the stage controls and closes the two
+  that start at the counter, leaving multiplier 5 into stage 6 at −0.085 ns.
+  None of these settings helps the other two path classes at that corner. The
   shared enable net gets worse as each setting adds enable-gated flops:
   −427.967 ns at `pipeline=1`, −460.995 ns at `pipeline=2` and −469.282 ns at
   `pipeline=3`. The reorder write data stays at −13.810 ns

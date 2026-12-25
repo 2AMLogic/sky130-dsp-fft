@@ -7,9 +7,12 @@ not on PATH.
 """
 import contextlib
 import glob
+import hashlib
 import importlib.util
 import io
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -72,6 +75,149 @@ class Determinism(unittest.TestCase):
         p = P.load_params(os.path.join(ROOT, "rtl/params/fft256.params"))
         gdir = os.path.join(ROOT, "rtl/generated")
         self.assertIsNone(regen_difference(p, gdir))
+
+
+def emission_hash(params_text):
+    """One digest over every file name and body generated from a parameter
+    text, with the header carrying that text's own sha256 as the CLI's does."""
+    sha = hashlib.sha256(params_text.encode()).hexdigest()
+    files = generate(dict(P.parse_params(params_text), _sha256=sha))
+    h = hashlib.sha256()
+    for name in sorted(files):
+        h.update(name.encode() + b"\0" + files[name].encode() + b"\0")
+    return h.hexdigest()
+
+
+class Baseline(unittest.TestCase):
+    """Issue #321: adding pipeline=4 changes no byte of the earlier settings.
+    baseline_c892f98.json holds emission_hash of every parameter file then in
+    rtl/params, as committed and with pipeline overridden to 0..3, computed
+    with the generator at c892f98. A deliberate change to the emission or to
+    one of those files has to replace the recorded hashes."""
+
+    def test_emission_is_byte_identical_to_c892f98(self):
+        with open(os.path.join(os.path.dirname(__file__),
+                               "baseline_c892f98.json")) as f:
+            baseline = json.load(f)
+        for key, want in baseline.items():
+            name, pipeline = key.split(" pipeline=")
+            with open(os.path.join(ROOT, "rtl", "params", name)) as f:
+                body = f.read()
+            if pipeline != "file":
+                body, n = re.subn(r"(?m)^pipeline=\d+", "pipeline=" + pipeline, body)
+                self.assertEqual(n, 1, key)
+            with self.subTest(key):
+                self.assertEqual(emission_hash(body), want)
+
+
+# Delay-line length of each radix-2 stage of the 256-point core.
+DELAYS = (128, 64, 32, 16, 8, 4, 2, 1)
+
+
+def arrival_times(pipeline):
+    """Arrival time, in enabled clocks, at every stage (idx<i>) and twiddle
+    multiplier (midx<i>) of the 256-point core, and at its output."""
+    mreg = (0, 1, 3, 4, 4)[pipeline]
+    sreg = 1 if pipeline else 0
+    t, arrival = 0, {}
+    for i, d in enumerate(DELAYS):
+        arrival["idx%d" % i] = t
+        t += d + sreg
+        if i % 2 == 1 and i < len(DELAYS) - 1:
+            arrival["midx%d" % i] = t
+            t += mreg
+    return arrival, t
+
+
+# Every clock edge from the first reset edge on, each registered control is
+# compared with the decode of the testbench's own sample count. en is random,
+# held low right after each reset, and a second reset lands mid-run with en
+# low.
+CONTROL_TB = """
+module tb;
+  reg clk = 0, rst = 1, en = 0;
+  wire signed [15:0] orr, oi; wire v;
+  fft256 dut(.clk(clk), .rst(rst), .en(en), .in_re(16'sd0), .in_im(16'sd0),
+             .out_re(orr), .out_im(oi), .out_valid(v));
+  integer n, count, checked, bad, seed;
+  reg [7:0] d;
+  always #5 clk = ~clk;
+  task step(input r, input e);
+    begin
+      @(negedge clk); rst = r; en = e;
+      @(posedge clk); #1;
+      if (r) count = 0; else if (e) count = count + 1;
+%(checks)s
+      checked = checked + 1;
+    end
+  endtask
+  initial begin
+    count = 0; checked = 0; bad = 0; seed = 1;
+    for (n = 0; n < 3; n = n + 1) step(1, 0);
+    for (n = 0; n < 5; n = n + 1) step(0, 0);
+    for (n = 0; n < 1500; n = n + 1) step(0, ($random(seed) & 3) != 0);
+    step(1, 0);
+    for (n = 0; n < 5; n = n + 1) step(0, 0);
+    for (n = 0; n < 600; n = n + 1) step(0, 1);
+    $display("checked %%0d mismatches %%0d", checked, bad);
+    $finish;
+  end
+endmodule
+"""
+
+
+def control_checks():
+    """(register, stage instance, port, arrival time, counter bit) of every
+    registered stage control."""
+    arrival, _ = arrival_times(4)
+    out = []
+    for i in range(len(DELAYS)):
+        lgd = len(DELAYS) - 1 - i
+        out.append(("ph%d" % i, "u_s%d" % i, "phase", arrival["idx%d" % i], lgd))
+        if i % 2:
+            out.append(("hf%d" % i, "u_s%d" % i, "half", arrival["idx%d" % i], lgd + 1))
+    return out
+
+
+@unittest.skipUnless(have("iverilog"), "iverilog not on PATH")
+class RegisteredControls(unittest.TestCase):
+    """pipeline=4 (issue #321). A wrong reset value can be invisible at the
+    outputs (it may only steer pre-fill data), so it is checked here."""
+
+    def mismatches(self, files):
+        checks = "".join(
+            "      d = count - %d;\n"
+            "      if (dut.u_s%s.%s !== d[%d]) bad = bad + 1;\n"
+            % (t, stage[3:], port, bit)
+            for _, stage, port, t, bit in control_checks())
+        with tempfile.TemporaryDirectory() as d:
+            for name, body in files.items():
+                put(os.path.join(d, name), body)
+            put(os.path.join(d, "tb.v"), CONTROL_TB % {"checks": checks})
+            rc, out = tool_run(["iverilog", "-g2005", "-s", "tb", "-o", "t.vvp"]
+                               + sorted(glob.glob(d + "/*.v")), d)
+            self.assertEqual(rc, 0, out)
+            rc, out = tool_run(["vvp", "t.vvp"], d)
+            self.assertEqual(rc, 0, out)
+        m = re.search(r"checked (\d+) mismatches (\d+)", out)
+        self.assertIsNotNone(m, out)
+        self.assertEqual(int(m.group(1)), 2114)
+        return int(m.group(2))
+
+    def test_every_control_matches_the_counter_decode_on_every_clock(self):
+        self.assertEqual(len(control_checks()), 12)
+        self.assertEqual(self.mismatches(gen(pipeline=4)), 0)
+
+    def test_a_wrong_reset_value_fails(self):
+        for name in ("ph0", "ph5", "hf7"):
+            with self.subTest(name):
+                files = gen(pipeline=4)
+                files["fft256.v"], n = re.subn(
+                    r"(if \(rst\) %s <= 1'b)([01])" % name,
+                    lambda m: m.group(1) + str(1 - int(m.group(2))),
+                    files["fft256.v"])
+                self.assertEqual(n, 1)
+                self.assertGreater(self.mismatches(files), 0)
 
 
 class Header(unittest.TestCase):
@@ -141,22 +287,18 @@ class Pipeline2(unittest.TestCase):
         """Every stage constant of the top is the arrival time, in enabled
         clocks, of the sample it clocks: the delay lines, the stage
         registers and the multipliers a sample has passed."""
-        delays = (128, 64, 32, 16, 8, 4, 2, 1)
         first_output = {(1, "natural"): 523, (2, "natural"): 529, (3, "natural"): 532,
-                        (1, "bitrev"): 267, (2, "bitrev"): 273, (3, "bitrev"): 276}
+                        (1, "bitrev"): 267, (2, "bitrev"): 273, (3, "bitrev"): 276,
+                        (4, "natural"): 532, (4, "bitrev"): 276}
         for order in ("natural", "bitrev"):
-            for pipeline, mreg in enumerate((0, 1, 3, 4)):
-                sreg = 1 if pipeline else 0
-                t, arrival = 0, {}
-                for i, d in enumerate(delays):
-                    arrival["idx%d" % i] = t
-                    t += d + sreg
-                    if i % 2 == 1 and i < len(delays) - 1:
-                        arrival["midx%d" % i] = t
-                        t += mreg
+            for pipeline in range(5):
+                arrival, t = arrival_times(pipeline)
                 with self.subTest(order=order, pipeline=pipeline):
                     top = gen(pipeline=pipeline, output_order=order)["fft256.v"]
                     for name, value in arrival.items():
+                        # pipeline 4 decodes a stage's controls one count early
+                        if pipeline == 4 and name.startswith("idx"):
+                            name, value = name + "_next", value - 1
                         self.assertRegex(top, r"\b%s = cnt\[7:0\] - \d+'d%d;" % (name, value % 256))
                     if order == "natural":
                         self.assertRegex(top, r"\bcw = cnt\[8:0\] - \d+'d%d;" % (t % 512))
@@ -189,7 +331,7 @@ class Invalid(unittest.TestCase):
         self.rejects("output_width", output_width=30)
         self.rejects("stage_widths", stage_widths="17,16,19,20,21,22,23,24")
         self.rejects("stage_widths", stage_widths="17,18,19,20,21,22,23,33")
-        self.rejects("pipeline", pipeline=4)
+        self.rejects("pipeline", pipeline=5)
         self.rejects("stall", stall=2)
 
     def test_unknown_missing_duplicate(self):
@@ -269,10 +411,10 @@ class ToolAcceptance(unittest.TestCase):
     def test_registered_multipliers(self):
         for size in (4, 16, 64, 256):
             for order in ("natural", "bitrev"):
-                for pipeline in (2, 3):
+                for pipeline in (2, 3, 4):
                     with self.subTest(size=size, order=order, pipeline=pipeline):
                         self.check(size=size, output_order=order, pipeline=pipeline)
-        for pipeline in (2, 3):
+        for pipeline in (2, 3, 4):
             self.check(pipeline=pipeline, complex_mult="4mult")
             self.check(pipeline=pipeline, stage_widths="17,17,18,18,19,19,20,20",
                        rounding="truncate", stall=0)
@@ -286,7 +428,8 @@ class Lint(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             rtl = os.path.join(d, "rtl", "generated")
             os.makedirs(rtl)
-            for pipeline, mult in ((2, "4mult"), (3, "3mult"), (3, "4mult")):
+            for pipeline, mult in ((2, "4mult"), (3, "3mult"), (3, "4mult"),
+                                   (4, "3mult")):
                 with self.subTest(pipeline=pipeline, complex_mult=mult):
                     for name, body in gen(pipeline=pipeline, complex_mult=mult).items():
                         put(os.path.join(rtl, name), body)

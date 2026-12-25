@@ -6,7 +6,7 @@ sim/fixedpoint_model.py loaded from the parameter file under test. Also checks t
 valid/ready protocol under stalls, a reset mid-frame and back-to-back frames.
 
 `make fft-bench` runs every test on the committed tree (pipeline=1) and on
-fresh pipeline=2 and pipeline=3 RTL. The first output is due after 523, 529
+fresh pipeline=2, 3 and 4 RTL. The first output is due after 523, 529, 532
 and 532 accepted inputs, respectively.
 
 Run through `make fft-bench` (verification/README.md). Environment:
@@ -38,7 +38,8 @@ MISMATCH_TEXT = "stream output differs from bit-accurate model"
 # Accepted input samples before the first valid output, no back-pressure, per
 # pipeline setting: 255 delay-line clocks, 8 stage registers, 3 multipliers at
 # 1, 3 or 4 clocks each, the 256-clock reorder buffer and the output register.
-FIRST_OUTPUT = {1: 523, 2: 529, 3: 532}
+# Pipeline 4 registers the stage controls and adds no latency to pipeline 3.
+FIRST_OUTPUT = {1: 523, 2: 529, 3: 532, 4: 532}
 PAD = 3 * 256  # zero samples after the last frame: the tail leaves only while input is accepted
 STALL_FRAMES = int(os.environ.get("FFT_BENCH_FRAMES", "4"))
 PERTURB = int(os.environ["FFT_BENCH_PERTURB"]) if "FFT_BENCH_PERTURB" in os.environ else None
@@ -47,7 +48,7 @@ PERTURB = int(os.environ["FFT_BENCH_PERTURB"]) if "FFT_BENCH_PERTURB" in os.envi
 # Each opt-in configuration has its own generated RTL and Icarus build.
 RUNS = [(ROOT / "rtl/params/fft256.params", ROOT / "rtl/generated",
          HERE / "sim_build" / "fft256_stream_bench")]
-for pipeline in (2, 3):
+for pipeline in (2, 3, 4):
     build = HERE / "sim_build" / f"fft256_stream_bench-pipeline{pipeline}"
     RUNS.append((ROOT / f"rtl/params/fft256.pipeline{pipeline}.params", build / "rtl", build))
 PARAMS = Path(os.environ.get("FFT_BENCH_PARAMS", RUNS[0][0]))

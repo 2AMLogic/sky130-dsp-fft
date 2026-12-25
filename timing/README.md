@@ -436,6 +436,55 @@ worst path into each.
 The additional 351 flops also load the shared enable. Its slow-corner
 slack is −469.282 ns, and reorder write-data slack is −13.810 ns.
 
+## Registered stage controls (issue #321)
+
+The opt-in `pipeline=4` setting is `pipeline=3` with each butterfly's `phase`
+and `half` held in registers that are loaded from the counter decode one count
+early (`rtl/README.md`). First output stays at 532 accepted inputs.
+
+Both columns were run for this comparison with `PROBE_BLOCKS=1
+timing/exercise-params.sh` and the tools, corners, request and 20 ns target of
+the `pipeline=3` table above; the `pipeline=3` netlist reproduces its recorded
+SHA-256. The `pipeline=4` netlist SHA-256 is
+`82024f939a71046a0aa4fb2cfb21b52583abed156418a323fee0190d24b53a2c`. All
+slacks are pre-route, pin capacitance only, ideal clock, worst setup in ns at
+`ss_100C_1v60` / `tt_025C_1v80` / `ff_n40C_1v95`.
+
+| | `pipeline=3` | `pipeline=4` |
+|---|---|---|
+| `datapath` | −1.366 / +10.082 / +14.618 | −0.085 / +10.744 / +14.626 |
+| worst into stage 5 | −1.366 / +10.082 / +14.618 | +0.098 / +10.827 / +15.093 |
+| worst into stage 6 | −0.085 / +10.744 / +15.069 | −0.085 / +10.744 / +15.069 |
+| worst into stage 7 | −0.233 / +10.498 / +14.803 | +0.526 / +11.048 / +15.155 |
+| `enable` | −469.282 / −264.682 / −169.511 | −469.471 / −264.792 / −169.581 |
+| `reorder_data` | −13.810 / +0.662 / +8.207 | −13.810 / +0.662 / +8.207 |
+| flops | 26,944 | 26,955 (+11) |
+| area (µm²) | 1,095,743.4048 | 1,096,072.4704 (+0.03 %) |
+| instances | 62,081 | 62,114 |
+| first output (accepted inputs) | 532 | 532 |
+
+**One datapath path still misses at `ss_100C_1v60`: multiplier 5's output
+into stage 6, by 0.085 ns** (`u_core/u_m5/_13843_/Q` →
+`u_core/u_s6/_1042_/D`). The two counter paths, into stages 5 and 7, now
+meet 20 ns. Every datapath path meets it at `tt_025C_1v80` and
+`ff_n40C_1v95`. The `enable` and `reorder_data` misses are unaffected by this
+setting, so the design still does not meet 50 MHz at the slow corner.
+
+The stage 6 path already starts at a register, the multiplier's output
+register. It runs down the 23-bit ripple subtraction of the butterfly (the
+`maj3_1` chain is most of its 19.510 ns arrival) into the stage's flop. Two
+alternatives to leaving it were measured, on the same tools; neither is
+adopted.
+
+| Alternative (on top of `pipeline=4`) | `datapath` at ss / tt / ff | Cost | Netlist SHA-256 |
+|---|---|---|---|
+| register at the stage 6 input (uncommitted prototype; `gen-exact` matched) | −0.085 / +10.744 / +14.626 | 26,998 flops (+43), 1,097,387.4816 µm², one clock of latency | `e66b00ba299883ea181c1394f5594d6090a695a3446f07d489f396e94419d4cf` |
+| map at the slow corner (`KLT_SYNTH_CORNER=ss_100C_1v60`, no RTL change) | −0.086 / +10.743 / +14.626 | 26,955 flops, 1,096,094.9920 µm² | `acb1fcf379fdf11d7fe850955f6d65d2c101a80e91453504ca6b2b109132f677` |
+
+The input register only moves the startpoint: the same adder still sits
+between two flops, and the slack does not change. Closing the path needs that
+addition shortened or split, which this setting does not attempt.
+
 ## Pre-placement repair trial (issue #320)
 
 **Result: no `equivalent` verdict, so the repaired netlist supports no slack

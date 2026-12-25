@@ -104,8 +104,8 @@ def _validate(p):
                          % (p["output_width"], sw[-1]))
     if p["stall"] not in (0, 1):
         raise ParamError("stall: must be 0 or 1")
-    if p["pipeline"] not in (0, 1, 2, 3):
-        raise ParamError("pipeline: must be 0, 1, 2 or 3")
+    if p["pipeline"] not in (0, 1, 2, 3, 4):
+        raise ParamError("pipeline: must be 0, 1, 2, 3 or 4")
 
 
 def load_params(path):

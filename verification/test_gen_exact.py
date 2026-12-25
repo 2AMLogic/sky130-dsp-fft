@@ -13,18 +13,21 @@ random.Random(7)) inherited from it -- plus, since issue #162, the two
 equal-width growth schedules it was first reported on ("0002 reference
 point" and "half bit/stage" from measurements/schedule-sweep.json), whose
 stage-width transitions drop a growth bit mid-pipeline. Six configurations
-each cover pipelines 2 and 3 (issues #286 and #288), including the ruled
+each cover pipelines 2, 3 and 4 (issues #286, #288 and #321), including the ruled
 schedule in both output orders, the smallest size with a multiplier,
 half bit/stage (its multipliers absorb a
 stage drop, so their single combined rounding must survive the product
 registers) and 4mult. A directed stimulus (run_directed) stresses the
-reduction with near-limit and tie values at pipelines 1, 2 and 3,
+reduction with near-limit and tie values at pipelines 1 to 4,
 and a standalone multiplier check (run_cmul_unit) pins the single combined
 rounding of twiddle fraction plus stage drop against two successive
 rounds. Run through `make gen-exact`. Exits non-zero on any mismatch,
 naming the configuration, frame and bin.
 Environment: GEN_EXACT_PERTURB=<i> flips the LSB of one captured output
 component per configuration (negative control, used by gen-exact-negctl).
+Environment: GEN_EXACT_MUTANT=early_decode (pipeline=4 only) decodes stage
+5's registered controls one count earlier still (negative control, used by
+gen-exact-negctl).
 Environment: GEN_EXACT_ROWS=<file> (e.g. measurements/schedule-sweep.json)
 replaces the built-in list with every schedule row recorded in the file's
 first record (256-point, natural, pipeline 1) -- the issue #162 acceptance
@@ -47,6 +50,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -63,6 +67,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
 MISMATCH_TEXT = "generated RTL output differs from bit-accurate model"
+# Stands for an output component with unknown bits, kept only in a mutant run.
+# No model value can equal it.
+UNKNOWN = -(1 << 62)
 
 # Same configurations the removed generator smoke test exercised, plus the
 # two equal-width schedules issue #162 reported (each drops growth bits:
@@ -76,7 +83,7 @@ CONFIGS = ((16, "natural", 1, None, None, {}), (16, "bitrev", 0, None, None, {})
            (256, "bitrev", 1, None, None, {}), (4, "natural", 1, None, None, {}),
            (256, "natural", 1, "17,18,18,19,19,20,20,21", 16, {}),
            (256, "natural", 1, "17,17,18,18,19,19,20,20", 16, {}))
-for pipeline in (2, 3):
+for pipeline in (2, 3, 4):
     CONFIGS += ((256, "natural", pipeline, None, None, {}),
                 (256, "bitrev", pipeline, None, None, {}),
                 (16, "natural", pipeline, None, None, {}),
@@ -94,6 +101,7 @@ BASE = dict(size=256, architecture="r22sdf", direction="forward",
 PARAMS_FILE = os.environ.get("GEN_EXACT_PARAMS")
 MODEL_OUTPUT_WIDTH = os.environ.get("GEN_EXACT_MODEL_OUTPUT_WIDTH")
 RECORD = os.environ.get("GEN_EXACT_RECORD")
+MUTANT = os.environ.get("GEN_EXACT_MUTANT")
 RANDOM_AMPLITUDE_16 = 8000  # random-stimulus peak at 16-bit input
 NFRAMES_FED = 4     # frames streamed into the DUT
 NFRAMES_GRADED = 2  # frames captured and compared
@@ -178,14 +186,17 @@ def run(cmd, cwd):
     return r.returncode, r.stdout + r.stderr
 
 
-def run_bench(d, label, ncap, perturb=None):
+def run_bench(d, label, ncap, perturb=None, keep_unknown=False):
     """Compile and run a prepared Icarus bench, return its captured samples.
 
     `d` holds the Verilog sources and tb.v; the run must print `ncap` integer
     pairs, returned as [(re, im), ...] in output order. Exits non-zero on a
     compile or simulation failure or on a short capture, so a broken run
     never counts as a passing or "caught" one: these diagnostics never carry
-    MISMATCH_TEXT, which only an arithmetic mismatch may emit.
+    MISMATCH_TEXT, which only an arithmetic mismatch may emit. A sample with
+    unknown bits is not captured, so it ends in a short capture, unless
+    `keep_unknown` records it as UNKNOWN: a mutant that shifts a stage's
+    phase can carry unreset delay-line contents to the output.
     """
     rc, out = run(["iverilog", "-g2005", "-s", "tb", "-o", "t.vvp"]
                   + sorted(str(p) for p in Path(d).glob("*.v")), d)
@@ -197,8 +208,14 @@ def run_bench(d, label, ncap, perturb=None):
     rc, out = run(args, d)
     if rc:
         sys.exit(f"vvp failed for {label}: {out}")
-    vals = [tuple(map(int, l.split())) for l in out.splitlines()
-            if l and l[0] in "-0123456789"]
+    if keep_unknown:
+        vals = [tuple(int(v) if v.lstrip("-").isdigit() else UNKNOWN
+                      for v in l.split())
+                for l in out.splitlines()
+                if re.fullmatch(r"(-?\d+|[xXzZ]) (-?\d+|[xXzZ])", l)]
+    else:
+        vals = [tuple(map(int, l.split())) for l in out.splitlines()
+                if l and l[0] in "-0123456789"]
     if len(vals) != ncap:
         sys.exit(f"Icarus run captured {len(vals)} of {ncap} output samples "
                  f"for {label}: {out}")
@@ -226,6 +243,16 @@ def label_of(text, widths, tw, data):
     return label
 
 
+def early_decode_mutant(top):
+    """The top with stage 5's next-count decode off by one (one count further
+    ahead). Exits, without MISMATCH_TEXT, if there is no such decode."""
+    top, n = re.subn(r"(idx5_next = cnt\[\d+:0\] - \d+'d)(\d+)",
+                     lambda m: m.group(1) + str(int(m.group(2)) - 1), top)
+    if n != 1:
+        sys.exit("early_decode mutant needs a pipeline=4 top with stage 5")
+    return top
+
+
 def simulate(text, label, size, data, perturb):
     """Generate the RTL for one parameter text, simulate it in Icarus.
 
@@ -244,6 +271,8 @@ def simulate(text, label, size, data, perturb):
         model = fixedpoint_model.FixedPointFFT.from_file(pf)
         for name, body in generate(dict(gen_params.parse_params(text),
                                         _sha256=model.p.sha256)).items():
+            if MUTANT and name == f"fft{n}.v":
+                body = early_decode_mutant(body)
             (Path(d) / name).write_text(body)
         (Path(d) / "in.txt").write_text(
             "".join("%d %d\n" % (int(z.real), int(z.imag)) for z in data))
@@ -251,7 +280,8 @@ def simulate(text, label, size, data, perturb):
             TB % dict(size=size, nfeed=len(data), ncap=ncap,
                       iw=widths["input_width"], ow=widths["output_width"],
                       ndrain=NFRAMES_FED * n))
-        vals = run_bench(d, label, ncap, perturb)
+        vals = run_bench(d, label, ncap, perturb,
+                         keep_unknown=MUTANT is not None)
         if MODEL_OUTPUT_WIDTH is not None:
             wrong = Path(d) / "wrong.params"
             wrong.write_text("".join(
@@ -300,6 +330,14 @@ def run_config(size, order, pipeline, perturb, widths=None, tw=None,
     if len(bad):
         i = int(bad[0])
         fr, k = divmod(i, n)
+        if MUTANT:
+            unknown = (dut_re == UNKNOWN) | (dut_im == UNKNOWN)
+            numeric = ~unknown.reshape(-1)[bad]
+            # the control must rest on wrong numbers, not on unknowns alone
+            if not numeric.any():
+                sys.exit(f"mutant produced only unknown samples for {label}")
+            print(f"mutant: {int(numeric.sum())} samples differ numerically, "
+                  f"{int(unknown.sum())} carry unknown bits", file=sys.stderr)
         print(f"{MISMATCH_TEXT}: {label}: {len(bad)} of {ncap} samples differ; "
               f"first at index {i} (frame {fr}, bin {k}): "
               f"dut=({dut_re[fr, k]},{dut_im[fr, k]}) "
@@ -366,7 +404,7 @@ def run_directed(perturb):
     data = directed_data(n)
     _assert_directed_properties(data, n)
     failed = False
-    for pipeline in (1, 2, 3):
+    for pipeline in (1, 2, 3, 4):
         for widths, tw in DIRECTED:
             failed |= run_config(n, "natural", pipeline,
                                  None if perturb is None
@@ -547,6 +585,10 @@ def run_record(path):
 
 
 def main():
+    if MUTANT not in (None, "early_decode"):
+        sys.exit(f"unknown GEN_EXACT_MUTANT {MUTANT!r}")
+    if MUTANT and RECORD:
+        sys.exit("a negative control writes no record")
     perturb = (int(os.environ["GEN_EXACT_PERTURB"])
                if "GEN_EXACT_PERTURB" in os.environ else None)
     rows_path = os.environ.get("GEN_EXACT_ROWS")

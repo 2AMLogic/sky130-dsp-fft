@@ -9,6 +9,8 @@ Generated FFT RTL plus the project's own Apache-2.0 generator.
   opt-in setting of issue #286 (below); nothing committed is generated from it.
 - `params/fft256.pipeline3.params`: the same schedule with a split accumulator
   in each twiddle multiplier (issue #288).
+- `params/fft256.pipeline4.params`: `pipeline=3` plus registered
+  butterfly-stage controls (issue #321).
 - `generated/`: committed generator output. **Never hand-edit it**; change a
   parameter, the generator, or a wrapper, then regenerate.
 - `regen.sh`: `rtl/regen.sh [PARAMS]` rebuilds `generated/` (default
@@ -45,7 +47,7 @@ This schema is the contract with the model (#31); keep key names stable.
 | `complex_mult` | `3mult`, `4mult` | multiplier form |
 | `rounding` | `convergent`, `truncate` | final reduction (multiplier reductions are always convergent; `truncate` is floor) |
 | `output_order` | `natural`, `bitrev` | `natural` adds a ping-pong reorder buffer (2·size words) |
-| `pipeline` | 0, 1, 2, 3 | 0 omits butterfly and multiplier output registers. At 1, 2 and 3 each butterfly takes one register clock and each twiddle multiplier takes 1, 3 and 4 enabled clocks, respectively. Setting 3 splits each product accumulation across two clocks. |
+| `pipeline` | 0, 1, 2, 3, 4 | 0 omits butterfly and multiplier output registers. At 1, 2 and 3 each butterfly takes one register clock and each twiddle multiplier takes 1, 3 and 4 enabled clocks, respectively. Setting 3 splits each product accumulation across two clocks. Setting 4 is setting 3 with each butterfly's `phase` and `half` controls registered, at the same latency. |
 | `stall` | 0, 1 | `en` port gating every register |
 
 `stage_widths` and `twiddle_width` in `params/fft256.params` are **placeholders**
@@ -76,6 +78,7 @@ counted in accepted inputs from reset.
 | `pipeline=1` (spec Latency row) | 1 | 523 | 267 |
 | `pipeline=2` | 3 | 529 | 273 |
 | `pipeline=3` | 4 | 532 | 276 |
+| `pipeline=4` | 4 | 532 | 276 |
 
 The generator carries each setting through the
 stage timing constants of the top (`idx*`, `midx*`, `cw` and the `out_valid`
@@ -102,9 +105,21 @@ keeps one extra bit. The last stage applies that carry or borrow to the upper
 half, joins the two halves, then rounds once, including any stage-width drop.
 Both multiplier schedules accept one sample per enabled clock.
 
+`pipeline=4` removes the counter decode from the butterfly clock (issue #321).
+At 0 to 3 each stage forms `idx<i> = cnt - arrival` and uses its bits as
+`phase` and `half` in the same clock. At 4 the generator decodes `cnt` one
+count early (`idx<i>_next`) and holds the two bits in registers (`ph<i>`,
+`hf<i>`) that share the counter's enable and reset. Each reset value is the
+decode of count 0, so a register equals the decode it replaces on every clock,
+and no sample moves: latency is that of `pipeline=3`. The stage, multiplier,
+reorder and rounding modules are those of `pipeline=3`; only the top differs.
+A stage-input register for the multiplier 5 to stage 6 path was measured and
+not adopted (`timing/README.md`). Settings 0 to 3 emit byte for byte what they
+did at `c892f98`, which `gen-unit` checks against recorded hashes.
+
 `make -C verification gen-exact` covers both output orders, both multiplier
 schedules and directed near-limit and rounding-tie inputs.
-`make -C verification fft-bench` checks the three natural-order latencies
+`make -C verification fft-bench` checks the four natural-order latencies
 above and frame markers through back-pressure and reset.
 
 ## Streaming wrapper and netlist
