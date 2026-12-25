@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-29.json`, generated from
-`item10-inventory-29.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-30.json`, generated from
+`item10-inventory-30.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -53,11 +53,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-29.json \
-    -o manifests/item10-attestation-29.json
+    --inventory manifests/item10-inventory-30.json \
+    -o manifests/item10-attestation-30.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-29.json \
-    --check manifests/item10-attestation-29.json
+    --inventory manifests/item10-inventory-30.json \
+    --check manifests/item10-attestation-30.json
 ```
 
 `klt signoff --manifest` exits `3` when at least one T1 item is `unmet` (a
@@ -89,8 +89,8 @@ Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 (today: 11 items, 3 `met` — items 1, 9 and 10 — and 8 `unmet`, each with a
 stated reason in the same record).
 
-Item 1 is cited from `item1-attestation-8.json`, generated from
-`item1-inventory-8.json` (RTL generator, parameter file, generated RTL,
+Item 1 is cited from `item1-attestation-9.json`, generated from
+`item1-inventory-9.json` (RTL generator, parameter file, generated RTL,
 streaming wrapper, two synthesis requests, and the two derived gate-level
 netlists with their freshness checks: the timing-unconstrained pair, and
 since issue #165 the clock-constrained pair beside it). The superseded files
@@ -109,15 +109,15 @@ both netlists `drifted` (klayout-tools#9738):
 
 ```console
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-8.json \
-    -o manifests/item1-attestation-8.json
+    --inventory manifests/item1-inventory-9.json \
+    -o manifests/item1-attestation-9.json
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-8.json \
-    --check manifests/item1-attestation-8.json
+    --inventory manifests/item1-inventory-9.json \
+    --check manifests/item1-attestation-9.json
 ```
 
-Item 9 is cited from `item9-attestation-17.json`, generated from
-`item9-inventory-17.json` (the cocotb streaming-FFT bench and its negative
+Item 9 is cited from `item9-attestation-18.json`, generated from
+`item9-inventory-18.json` (the cocotb streaming-FFT bench and its negative
 control, the `pipeline=2` and `pipeline=3` parameter files exercised by that
 bench, plus the model, reference, amplitude-sweep, schedule-sweep and
 per-size model benches, the shared schedule definitions, the tests of the
@@ -137,9 +137,9 @@ this envelope was generated with (see the pin note in "Regenerate"):
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-17.json \
-    -o manifests/item9-attestation-17.json
+    --inventory manifests/item9-inventory-18.json \
+    -o manifests/item9-attestation-18.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-17.json \
-    --check manifests/item9-attestation-17.json
+    --inventory manifests/item9-inventory-18.json \
+    --check manifests/item9-attestation-18.json
 ```
