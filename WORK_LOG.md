@@ -9,6 +9,13 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #324**: Record model SQNR and bit-exact RTL evidence for 64-point, 12-bit and 18-bit configurations
+- **PR #325**: docs(timing): preplacement_repair trial on the 20 ns netlist (equivalence inconclusive)
+- **Issue #322** (closed): Record model SQNR and bit-exact RTL evidence for the 64-point, 12-bit and 18-bit configurations
+- **Issue #320** (closed): Measure klt synthesize preplacement_repair on the 20 ns netlist's enable and reorder-data nets
+
 ### 2026-12-24
 
 - **PR #318**: refactor(sim): drop write-only dataclass fields from characterization
