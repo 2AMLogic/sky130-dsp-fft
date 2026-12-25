@@ -1,0 +1,19 @@
+# 256-point radix-2^2 SDF parameters at 18-bit samples (schema: rtl/README.md).
+# EVIDENCE CONFIGURATION, NOT A SELECTED DESIGN (issue #322): it exists so the
+# spec's proposed 18-bit input/output row has a model and RTL record. No
+# decision record selects it and nothing under rtl/generated is built from it.
+# stage_widths follow the one-bit-per-stage rule of rtl/params/fft256.params,
+# offset to this input width; twiddle_width stays at that file's 16, so the
+# sample width is the only thing that differs from the 16-bit schedule.
+size=256
+architecture=r22sdf
+direction=forward
+input_width=18
+output_width=18
+stage_widths=19,20,21,22,23,24,25,26
+twiddle_width=16
+complex_mult=3mult
+rounding=convergent
+output_order=natural
+pipeline=1
+stall=1

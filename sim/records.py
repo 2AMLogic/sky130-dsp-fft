@@ -22,6 +22,7 @@ readers reject.
 import datetime
 import json
 import math
+import re
 from pathlib import Path
 
 
@@ -49,6 +50,17 @@ def json_safe(x: float, ndigits: int = 4):
     if ndigits is None:
         return float(x)
     return round(float(x), ndigits)
+
+
+def sqnr_thresholds(spec_rows: dict) -> dict:
+    """Proposed SQNR thresholds by sample width, read from the spec projection's
+    `sqnr-vs-double-precision` row (`spec/fft-rows.json`, rows keyed by id)."""
+    row = spec_rows.get("sqnr-vs-double-precision", {})
+    out = {}
+    for col in ("target", "fallback", "stretch"):
+        for m in re.finditer(r"(\d+(?:\.\d+)?)\s*dB\s+at\s+(\d+)-bit", row.get(col, "")):
+            out[int(m.group(2))] = float(m.group(1))
+    return out
 
 
 def append_record(path, rec: dict) -> dict:

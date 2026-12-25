@@ -26,8 +26,10 @@ CLI, from the repo root:
 `--record` appends one dated record per parameter file (append-only evidence).
 """
 
+import json
 import math
 import sys
+from pathlib import Path
 
 from rtl.gen import params as generator_params
 from sim import fixedpoint_model as fm
@@ -35,6 +37,38 @@ from sim import records
 from sim import vectors
 
 FRAMES = vectors.FRAMES_PER_SET
+SPEC_ROWS = Path(__file__).resolve().parent.parent / "spec" / "fft-rows.json"
+
+_PLACEHOLDER_NOTE = (
+    "SIMULATED (this model against a double-precision reference, not "
+    "silicon) and on the PLACEHOLDER schedule: this size's stage_widths "
+    "follow rtl/params/fft256.params' one-bit-per-stage pattern and "
+    "carry no accuracy claim. No schedule is selected; a schedule for "
+    "any size is a decision record's job.")
+_PLACEHOLDER_READING = (
+    "the 1024-point figures on the 16-bit placeholder land "
+    "below the spec's 60 dB SQNR target row because ten "
+    "radix-2 stages accumulate more rounding noise than "
+    "eight: an artifact of pairing a stretch size with the "
+    "target width, not a verdict on 1024-point feasibility "
+    "(the stretch row's own 18-bit width is decision 0002's "
+    "to study). Record the figure; do not widen a schedule "
+    "to clear a bar.")
+_WIDTH_NOTE = (
+    "SIMULATED (this model against a double-precision reference, not "
+    "silicon) on an EVIDENCE CONFIGURATION, not a selected design: the "
+    "one-bit-per-stage rule of rtl/params/fft256.params offset to this input "
+    "width, so only the sample width differs from the 16-bit schedule.")
+_WIDTH_READING = (
+    "the proposed threshold is provisional (the spec is not ratified); a "
+    "miss is recorded as input to ratification.")
+
+
+def threshold(width: int):
+    """(proposed SQNR threshold in dB or None, spec status) for a sample width."""
+    doc = json.loads(SPEC_ROWS.read_text(encoding="utf-8"))
+    rows = {row["id"]: row for row in doc["rows"]}
+    return records.sqnr_thresholds(rows).get(width), doc["status"]
 
 
 def evaluate(p: fm.Params, frames: int = FRAMES) -> dict:
@@ -65,13 +99,11 @@ def describe(res: dict) -> str:
 
 def record(path, params_file, p: fm.Params, res: dict, frames: int = FRAMES) -> dict:
     """Append one dated record to `path` ({"records": [...]}); earlier records are kept."""
+    width_config = p.output_width != 16
+    limit, status = threshold(p.output_width)
     rec = {
         "date_utc": records.utc_stamp(),
-        "note": "SIMULATED (this model against a double-precision reference, not "
-                "silicon) and on the PLACEHOLDER schedule: this size's stage_widths "
-                "follow rtl/params/fft256.params' one-bit-per-stage pattern and "
-                "carry no accuracy claim. No schedule is selected; a schedule for "
-                "any size is a decision record's job.",
+        "note": _WIDTH_NOTE if width_config else _PLACEHOLDER_NOTE,
         "model": fm.MODEL_ID,
         "parameter_file": str(params_file),
         "parameter_file_sha256": p.sha256,
@@ -83,14 +115,16 @@ def record(path, params_file, p: fm.Params, res: dict, frames: int = FRAMES) -> 
         "sqnr_encoding": "numbers in dB; an exact match is the string \"inf\", "
                          "any other non-finite value is null (strict JSON cannot "
                          "carry a non-finite number)",
-        "reading_note": "the 1024-point figures on the 16-bit placeholder land "
-                        "below the spec's 60 dB SQNR target row because ten "
-                        "radix-2 stages accumulate more rounding noise than "
-                        "eight: an artifact of pairing a stretch size with the "
-                        "target width, not a verdict on 1024-point feasibility "
-                        "(the stretch row's own 18-bit width is decision 0002's "
-                        "to study). Record the figure; do not widen a schedule "
-                        "to clear a bar.",
+        "reading_note": _WIDTH_READING if width_config else _PLACEHOLDER_READING,
+        "input_width": p.input_width,
+        "output_width": p.output_width,
+        "vector_set_definitions": {
+            name: {k: list(v) if k == "seeds" else v for k, v in spec.items()}
+            for name, spec in vectors.VECTOR_SETS.items()},
+        "proposed_threshold_db": limit,
+        "spec_status": status,
+        "meets_proposed_threshold_provisional":
+            None if limit is None else bool(res["min_sqnr_db"] >= limit),
         "sets": {name: {"min_sqnr_db": records.json_safe(s["min_sqnr_db"]),
                         "overflow_components": s["overflow_components"]}
                  for name, s in res["sets"].items()},

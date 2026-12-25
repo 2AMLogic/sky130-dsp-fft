@@ -36,8 +36,14 @@ BASE/STAGE_WIDTHS: the decision-0006 candidate check, whose clean and
 perturbed runs are recorded in measurements/fft256-candidate.json, and the
 pipeline=2 check on rtl/params/fft256.pipeline2.params.
 GEN_EXACT_ROWS and GEN_EXACT_PARAMS are mutually exclusive.
+With GEN_EXACT_PARAMS only (issue #322):
+GEN_EXACT_MODEL_OUTPUT_WIDTH=<w> computes the expected output at output
+width w instead of the file's (negative control: the run must mismatch);
+GEN_EXACT_RECORD=<json> streams every sim/vectors.py set (100 frames each)
+instead of the random frames and appends a pass-or-fail record.
 """
 
+import hashlib
 import json
 import os
 import random
@@ -50,7 +56,7 @@ import numpy as np
 
 from rtl.gen import params as gen_params
 from rtl.gen.emit import generate
-from sim import fixedpoint_model
+from sim import fixedpoint_model, records, vectors
 from sim.fixedpoint_model import round_shift
 
 HERE = Path(__file__).resolve().parent
@@ -86,7 +92,9 @@ BASE = dict(size=256, architecture="r22sdf", direction="forward",
             output_order="natural", pipeline=1, stall=1)
 # With GEN_EXACT_PARAMS set, only this configuration runs, from that file.
 PARAMS_FILE = os.environ.get("GEN_EXACT_PARAMS")
-CANDIDATE_CONFIG = (256, "natural", 1, None, None, {})
+MODEL_OUTPUT_WIDTH = os.environ.get("GEN_EXACT_MODEL_OUTPUT_WIDTH")
+RECORD = os.environ.get("GEN_EXACT_RECORD")
+RANDOM_AMPLITUDE_16 = 8000  # random-stimulus peak at 16-bit input
 NFRAMES_FED = 4     # frames streamed into the DUT
 NFRAMES_GRADED = 2  # frames captured and compared
 
@@ -103,7 +111,7 @@ DIRECTED = (("16,16,16,16,16,16,16,16", 16),
 TB = """
 module tb;
   reg clk = 0, rst = 1; reg en = 1;
-  reg signed [15:0] ir, ii; wire signed [15:0] orr, oi; wire v;
+  reg signed [%(iw)d-1:0] ir, ii; wire signed [%(ow)d-1:0] orr, oi; wire v;
   fft%(size)d dut(.clk(clk), .rst(rst), .en(en), .in_re(ir), .in_im(ii),
              .out_re(orr), .out_im(oi), .out_valid(v));
   integer f, i, a, cnt, perturb, tre, tim;
@@ -181,7 +189,8 @@ def run_bench(d, label, ncap, perturb=None):
     """
     rc, out = run(["iverilog", "-g2005", "-s", "tb", "-o", "t.vvp"]
                   + sorted(str(p) for p in Path(d).glob("*.v")), d)
-    if rc:
+    # A port-width warning means the bench is not the DUT's width.
+    if rc or "warning: Port" in out:
         sys.exit(f"iverilog failed for {label}: {out}")
     args = ["vvp", "t.vvp"] + ([f"+perturb={perturb}"]
                                if perturb is not None else [])
@@ -226,7 +235,9 @@ def simulate(text, label, size, data, perturb):
     as a passing or "caught" one.
     """
     n = size
-    ncap = NFRAMES_GRADED * n
+    # A stream longer than the default stimulus (a record run) is graded whole.
+    ncap = len(data) if len(data) > NFRAMES_FED * n else NFRAMES_GRADED * n
+    widths = gen_params.parse_params(text)
     with tempfile.TemporaryDirectory() as d:
         pf = Path(d) / "p.params"
         pf.write_text(text)
@@ -237,9 +248,17 @@ def simulate(text, label, size, data, perturb):
         (Path(d) / "in.txt").write_text(
             "".join("%d %d\n" % (int(z.real), int(z.imag)) for z in data))
         (Path(d) / "tb.v").write_text(
-            TB % dict(size=size, nfeed=NFRAMES_FED * n, ncap=ncap,
+            TB % dict(size=size, nfeed=len(data), ncap=ncap,
+                      iw=widths["input_width"], ow=widths["output_width"],
                       ndrain=NFRAMES_FED * n))
         vals = run_bench(d, label, ncap, perturb)
+        if MODEL_OUTPUT_WIDTH is not None:
+            wrong = Path(d) / "wrong.params"
+            wrong.write_text("".join(
+                f"output_width={MODEL_OUTPUT_WIDTH}\n"
+                if line.startswith("output_width=") else line + "\n"
+                for line in text.splitlines()))
+            model = fixedpoint_model.FixedPointFFT.from_file(wrong)
     return model, vals
 
 
@@ -260,7 +279,10 @@ def run_config(size, order, pipeline, perturb, widths=None, tw=None,
     directed = data is not None
     if not directed:
         rng = random.Random(7)
-        data = [complex(rng.randint(-8000, 8000), rng.randint(-8000, 8000))
+        # Scaled with the input width: +-8000 at 16 bits.
+        iw = gen_params.parse_params(text)["input_width"]
+        amp = RANDOM_AMPLITUDE_16 * 2**iw // 2**16
+        data = [complex(rng.randint(-amp, amp), rng.randint(-amp, amp))
                 for _ in range(NFRAMES_FED * n)]
     label = label_of(text, widths, tw, data if directed else None)
     model, vals = simulate(text, label, n, data, perturb)
@@ -454,6 +476,76 @@ def run_rows(path, perturb):
     return failed
 
 
+def _git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def run_record(path):
+    """Stream every spec vector set through the GEN_EXACT_PARAMS configuration,
+    compare each output sample, and append the result, pass or fail, to `path`.
+    True on mismatch."""
+    pfile = Path(PARAMS_FILE).resolve()
+    p = fixedpoint_model.load_params(pfile)
+    frames = vectors.FRAMES_PER_SET
+    stim = np.concatenate([
+        vectors.generate_frames(name, n=p.size, width=p.input_width,
+                                frames=frames)
+        for name in vectors.VECTOR_SETS])
+    data = stim.reshape(-1).tolist()
+    model, vals = simulate(pfile.read_text(), f"record {pfile.name}", p.size,
+                           data, None)
+    res = model.run(np.rint(stim.real).astype(np.int64),
+                    np.rint(stim.imag).astype(np.int64))
+    want_re, want_im = res.re.reshape(-1), res.im.reshape(-1)
+    dut = np.array(vals, dtype=np.int64)
+    bad = np.nonzero((dut[:, 0] != want_re) | (dut[:, 1] != want_im))[0]
+    first = None
+    if len(bad):
+        i = int(bad[0])
+        fr, k = divmod(i, p.size)
+        first = (f"index {i} (frame {fr}, bin {k}): dut=({dut[i, 0]},"
+                 f"{dut[i, 1]}) model=({want_re[i]},{want_im[i]})")
+    stim_bytes = "".join("%d %d\n" % (int(z.real), int(z.imag))
+                         for z in data).encode()
+    records.append_record(path, {
+        "date_utc": records.utc_stamp(),
+        "note": "SIMULATED RTL (Icarus) vs fixedpoint_model, exact integer "
+                "equality; not silicon, no timing claim. Spec not ratified: "
+                "provisional evidence, no design selected.",
+        "model": fixedpoint_model.MODEL_ID,
+        "parameter_file": str(pfile.relative_to(ROOT)),
+        "parameter_file_sha256": p.sha256,
+        "size": p.size,
+        "input_width": p.input_width,
+        "output_width": p.output_width,
+        "stage_widths": list(p.stage_widths),
+        "twiddle_width": p.twiddle_width,
+        "stimulus": {
+            "sets": {name: dict(
+                {k: list(v) if k == "seeds" else v for k, v in spec.items()},
+                frames=frames)
+                for name, spec in vectors.VECTOR_SETS.items()},
+            "sha256": hashlib.sha256(stim_bytes).hexdigest()},
+        "samples": len(data),
+        "mismatches": len(bad),
+        "bit_exact": not len(bad),
+        "first_mismatch": first,
+        "model_overflow_components": int(sum(model.stats.overflow)),
+        "generator": {
+            "repo_head": _git("rev-parse", "HEAD"),
+            "generator_last_commit": _git("log", "-1", "--format=%H", "--",
+                                          "rtl/gen")},
+    })
+    if len(bad):
+        print(f"{MISMATCH_TEXT}: {PARAMS_FILE}: {len(bad)} of {len(data)} "
+              f"samples differ; first at {first}", file=sys.stderr)
+    else:
+        print(f"{PARAMS_FILE}: {len(data)} samples bit-exact vs the model; "
+              f"record appended to {path}")
+    return bool(len(bad))
+
+
 def main():
     perturb = (int(os.environ["GEN_EXACT_PERTURB"])
                if "GEN_EXACT_PERTURB" in os.environ else None)
@@ -467,7 +559,21 @@ def main():
             sys.exit("perturbed run unexpectedly matched the model "
                      "at every configuration")
         return
-    configs = CONFIGS if PARAMS_FILE is None else (CANDIDATE_CONFIG,)
+    if PARAMS_FILE is None:
+        if RECORD or MODEL_OUTPUT_WIDTH:
+            sys.exit("GEN_EXACT_RECORD and GEN_EXACT_MODEL_OUTPUT_WIDTH "
+                     "need GEN_EXACT_PARAMS")
+        configs = CONFIGS
+    else:
+        if RECORD:
+            if perturb is not None or MODEL_OUTPUT_WIDTH is not None:
+                sys.exit("a negative control writes no record")
+            if run_record(RECORD):
+                sys.exit(1)
+            return
+        d = gen_params.parse_params(Path(PARAMS_FILE).read_text())
+        configs = ((d["size"], d["output_order"], d["pipeline"],
+                    None, None, {}),)
     if PARAMS_FILE is not None:
         print(f"candidate parameter file: {PARAMS_FILE}")
     failed = False
