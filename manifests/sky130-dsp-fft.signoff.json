@@ -5,11 +5,10 @@
   "tier": null,
   "t1_item_count": 11,
   "build_t1_item_count": 11,
-  "t1_met_count": 0,
+  "t1_met_count": 3,
   "unmet_reason_counts": {
     "no_evidence": 7,
-    "not_applicable_spec_unratified": 1,
-    "unverifiable_provenance": 3
+    "not_applicable_spec_unratified": 1
   },
   "source_doc": "manifests/design-evidence-tiers.md",
   "source_doc_content_hash": "sha256:a26b90262320d0fbd32b3f549a02b6300832706041797a559d8bf6bdb62efdc7",
@@ -30,12 +29,22 @@
       "partition": null,
       "text": "committed RTL sources plus the synthesized gate-level netlist derived from them, regenerated on design change. For a hand-captured full-custom digital partition (no RTL, no synthesis step \u2014 see \"Full-custom digital sub-case\" above), this item is satisfied instead by the Analog column's artifact: committed schematic sources (or generator) plus the netlist derived from them, regenerated on design change, with every logic gate captured as a schematic exactly like an analog partition's.",
       "notes": [],
-      "status": "unmet",
-      "reason": "unverifiable_provenance",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null,
-      "detail": {
+      "citation": {
+        "file": "manifests/item1-attestation-9.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63",
+        "input_verified": true,
+        "exit_status": 0,
         "artifact_binding": {
+          "t1_item": 1,
+          "path": null,
+          "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63",
+          "input_verified": true,
           "members": [
             {
               "path": {
@@ -43,7 +52,7 @@
                 "scope": "repo"
               },
               "content_hash": "sha256:f21164709934928b2c10f4efdbe4aabd412b439e6410ef5a3e5568c0915daf83",
-              "status": "unverifiable"
+              "status": "verified"
             },
             {
               "path": {
@@ -181,7 +190,15 @@
               "content_hash": "sha256:b847eb7fe4033658444de420a0db7f383d55d414572b7090f65a69fe40d9fb71",
               "status": "verified"
             }
-          ]
+          ],
+          "summary": "T1 item 1 (Design sources): 25/25 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item1-inventory-9.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 1,
+            "check_count": 25,
+            "passed_count": 25
+          }
         }
       }
     },
@@ -283,10 +300,35 @@
       "partition": null,
       "text": "every claimed measurement's testbench committed, with a documented cold-start invocation a third party can run; pinned PDK revision.",
       "notes": [],
-      "status": "unmet",
-      "reason": "unverifiable_provenance",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": {
+        "file": "manifests/item9-attestation-18.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 9,
+          "path": {
+            "path": "manifests/item9-inventory-18.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf",
+          "input_verified": true,
+          "summary": "T1 item 9 (Testbenches shipped): 30/30 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item9-inventory-18.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 1,
+            "check_count": 30,
+            "passed_count": 30
+          }
+        }
+      }
     },
     {
       "tier": "T1",
@@ -295,10 +337,36 @@
       "partition": null,
       "text": "a README stating what the block is, its spec table, and how to reproduce every result; a license; CI that at minimum keeps the harness and evidence formats valid.",
       "notes": [],
-      "status": "unmet",
-      "reason": "unverifiable_provenance",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": {
+        "file": "manifests/item10-attestation-30.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:7af4befdaac8ba609a14fec2e8f8495b19760b74f66c04b1c3dea2c63abf9d5c",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 10,
+          "path": {
+            "path": "manifests/item10-inventory-30.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:7af4befdaac8ba609a14fec2e8f8495b19760b74f66c04b1c3dea2c63abf9d5c",
+          "input_verified": true,
+          "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item10-inventory-30.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 1,
+            "check_count": 14,
+            "passed_count": 14,
+            "description": "Supersedes manifests/item10-inventory-29.json and manifests/item10-attestation-29.json because verification/README.md documents the pipeline=4 coverage (#321)."
+          }
+        }
+      }
     },
     {
       "tier": "T1",
