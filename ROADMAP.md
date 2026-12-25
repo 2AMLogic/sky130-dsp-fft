@@ -119,11 +119,16 @@ in front are held on compute, not on design. They are the whole of "now".
   documents an
   opt-in `preplacement_repair` stage in `klt synthesize`
   ([reference](https://github.com/2AMLogic/klayout-tools/blob/v0.10.9/docs/cli/synthesize.md#pre-placement-electrical-repair)).
-  Whether it improves the enable slack on this netlist has not been measured:
-  the stage repairs max-capacitance and max-slew violations, a fanout count
-  alone does not trigger it, and the figures above come from mappings with
-  klt 0.9.0, which predates it. No open issue in this repo owns that trial or
-  the remaining misses; see the questions below.
+  The trial on this netlist (issue #320, klt 0.10.9) ended without a usable
+  result: the stage's equivalence proof was `inconclusive` under a 3600 s
+  limit, so no repaired netlist was published. The unproven export reads
+  positive on the enable and reorder-data classes at all three signoff
+  corners, pre-route, and leaves `datapath` unchanged
+  ([`timing/README.md`](timing/README.md#pre-placement-repair-trial-issue-320));
+  that is not a slack claim. Next for these two classes is a proof that
+  completes (klayout-tools#11118), which favours waiting on tool repair over
+  splitting the enable in the generator. The `datapath` misses are a separate
+  problem that repair does not touch.
 - **FIR model and RTL** (after a ruling on decision
   [0005](spec/decisions/0005-fir-source.md), status Proposed): bit-accurate
   FIR model, then RTL and a cocotb coefficient-load test, per the spec's FIR
@@ -166,9 +171,9 @@ in front are held on compute, not on design. They are the whole of "now".
 - **#159** waits on a run slot longer than a builder session for
   `make -C verification fv-gatelevel` (builder note on the issue, 2026-11-23).
 - **Closing 50 MHz** no longer waits on klayout-tools#9737, which closed on
-  2026-12-11. It waits on work here that no issue owns: a trial of klt
-  0.10.9's opt-in `preplacement_repair` on this netlist, to measure whether
-  the enable slack improves (see "Next").
+  2026-12-11. The trial of klt 0.10.9's opt-in `preplacement_repair` (#320)
+  now waits on klayout-tools#11118: its equivalence proof did not complete
+  (see "Next").
 - **FIR work** waits on the operator's ruling on decision 0005.
 - **Items 5 and 6** wait on spec ratification, by the reviews and ruling
   `spec/spec.md` names.
@@ -195,10 +200,10 @@ in front are held on compute, not on design. They are the whole of "now".
    every signoff corner. Should the routed configuration stay `pipeline=1`,
    or move to `pipeline=3` (opt-in today) before the route is spent?
 3. The enable net is the binding timing miss. The tool gap recorded for it
-   (klayout-tools#9737) is closed, and klt 0.10.9 has an opt-in
-   `preplacement_repair` stage whose effect on this netlist is unmeasured.
-   Should that trial be filed and run first, or should the generator or
-   wrapper split the enable itself?
+   (klayout-tools#9737) is closed, and klt 0.10.9's opt-in
+   `preplacement_repair` stage was tried (#320): its export is unproven
+   (klayout-tools#11118). Should the timing work wait for a proof that
+   completes, or should the generator or wrapper split the enable itself?
 4. #159 needs one simulation of about two hours. Does the operator run it,
    or is a longer-running lane the intended path? #17 is not part of this
    question: its executor is already selected (the Spot batch `heavy` image),
