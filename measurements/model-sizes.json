@@ -95,6 +95,204 @@
       },
       "min_sqnr_db": 59.6648,
       "overflow_components": 0
+    },
+    {
+      "date_utc": "2026-12-25T08:05:36Z",
+      "note": "SIMULATED (this model against a double-precision reference, not silicon) on an EVIDENCE CONFIGURATION, not a selected design: the one-bit-per-stage rule of rtl/params/fft256.params offset to this input width, so only the sample width differs from the 16-bit schedule.",
+      "model": "fixedpoint_model r22sdf v1",
+      "parameter_file": "rtl/params/fft256.w12.params",
+      "parameter_file_sha256": "713330236b31877d1394d524563cabb1657d7bff395889b97598711c3151ff91",
+      "size": 256,
+      "stage_widths": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "twiddle_width": 16,
+      "frames_per_set": 100,
+      "vector_sets": [
+        "random50",
+        "random70",
+        "tone50",
+        "tone90"
+      ],
+      "sqnr_encoding": "numbers in dB; an exact match is the string \"inf\", any other non-finite value is null (strict JSON cannot carry a non-finite number)",
+      "reading_note": "the proposed threshold is provisional (the spec is not ratified); a miss is recorded as input to ratification.",
+      "input_width": 12,
+      "output_width": 12,
+      "vector_set_definitions": {
+        "random50": {
+          "kind": "random",
+          "fraction": 0.5,
+          "seeds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ]
+        },
+        "random70": {
+          "kind": "random",
+          "fraction": 0.7,
+          "seeds": [
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ]
+        },
+        "tone50": {
+          "kind": "tone",
+          "fraction": 0.5,
+          "bin_offset": 0.3,
+          "seed": 1
+        },
+        "tone90": {
+          "kind": "tone",
+          "fraction": 0.9,
+          "bin_offset": 0.3,
+          "seed": 1
+        }
+      },
+      "proposed_threshold_db": 40.0,
+      "spec_status": "proposed",
+      "meets_proposed_threshold_provisional": true,
+      "sets": {
+        "random50": {
+          "min_sqnr_db": 41.4629,
+          "overflow_components": 0
+        },
+        "random70": {
+          "min_sqnr_db": 44.5286,
+          "overflow_components": 0
+        },
+        "tone50": {
+          "min_sqnr_db": 43.6709,
+          "overflow_components": 0
+        },
+        "tone90": {
+          "min_sqnr_db": 48.8061,
+          "overflow_components": 0
+        }
+      },
+      "min_sqnr_db": 41.4629,
+      "overflow_components": 0
+    },
+    {
+      "date_utc": "2026-12-25T08:05:36Z",
+      "note": "SIMULATED (this model against a double-precision reference, not silicon) on an EVIDENCE CONFIGURATION, not a selected design: the one-bit-per-stage rule of rtl/params/fft256.params offset to this input width, so only the sample width differs from the 16-bit schedule.",
+      "model": "fixedpoint_model r22sdf v1",
+      "parameter_file": "rtl/params/fft256.w18.params",
+      "parameter_file_sha256": "332bef5b55f21793a23832e1e625ef0a3bd40bc1641207e50a4abacc4079319b",
+      "size": 256,
+      "stage_widths": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26
+      ],
+      "twiddle_width": 16,
+      "frames_per_set": 100,
+      "vector_sets": [
+        "random50",
+        "random70",
+        "tone50",
+        "tone90"
+      ],
+      "sqnr_encoding": "numbers in dB; an exact match is the string \"inf\", any other non-finite value is null (strict JSON cannot carry a non-finite number)",
+      "reading_note": "the proposed threshold is provisional (the spec is not ratified); a miss is recorded as input to ratification.",
+      "input_width": 18,
+      "output_width": 18,
+      "vector_set_definitions": {
+        "random50": {
+          "kind": "random",
+          "fraction": 0.5,
+          "seeds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ]
+        },
+        "random70": {
+          "kind": "random",
+          "fraction": 0.7,
+          "seeds": [
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ]
+        },
+        "tone50": {
+          "kind": "tone",
+          "fraction": 0.5,
+          "bin_offset": 0.3,
+          "seed": 1
+        },
+        "tone90": {
+          "kind": "tone",
+          "fraction": 0.9,
+          "bin_offset": 0.3,
+          "seed": 1
+        }
+      },
+      "proposed_threshold_db": 70.0,
+      "spec_status": "proposed",
+      "meets_proposed_threshold_provisional": true,
+      "sets": {
+        "random50": {
+          "min_sqnr_db": 77.4122,
+          "overflow_components": 0
+        },
+        "random70": {
+          "min_sqnr_db": 79.9999,
+          "overflow_components": 0
+        },
+        "tone50": {
+          "min_sqnr_db": 79.4505,
+          "overflow_components": 0
+        },
+        "tone90": {
+          "min_sqnr_db": 84.203,
+          "overflow_components": 0
+        }
+      },
+      "min_sqnr_db": 77.4122,
+      "overflow_components": 0
     }
   ]
 }

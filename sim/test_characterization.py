@@ -25,6 +25,9 @@ SOURCE_FILES = (
     "rtl/params/fft256.candidate.params",
     "rtl/params/fft1024.params",
     "measurements/model-sizes.json",
+    "measurements/rtl-exact.json",
+    "rtl/params/fft256.w12.params",
+    "rtl/params/fft256.w18.params",
     "measurements/schedule-sweep.json",
     "measurements/fft256-candidate.json",
     "measurements/fft256-smoke.json",
@@ -187,7 +190,7 @@ class CharacterizationTests(unittest.TestCase):
             for e in report.model_entries
             if e.source_path == "measurements/model-sizes.json"
         ]
-        self.assertEqual({e.config.size for e in size_entries}, {64, 1024})
+        self.assertEqual({e.config.size for e in size_entries}, {64, 256, 1024})
         fft1024 = next(e for e in size_entries if e.config.size == 1024)
         self.assertEqual(fft1024.worst_sqnr.value, 59.6648)
         self.assertEqual(fft1024.design_revision, "unknown")
@@ -923,6 +926,62 @@ class CharacterizationTests(unittest.TestCase):
         self.assertIsNotNone(sched_err)
         self.assertIn("measurements/substituted.json#records[0]", sched_err)
         self.assertIn("stage_widths", sched_err)
+
+    def test_removing_width_and_size_records_reopens_their_gaps(self):
+        def gaps(md):
+            rows = md.split("## 2. Parameter-file authentication")[0].splitlines()
+            size = next(line for line in rows if line.startswith("| `fft-size`"))
+            width = next(
+                line for line in rows if line.startswith("| `input-output-width`")
+            )
+            return size, width, md.split("## 8. Remaining gaps")[1]
+
+        size, width, tail = gaps(ch.render_markdown(ROOT))
+        self.assertIn("missing bit-exact RTL sizes: [1024]", size)
+        self.assertNotIn("record at 256 points", width + tail)
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            (tmp / "measurements/rtl-exact.json").unlink()
+            size, width, tail = gaps(ch.render_markdown(tmp))
+            self.assertIn("missing bit-exact RTL sizes: [64, 1024]", size)
+            for text in (width, tail):
+                self.assertIn(
+                    "12/12-bit fallback (>= 40 dB) has no bit-exact RTL record", text
+                )
+                self.assertIn(
+                    "18/18-bit stretch (>= 70 dB) has no bit-exact RTL record", text
+                )
+
+            source = tmp / "measurements/model-sizes.json"
+            data = json.loads(source.read_text(encoding="utf-8"))
+            data["records"] = [r for r in data["records"] if r["size"] != 256]
+            source.write_text(json.dumps(data), encoding="utf-8")
+            md = ch.render_markdown(tmp)
+            _, width, tail = gaps(md)
+            for text in (width, tail):
+                self.assertIn("has no model or bit-exact RTL record", text)
+            self.assertIn("12-bit unmeasured; 18-bit unmeasured", md)
+
+    def test_rtl_record_with_a_mismatch_or_wrong_width_does_not_close_a_gap(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            source = tmp / "measurements/rtl-exact.json"
+            data = json.loads(source.read_text(encoding="utf-8"))
+            by_width = {r["output_width"]: r for r in data["records"]}
+            by_width[12].update(bit_exact=False, mismatches=1, first_mismatch="x")
+            by_width[18]["output_width"] = 16
+            source.write_text(json.dumps(data), encoding="utf-8")
+            report = ch.build_characterization(tmp)
+            md = ch.render_markdown(tmp)
+
+        self.assertEqual(len(report.rejections), 1)
+        self.assertIn("output_width 16 != expected 18", report.rejections[0].reason)
+        self.assertIn("FAIL (first mismatch: x)", md)
+        for width in ("12/12-bit fallback (>= 40 dB)", "18/18-bit stretch (>= 70 dB)"):
+            self.assertIn(f"{width} has no bit-exact RTL record", md)
 
     def test_removed_records_do_not_leak_hardcoded_numbers(self):
         with tempfile.TemporaryDirectory() as d:

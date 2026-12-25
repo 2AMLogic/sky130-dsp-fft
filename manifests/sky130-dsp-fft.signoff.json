@@ -304,23 +304,23 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item9-attestation-16.json",
+        "file": "manifests/item9-attestation-17.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:8789dcb2896989edd73de595300bb4e7edcc6842e6f619985113bbd5db61d213",
+        "content_hash": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": {
-            "path": "manifests/item9-inventory-16.json",
+            "path": "manifests/item9-inventory-17.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:8789dcb2896989edd73de595300bb4e7edcc6842e6f619985113bbd5db61d213",
+          "content_hash": "sha256:82d40c43437936568ac31e9f1abb757b82de3d1255524b90eed816d309a01ba0",
           "input_verified": true,
           "summary": "T1 item 9 (Testbenches shipped): 29/29 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item9-inventory-16.json",
+          "source": "manifests/item9-inventory-17.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
@@ -341,29 +341,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-28.json",
+        "file": "manifests/item10-attestation-29.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:5be0c3d15982e88328de91e1e5f42f00a4ff12ca51777a1f969aa0fe811fa738",
+        "content_hash": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-28.json",
+            "path": "manifests/item10-inventory-29.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:5be0c3d15982e88328de91e1e5f42f00a4ff12ca51777a1f969aa0fe811fa738",
+          "content_hash": "sha256:f9690318281e32c6d88825541c752163673d56a9f9e02a0ffd48cccb8faedd14",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-28.json",
+          "source": "manifests/item10-inventory-29.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-27.json and manifests/item10-attestation-27.json because signoff.yml now grades the verdict record and re-attests item 10 with klayout-tools 0.10.0 and checks item 9 under a separate 0.8.0 install, and README.md names the new grading pin (#275)."
+            "description": "Supersedes manifests/item10-inventory-28.json and manifests/item10-attestation-28.json because verification/README.md documents the width evidence runs of gen-exact (#322)."
           }
         }
       }

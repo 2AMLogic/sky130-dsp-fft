@@ -1,5 +1,5 @@
 # Verification flow for the generated FFT (see README.md). Run from verification/.
-# Targets: check-tools lint lint-negctl sqnr-ref sqnr-ref-negctl fxp-model fxp-model-negctl smoke-fft256 smoke-fft256-negctl lint-wrapper fft-bench fft-bench-negctl gen-exact gen-exact-negctl gen-unit gen-unit-negctl fv-reports all clean
+# Targets: check-tools lint lint-negctl sqnr-ref sqnr-ref-negctl fxp-model fxp-model-negctl smoke-fft256 smoke-fft256-negctl lint-wrapper fft-bench fft-bench-negctl gen-exact gen-exact-negctl gen-exact-record gen-unit gen-unit-negctl fv-reports all clean
 PYTHON    ?= ../.venv/bin/python
 ROOT      ?= $(abspath ..)
 # Repo root on PYTHONPATH: the sim and verification entry points import the
@@ -28,7 +28,7 @@ override GEN_UNIT_COPY := sim_build/gen_unit_negctl
 # owns the must-fail-for-the-intended-reason contract (lint-negctl seeds its
 # defect into a copied tree first and keeps its own recipe).
 
-.PHONY: all check-tools lint lint-negctl lint-wrapper sqnr-ref sqnr-ref-negctl fxp-model fxp-model-negctl smoke-fft256 smoke-fft256-negctl fft-bench fft-bench-negctl gen-exact gen-exact-negctl gen-unit gen-unit-negctl fv-reports fv-reports-force fv-rtl fv-gatelevel fv-negctl clean
+.PHONY: all check-tools lint lint-negctl lint-wrapper sqnr-ref sqnr-ref-negctl fxp-model fxp-model-negctl smoke-fft256 smoke-fft256-negctl fft-bench fft-bench-negctl gen-exact gen-exact-negctl gen-exact-record gen-unit gen-unit-negctl fv-reports fv-reports-force fv-rtl fv-gatelevel fv-negctl clean
 
 all: check-tools lint lint-negctl lint-wrapper sqnr-ref sqnr-ref-negctl fxp-model fxp-model-negctl fft-bench fft-bench-negctl gen-exact gen-exact-negctl gen-unit gen-unit-negctl
 
@@ -196,6 +196,8 @@ fft-bench-negctl:
 # Icarus, every captured output component equal to FixedPointFFT.run (issue #90).
 gen-exact:
 	$(PYPATH) $(PYTHON) test_gen_exact.py
+	$(PYPATH) GEN_EXACT_PARAMS=../rtl/params/fft256.w12.params $(PYTHON) test_gen_exact.py
+	$(PYPATH) GEN_EXACT_PARAMS=../rtl/params/fft256.w18.params $(PYTHON) test_gen_exact.py
 
 # One captured output component flipped per configuration (GEN_EXACT_PERTURB);
 # must fail on the mismatch text, not on a compile error or runner crash.
@@ -203,6 +205,16 @@ gen-exact-negctl:
 	@mkdir -p sim_build
 	@./negctl.sh "perturbed DUT" "the exact check" "$(GEN_EXACT_NEGCTL_EXPECT)" sim_build/gen_exact_negctl.out -- \
 	  env GEN_EXACT_PERTURB=1000 $(PYPATH) $(PYTHON) test_gen_exact.py
+	@./negctl.sh "wrong expected width" "the exact check" "$(GEN_EXACT_NEGCTL_EXPECT)" sim_build/gen_exact_width_negctl.out -- \
+	  env GEN_EXACT_PARAMS=../rtl/params/fft256.w12.params GEN_EXACT_MODEL_OUTPUT_WIDTH=16 $(PYPATH) $(PYTHON) test_gen_exact.py
+
+# Append an RTL bit-exact record (400 frames of the spec's vector sets) for each
+# evidence configuration (issue #322). Appends on every run; not in `all`.
+RECORD_PARAMS ?= fft64 fft256.w12 fft256.w18
+gen-exact-record:
+	@for p in $(RECORD_PARAMS); do \
+	  env GEN_EXACT_PARAMS=../rtl/params/$$p.params GEN_EXACT_RECORD=../measurements/rtl-exact.json \
+	    $(PYPATH) $(PYTHON) test_gen_exact.py || exit 1; done
 
 # Generator unit tests (rtl/gen/tests/test_gen.py): regen byte-determinism,
 # committed rtl/generated == fresh regen from rtl/params/fft256.params, SPDX

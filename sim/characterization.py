@@ -26,12 +26,16 @@ from pathlib import Path
 from typing import Any
 
 from rtl.gen import params as generator_params
+from sim.records import sqnr_thresholds
 from sim.schedule_candidates import CANDIDATES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = Path("measurements") / "fft-characterization.md"
 SCHEDULE_SWEEP_SOURCE = "measurements/schedule-sweep.json"
 CANDIDATE_SOURCE = "measurements/fft256-candidate.json"
+RTL_EXACT_SOURCE = "measurements/rtl-exact.json"
+# The spec's non-target sample widths, each recorded at the 256-point size.
+OTHER_WIDTHS: tuple[tuple[int, str], ...] = ((12, "fallback"), (18, "stretch"))
 SPEC_VECTOR_SETS: tuple[str, ...] = ("random50", "random70", "tone50", "tone90")
 SIGNOFF_CORNERS: tuple[str, ...] = ("ss_100C_1v60", "tt_025C_1v80", "ff_n40C_1v95")
 TARGET_CLOCK_PERIOD_NS = 20.0
@@ -62,7 +66,6 @@ RTL_EXACT_REF = (
 _SUPERSESSION_ROW_RE = re.compile(
     r"^\|\s*`([^`]+)`\s*\|\s*`([0-9a-f]{64})`\s*\|\s*`([0-9a-f]{64})`\s*\|$"
 )
-_SQNR_THRESHOLD_RE = re.compile(r"(\d+(?:\.\d+)?)\s*dB\s+at\s+(\d+)-bit")
 _RUNNER_UP_PARAMS_RE = re.compile(
     r"(?P<base>\S+) with the stage_widths line replaced by "
     r"stage_widths=(?P<widths>[0-9]+(?:,[0-9]+)*) "
@@ -614,15 +617,6 @@ def _score_sets(
     )
 
 
-def _extract_sqnr_thresholds(spec_rows: dict[str, dict[str, str]]) -> dict[int, float]:
-    row = spec_rows.get("sqnr-vs-double-precision", {})
-    thresholds: dict[int, float] = {}
-    for col in ("target", "fallback", "stretch"):
-        for m in _SQNR_THRESHOLD_RE.finditer(row.get(col, "")):
-            thresholds[int(m.group(2))] = float(m.group(1))
-    return thresholds
-
-
 def _evaluate_threshold(
     worst_sqnr: SqnrValue,
     output_width: int | None,
@@ -748,8 +742,11 @@ def _ingest_model_sizes(
         obs_sw = rec.get("stage_widths")
         observed_cfg = ConfigKey(
             size=_parse_int(rec.get("size")),
-            input_width=expected_cfg.input_width,
-            output_width=expected_cfg.output_width,
+            # Records older than the width fields carry neither.
+            input_width=_parse_int(rec.get("input_width", expected_cfg.input_width)),
+            output_width=_parse_int(
+                rec.get("output_width", expected_cfg.output_width)
+            ),
             stage_widths=tuple(int(w) for w in obs_sw)
             if isinstance(obs_sw, list)
             else None,
@@ -763,13 +760,17 @@ def _ingest_model_sizes(
                 )
             )
             continue
+        label = "placeholder (1 bit/stage)"
         note = "placeholder 1 bit/stage schedule (not selected by 0006)"
+        if expected_cfg.output_width != 16:
+            label = "evidence config (1 bit/stage)"
+            note = "evidence configuration, not a selected design"
         if expected_cfg.size == 1024 and expected_cfg.output_width == 16:
             note += "; stretch size paired with 16-bit target width"
         model_entries.append(
             _make_model_entry(
                 config=expected_cfg,
-                schedule_label="placeholder (1 bit/stage)",
+                schedule_label=label,
                 source_path=rel,
                 locator=locator,
                 date_utc=date_utc,
@@ -1765,6 +1766,127 @@ def _ingest_sta_reports(
             )
 
 
+def _ingest_rtl_exact(
+    root: Path,
+    hash_map: dict[tuple[str, str], str],
+    auth_cache: dict[tuple[str, str], ParamAuth],
+    rtl_entries: list[RtlEntry],
+    missing_sources: list[MissingSource],
+    rejections: list[RejectedRecord],
+) -> None:
+    rel = RTL_EXACT_SOURCE
+    data = _load_json_optional(
+        root,
+        rel,
+        "64-point 16-bit and 256-point 12/18-bit RTL bit-exact records",
+        missing_sources,
+    )
+    if data is None:
+        return
+    for idx, rec in enumerate(data.get("records", [])):
+        date_utc = rec.get("date_utc", "unknown")
+        locator = f"records[{idx}] ({date_utc})"
+        source_id = f"{rel}#{locator}"
+        param_file = rec.get("parameter_file", "")
+        param_sha = rec.get("parameter_file_sha256", "")
+        auth = authenticate_param_file(
+            root, param_file, param_sha, hash_map, auth_cache
+        )
+        if auth.params is None:
+            rejections.append(
+                RejectedRecord(
+                    source_id,
+                    f"parameter file `{param_file}`",
+                    f"sha256 `{_short_sha(param_sha)}`",
+                    auth.note,
+                )
+            )
+            continue
+        expected_cfg = _config_from_params(auth.params)
+        obs_sw = rec.get("stage_widths")
+        observed_cfg = ConfigKey(
+            size=_parse_int(rec.get("size")),
+            input_width=_parse_int(rec.get("input_width")),
+            output_width=_parse_int(rec.get("output_width")),
+            stage_widths=tuple(int(w) for w in obs_sw)
+            if isinstance(obs_sw, list)
+            else None,
+            twiddle_width=_parse_int(rec.get("twiddle_width")),
+        )
+        err = check_config_match(observed_cfg, expected_cfg, source_id)
+        if err is not None:
+            rejections.append(
+                RejectedRecord(
+                    source_id, expected_cfg.summary(), observed_cfg.summary(), err
+                )
+            )
+            continue
+        stimulus = rec.get("stimulus") or {}
+        sets = ", ".join(
+            f"`{name}` ({d.get('frames')} frames, "
+            + (
+                f"seeds {min(d['seeds'])}..{max(d['seeds'])})"
+                if d.get("seeds")
+                else f"seed {d.get('seed', 'missing')})"
+            )
+            for name, d in (stimulus.get("sets") or {}).items()
+        )
+        bit_exact = rec.get("bit_exact")
+        if bit_exact is True:
+            status_note = "PASS (simulated RTL bit-exact, provisional spec)"
+        elif bit_exact is False:
+            status_note = f"FAIL (first mismatch: {rec.get('first_mismatch')})"
+        else:
+            status_note = "unknown (bit-exact flag missing)"
+        rtl_entries.append(
+            RtlEntry(
+                config=expected_cfg,
+                schedule_label="evidence record (1 bit/stage)",
+                source_path=rel,
+                locator=locator,
+                date_utc=date_utc,
+                design_revision=_format_revision(rec.get("generator")),
+                recorded_param_file=param_file,
+                recorded_param_sha256=param_sha,
+                param_auth_status=auth.status,
+                input_set_desc=(
+                    f"{sets or 'missing'}, stimulus sha256 "
+                    f"`{_short_sha(stimulus.get('sha256'))}`"
+                ),
+                samples=_parse_int(rec.get("samples")),
+                mismatches=_parse_int(rec.get("mismatches")),
+                bit_exact=bit_exact if isinstance(bit_exact, bool) else None,
+                first_valid_cycle=None,
+                status_note=status_note,
+            )
+        )
+
+
+def _width_gaps(report: CharacterizationReport) -> list[str]:
+    """What the 12/18-bit rows still lack at 256 points, from the records."""
+    thresholds = sqnr_thresholds(report.spec_rows)
+    gaps = []
+    for width, role in OTHER_WIDTHS:
+
+        def at_width(e: ModelEntry | RtlEntry, width: int = width) -> bool:
+            c = e.config
+            return (c.size, c.input_width, c.output_width) == (256, width, width)
+
+        missing = []
+        if not any(at_width(e) and e.input_complete for e in report.model_entries):
+            missing.append("model")
+        if not any(at_width(e) and e.bit_exact is True for e in report.rtl_entries):
+            missing.append("bit-exact RTL")
+        if missing:
+            limit = thresholds.get(width)
+            bar = "" if limit is None else f" (>= {limit:.0f} dB)"
+            gaps.append(
+                f"{width}/{width}-bit {role}{bar} has no "
+                f"{' or '.join(missing)} record at 256 points"
+            )
+    return gaps
+
+
 def build_characterization(root: Path | str = REPO_ROOT) -> CharacterizationReport:
     root_path = Path(root)
     spec_path = root_path / "spec" / "fft-rows.json"
@@ -1772,7 +1894,7 @@ def build_characterization(root: Path | str = REPO_ROOT) -> CharacterizationRepo
         raise ValueError("missing required spec projection: spec/fft-rows.json")
     spec_doc = json.loads(spec_path.read_text(encoding="utf-8"))
     spec_rows = {row["id"]: row for row in spec_doc.get("rows", [])}
-    thresholds = _extract_sqnr_thresholds(spec_rows)
+    thresholds = sqnr_thresholds(spec_rows)
 
     missing_sources: list[MissingSource] = []
     rejections: list[RejectedRecord] = []
@@ -1842,6 +1964,14 @@ def build_characterization(root: Path | str = REPO_ROOT) -> CharacterizationRepo
         rtl_entries,
         overflow_range_entries,
         synth_entries,
+        missing_sources,
+        rejections,
+    )
+    _ingest_rtl_exact(
+        root_path,
+        hash_map,
+        auth_cache,
+        rtl_entries,
         missing_sources,
         rejections,
     )
@@ -1970,7 +2100,13 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
     if row_id == "input-output-width":
         mw = ", ".join(f"{w}b" for w in model_widths) or "missing"
         rw = ", ".join(f"{w}b" for w in rtl_widths) or "missing"
-        gap = "12/12-bit fallback (>= 40 dB) and 18/18-bit stretch (>= 70 dB) widths have zero model or RTL records"
+        gap = "; ".join(
+            _width_gaps(report)
+            or [
+                "12/18-bit model and RTL records exist at 256 points only (evidence configurations)"
+            ]
+        )
+        gap += "; no post-route evidence at any width"
         return f"model ({mw}); rtl pass ({rw}); post-route: missing", gap
 
     if row_id == "internal-growth-and-scaling":
@@ -2009,9 +2145,27 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
             )
             or "none"
         )
+        thresholds = sqnr_thresholds(report.spec_rows)
+        width_txt = []
+        for width, _ in OTHER_WIDTHS:
+            scored = [
+                e
+                for e in report.model_entries
+                if e.config.size == 256
+                and e.config.output_width == width
+                and e.input_complete
+            ]
+            if not scored:
+                width_txt.append(f"{width}-bit unmeasured")
+                continue
+            low = min(scored, key=lambda e: e.worst_sqnr.numeric_for_min())
+            width_txt.append(
+                f"256-pt {width}-bit worst model SQNR {low.worst_sqnr.format(with_unit=True)}"
+                + (f" vs >= {thresholds[width]:.0f} dB" if width in thresholds else "")
+            )
         return (
             f"model ({len(report.model_entries)} records, corner=N/A); rtl: bit-exact proxy only; post-route: missing",
-            f"Provisional thresholds (spec `{report.spec_status}`): {sel_txt}; below threshold: {fail_txt}; 12-bit/18-bit unmeasured",
+            f"Provisional thresholds (spec `{report.spec_status}`): {sel_txt}; below threshold: {fail_txt}; {'; '.join(width_txt)}",
         )
 
     if row_id == "overflow":
@@ -2184,7 +2338,12 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "overflow in `components` (`0` distinct from `missing`).\n"
         "- **Corner**: `N/A` (cornerless fixed-point model simulation; any `liberty_corner` field in a mixed "
         "smoke or candidate JSON record describes its synthesis leg only).\n"
-        "- **Provisional thresholds**: `>= 60 dB` at 16-bit output (`sqnr-vs-double-precision`), "
+        "- **Provisional thresholds**: "
+        + ", ".join(
+            f"`>= {db:.0f} dB` at {w}-bit"
+            for w, db in sorted(sqnr_thresholds(report.spec_rows).items())
+        )
+        + " output (`sqnr-vs-double-precision`), "
         "`0` overflow components on the four fixed spec sets (`overflow`). "
         "The worst SQNR is taken over the spec sets shown below."
     )
@@ -2268,6 +2427,11 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             "stretch size + stretch width (>= 70 dB provisional)",
         ),
     ):
+        if any(
+            str(e.config.size) == sz and e.config.format_widths() == width
+            for e in report.model_entries
+        ):
+            continue
         lines.append(
             f"| {sz} | {width} | `{sched}` | {tw} | {_clean_cell(desc)} | `model` | `N/A` | "
             "missing / missing | missing / missing | missing / missing | missing / missing | "
@@ -2355,6 +2519,11 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             "missing (no routed layout or SDF exists; `#17-20`)",
         ),
     ):
+        if stage == "rtl" and any(
+            str(e.config.size) == sz and e.config.format_widths() == width
+            for e in report.rtl_entries
+        ):
+            continue
         lines.append(
             f"| {sz} | {width} | `{sched}` | {tw} | {_clean_cell(label)} | `{stage}` | `N/A` | "
             f"missing | missing/missing | `missing` | missing | `unknown` | `missing` | none | {_clean_cell(note)} |"
@@ -2632,11 +2801,19 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "and the FIR (`fir-taps`, `fir-coefficient-width`, `fir-coefficient-load`, `fir-options`) and "
         "`control-interface` rows currently have no evidence."
     )
+    rtl_sizes = {e.config.size for e in report.rtl_entries if e.bit_exact is True}
+    size_gaps = []
+    for size, role in ((64, "fallback"), (1024, "stretch")):
+        lacks = ["selected schedule"]
+        if size not in rtl_sizes:
+            lacks.append("RTL bit-exact record")
+        if not any(e.config.size == size for e in report.overflow_range_entries):
+            lacks.append("amplitude overflow-range sweep")
+        size_gaps.append(f"`{size}`-point {role} lacks: {', '.join(lacks)}")
     lines.append(
-        "2. **Missing configuration and condition coverage**: `64`-point fallback and `1024`-point stretch "
-        "lack selected schedules, RTL bit-exact records, and amplitude overflow-range sweeps; `12`-bit fallback "
-        "(`>= 40 dB`) and `18`-bit stretch (`>= 70 dB`, needed for `1024`-point feasibility) have zero model or RTL "
-        f"records; {sweep_gap} in `measurements/`; "
+        "2. **Missing configuration and condition coverage**: "
+        + "; ".join(size_gaps + _width_gaps(report))
+        + f"; {sweep_gap} in `measurements/`; "
         f"historical failed evidence preserved: {rtl_fail_summary}; and `#159` owns the full "
         "`klt functional-verification` RTL and zero-delay gate-level reports."
     )
