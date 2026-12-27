@@ -5,9 +5,9 @@
   "tier": null,
   "t1_item_count": 11,
   "build_t1_item_count": 11,
-  "t1_met_count": 3,
+  "t1_met_count": 4,
   "unmet_reason_counts": {
-    "no_evidence": 7,
+    "no_evidence": 6,
     "not_applicable_spec_unratified": 1
   },
   "source_doc": "manifests/design-evidence-tiers.md",
@@ -209,10 +209,41 @@
       "partition": null,
       "text": "committed routed GDS/OASIS from place-and-route, reproducibly generated from the gate-level netlist (P&R script/flow committed, not a one-off hand edit). For the same full-custom sub-case, this item is satisfied instead by the Analog column's artifact: committed GDS/OASIS, reproducibly generated or with documented provenance \u2014 hand-drawn layout, not P&R output.",
       "notes": [],
-      "status": "unmet",
-      "reason": "no_evidence",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": {
+        "file": "manifests/item2-attestation.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 2,
+          "path": {
+            "path": "layout/out/fft256_stream.gds.gz",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf",
+          "input_verified": true,
+          "summary": "T1 item 2 (Layout): 3/3 attestation checks passed (klt signoff --attest)",
+          "source": "layout/out/fft256_stream.gds.gz",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": null,
+            "check_count": 3,
+            "passed_count": 3
+          },
+          "regeneration": {
+            "generator": "layout/verify.sh",
+            "regenerated_hash": "sha256:e2dc9a4642dfb8ebfb374a8f3a96e0b239f3da44156d09b5095be7299d7b21f5",
+            "executed_by_klt": false,
+            "hash_kind": "geometry"
+          }
+        }
+      }
     },
     {
       "tier": "T1",
@@ -341,29 +372,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-30.json",
+        "file": "manifests/item10-attestation-31.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:7af4befdaac8ba609a14fec2e8f8495b19760b74f66c04b1c3dea2c63abf9d5c",
+        "content_hash": "sha256:24a96691b87a3a3b0955ec525cba89f6b42c2332f861c5bd4aa9920d71eac0fe",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-30.json",
+            "path": "manifests/item10-inventory-31.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:7af4befdaac8ba609a14fec2e8f8495b19760b74f66c04b1c3dea2c63abf9d5c",
+          "content_hash": "sha256:24a96691b87a3a3b0955ec525cba89f6b42c2332f861c5bd4aa9920d71eac0fe",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-30.json",
+          "source": "manifests/item10-inventory-31.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-29.json and manifests/item10-attestation-29.json because verification/README.md documents the pipeline=4 coverage (#321)."
+            "description": "Supersedes manifests/item10-inventory-30.json and manifests/item10-attestation-30.json because signoff.yml re-attests item 2 from its committed stream and README.md records the routed layout (#17)."
           }
         }
       }

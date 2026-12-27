@@ -1,15 +1,85 @@
 #!/usr/bin/env bash
 # Route the item-1 netlist on the Spot batch fleet (one `heavy`-image job) and
-# collect the routed stream and the P&R response into layout/out/.
+# collect the routed stream, the P&R response and the as-built netlist into
+# layout/out/.
+#
+#   layout/run.sh                 submit, then block until the job ends
+#   layout/run.sh --submit-only   submit and exit at once; the stage directory
+#                                 is kept and its path printed
+#   layout/run.sh --attach DIR    wait for the job --submit-only launched from
+#                                 DIR, then collect
+#
+# The route can outlast a session, so a session that cannot wait it out
+# submits with the second form and a later one collects with the third.
+#
+#   FFT256_PNR_OUT=DIR            collect into DIR instead of layout/out
+#   FFT256_CAPACITY_WAIT_S=N      wait up to N seconds for fleet capacity at
+#                                 launch, overriding the request's
+#                                 batch.capacity_wait_s
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="$ROOT/layout/out"
-GDS="fft256_stream.gds"
+OUT="${FFT256_PNR_OUT:-$ROOT/layout/out}"
+TOP="fft256_stream"
+GDS="$TOP.gds.gz"
+ASBUILT="$TOP.asbuilt.v"
+MODE="${1:-}"
+STAGE=""
+CAPACITY_ARGS=()
+if [[ -n "${FFT256_CAPACITY_WAIT_S:-}" ]]; then
+    CAPACITY_ARGS=(--wait-for-capacity "$FFT256_CAPACITY_WAIT_S")
+fi
 
-if [[ -e "$OUT" && -n "$(ls -A "$OUT")" ]]; then
-    echo "error: $OUT is not empty; move the previous run aside first" >&2
-    exit 1
+usage() {
+    echo "usage: $0 [--submit-only | --attach STAGE_DIR]" >&2
+    exit 2
+}
+
+require_empty_out() {
+    if [[ -e "$OUT" && -n "$(ls -A "$OUT")" ]]; then
+        echo "error: $OUT is not empty; move the previous run aside first" >&2
+        exit 1
+    fi
+}
+
+collect() {
+    local run="$STAGE/.klt/place-and-route"
+    mkdir -p "$OUT"
+    # The stream as written is 139 MB, past GitHub's 100 MB per-file limit, so
+    # the committed form is the same stream gzip-compressed without a name or
+    # timestamp in the header; KLayout and klt read it directly.
+    cp "$run/$TOP.gds" "$OUT/$TOP.gds"
+    gzip -n "$OUT/$TOP.gds"
+    cp "$run/$TOP.v" "$OUT/$ASBUILT"
+    cp "$STAGE/response.json" "$OUT/pnr_response.json"
+    echo "gds: $OUT/$GDS"
+    echo "netlist: $OUT/$ASBUILT"
+    echo "response: $OUT/pnr_response.json"
+}
+
+case "$MODE" in
+    "") ;;
+    --submit-only) ;;
+    --attach)
+        [[ -n "${2:-}" ]] || usage
+        STAGE="${2%/}"
+        [[ -f "$STAGE/.klt/place-and-route/par-submit.json" ]] || {
+            echo "error: $STAGE/.klt/place-and-route/par-submit.json is missing; pass the stage directory --submit-only printed" >&2
+            exit 2
+        }
+        ;;
+    *) usage ;;
+esac
+require_empty_out
+
+if [[ "$MODE" == --attach ]]; then
+    cd "$STAGE"
+    klt place-and-route pnr_request.json --backend batch \
+        --attach .klt/place-and-route/par-submit.json \
+        --format json >"$STAGE/response.json"
+    collect
+    echo "stage: $STAGE (kept; its .klt/place-and-route/openroad-logs/ holds the engine logs)"
+    exit 0
 fi
 
 # The batch backend uploads the request's directory, so the netlist must sit
@@ -25,11 +95,16 @@ json.dump(req, open(sys.argv[2], "w"), indent=2)
 PY
 
 cd "$STAGE"
-klt place-and-route pnr_request.json --backend batch \
-    --format json >"$STAGE/response.json"
+if [[ "$MODE" == --submit-only ]]; then
+    klt place-and-route pnr_request.json --backend batch \
+        --submit-only "${CAPACITY_ARGS[@]}" --format json >"$STAGE/submit.json"
+    trap - EXIT
+    python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("job:", d["job_id"])' "$STAGE/submit.json"
+    echo "stage: $STAGE"
+    exit 0
+fi
 
-mkdir -p "$OUT"
-cp "$STAGE/.klt/place-and-route/$GDS" "$OUT/$GDS"
-cp "$STAGE/response.json" "$OUT/pnr_response.json"
-echo "gds: layout/out/$GDS"
-echo "response: layout/out/pnr_response.json"
+klt place-and-route pnr_request.json --backend batch \
+    "${CAPACITY_ARGS[@]}" --format json >"$STAGE/response.json"
+
+collect

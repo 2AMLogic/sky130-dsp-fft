@@ -33,6 +33,7 @@
     "clock_period_ns": 20.0
   },
   "seed": 1,
+  "threads": 16,
   "target_stage": "route",
   "portable_paths": true,
   "backend": "batch",

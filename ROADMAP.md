@@ -27,7 +27,8 @@ model in simulation, on the selected growth schedule (decision
 [0006](spec/decisions/0006-growth-schedule.md), ratified 2026-12-10 per
 [`spec/README.md`](spec/README.md)). The full spec is still **proposed, not
 ratified**; only the 256-point growth schedule (0006) and the Storage row's
-evidence (0007) are. There is no layout, no timing closure and no silicon.
+evidence (0007) are. There is a routed layout with no DRC/LVS signoff yet,
+no timing closure and no silicon.
 Evidenced on `main`:
 
 - **Generator and RTL.** Own radix-2^2 SDF generator in `rtl/gen/` (decisions
@@ -54,48 +55,50 @@ Evidenced on `main`:
   with 16-corner pre-route STA in [`timing/`](timing/README.md). The 50 MHz
   target is missed at every signoff corner on both; the binding corner is
   `ss_100C_1v60` at −427.975 ns worst setup slack, on the shared enable net.
-- **Layout flow, no layout.** `layout/pnr_request.json`, `run.sh` and
-  `verify.sh` are committed (PR #281); no routed GDS exists
-  ([`layout/README.md`](layout/README.md)).
+- **Layout, routed.** `layout/pnr_request.json`, `run.sh` and `verify.sh`
+  (PR #281) routed the netlist on 2026-12-27 as one Spot batch `heavy` job
+  (`klt-par-2b12740c307d`, 3,011 s of the profile's 7,200 s, 16 OpenROAD
+  threads): zero routing DRC violations, zero unrouted nets, `power.pdn:
+  true`. The stream (`out/fft256_stream.gds.gz`), the P&R response and the
+  as-built netlist are committed under `layout/out/`
+  ([`layout/README.md`](layout/README.md)). No DRC-deck, LVS, antenna or
+  timing-closure claim comes with it; the slow corner still misses 50 MHz.
 - **Characterization table.** `measurements/fft-characterization.md` (#296) is
   a provisional table derived from the committed records; it is not cited for
   item 8.
 
-T1 checklist, from the verdict of record, klt 0.10.0: **3 of 11 met**.
+T1 checklist, from the verdict of record, klt 0.10.0: **4 of 11 met**.
 Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 
 | # | Item | State | Where the work is |
 |---|---|---|---|
-| 1 | Design sources | met | `manifests/item1-attestation-8.json` |
-| 2 | Layout | unmet | #17, blocked (below) |
-| 3 | DRC clean | unmet | #18, behind #17 |
-| 4 | LVS clean | unmet | #19, behind #17 |
+| 1 | Design sources | met | `manifests/README.md` names the current pair |
+| 2 | Layout | met | `layout/out/`, attested in `manifests/README.md` (#17) |
+| 3 | DRC clean | unmet | #18, on the committed stream |
+| 4 | LVS clean | unmet | #19, on the committed stream and as-built netlist |
 | 5 | Full corner verification vs a ratified spec | unmet | #159 for the functional leg; pre-route STA exists and misses the target; needs a ratified spec |
 | 6 | Monte Carlo evidence | unmet (`not_applicable_spec_unratified`) | the not-statistical statement is committed and covers every spec row (`spec/fft-not-statistical.json`, #275); the reason clears only with spec ratification. Expected outcome with the current rows ratified: `not_applicable`, which passes the item and is never reported as `met` |
-| 7 | Post-layout verification | unmet | no issue; needs #17's routed netlist and SDF, then #159's request with `options.sdf` |
+| 7 | Post-layout verification | unmet | no issue; needs SDF from the committed route, then #159's request with `options.sdf` |
 | 8 | Characterization report | unmet | provisional table only (#296); needs items 5 and 7 |
-| 9 | Testbenches shipped | met | `manifests/item9-attestation-16.json` |
-| 10 | Repo hygiene | met | `manifests/item10-attestation-28.json` |
-| 11 | Power delivery (structural) | unmet | #20, behind #17 |
+| 9 | Testbenches shipped | met | `manifests/README.md` names the current pair |
+| 10 | Repo hygiene | met | `manifests/README.md` names the current pair |
+| 11 | Power delivery (structural) | unmet | #20, on the committed stream |
 
 The current attestation pair for each item is named in
 [`manifests/README.md`](manifests/README.md); cite it from there.
 
 ## Now
 
-Nothing is dispatchable: `WORK_PLAN.md` lists no ready issue, and both items
-in front are held on compute, not on design. They are the whole of "now".
+Nothing is dispatchable: `WORK_PLAN.md` lists no ready issue, and the items
+in front are held on a merge or on compute, not on design. They are the
+whole of "now".
 
-1. **#17 place-and-route** (item 2, `loom:very-important`). The flow is
-   committed and the 28 % floorplan closes global routing with zero overflow,
-   but the detailed route has not finished: locally it outran a builder
-   session, and the three batch submissions of 2026-12-10 never reached
-   OpenROAD, on a `heavy` runner then at klt 0.9.0 (one refused by the
-   version gate, two on an unrecognized `--threads`). No submission is
-   recorded since. Done when the routed GDS and its hash, and a P&R response
-   with `power.pdn: true`, are committed, `layout/verify.sh` re-runs the flow
-   and reproduces the committed stream's geometry digest, and item 2 reads
-   `met`.
+1. **#18, #19, #20** (items 3, 4 and 11), `loom:blocked` behind #17 until
+   its routed stream merges: one `klt` report each (DRC, LVS, ERC supply)
+   on the committed stream, cited in the manifest. The fleet friction #17
+   met is already on record: its first submit was refused `batch_no_capacity`
+   after the request's 600 s capacity wait, on a fleet at its shared
+   224-vCPU quota.
 2. **#159 gate-level functional verification** (toward items 5 and 7,
    `loom:important`). The request is committed; the report is a single
    zero-delay simulation of about two hours that no builder session has
@@ -104,10 +107,9 @@ in front are held on compute, not on design. They are the whole of "now".
 
 ## Next
 
-- **#18, #19, #20** (after #17): one `klt` report each (DRC, LVS, ERC supply),
-  cited in the manifest; items 3, 4 and 11 read `met`.
-- **Post-layout verification** (after #17 and #159): #159's request re-run on
-  the post-route netlist with SDF, for item 7. Not yet filed.
+- **Post-layout verification** (after #159): #159's request re-run on the
+  as-built netlist `layout/out/fft256_stream.asbuilt.v` with SDF, for item 7.
+  Not yet filed.
 - **Timing closure at 50 MHz.** Measured, not closed. `pipeline=3` brings the
   worst `datapath`-class setup slack at `ss_100C_1v60` from −9.826 ns
   (`pipeline=2`) to −1.366 ns, with three butterfly-stage paths still missing
@@ -157,20 +159,6 @@ in front are held on compute, not on design. They are the whole of "now".
 
 ## Blocked and waiting
 
-- **#17** is `loom:blocked`, parked on
-  [2am#9238](https://github.com/2AMLogic/2am/issues/9238) (still open) since
-  its 2026-12-10 submissions failed against a `heavy` runner at klt 0.9.0.
-  That hold stands as recorded. The executor is already chosen: #17's
-  2026-12-10 disposition selects the Spot batch OpenROAD executor, on the
-  `heavy` image. Those failures predate the `heavy` image baked on
-  2026-12-11 from a pin set at klt 0.10.0
-  ([2am#9640](https://github.com/2AMLogic/2am/issues/9640#issuecomment-7635351821));
-  the 2026-12-15 receipt on 2am#9238 covers the separate `sim` image. What is
-  outstanding is which `heavy` image a submission from `layout/run.sh`
-  actually selects, and whether a route with `threads` set completes inside
-  the profile's 7,200-second job ceiling. That a one-thread route would not
-  fit is an estimate from the local two-thread run (`layout/README.md`), not
-  a measured timeout. #18, #19 and #20 wait behind #17.
 - **#159** waits on a run slot longer than a builder session for
   `make -C verification fv-gatelevel` (builder note on the issue, 2026-11-23).
 - **Closing 50 MHz** no longer waits on klayout-tools#9737, which closed on
