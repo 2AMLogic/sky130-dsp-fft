@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
+# Reproducibility check: re-run the flow into a scratch directory and compare
+# the regenerated stream's geometry digest with the committed one. Forwards
+# --submit-only / --attach STAGE_DIR to run.sh, so the second batch job can
+# also be collected from a later session; the regenerated run is kept under
+# FFT256_PNR_VERIFY_DIR (default: a fixed name under $TMPDIR).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/layout/out"
-GDS="fft256_stream.gds"
+GDS="fft256_stream.gds.gz"
+SCRATCH="${FFT256_PNR_VERIFY_DIR:-${TMPDIR:-/tmp}/fft256-pnr-regenerated}"
 
 [[ -f "$OUT/$GDS" ]] || { echo "error: $OUT/$GDS is missing" >&2; exit 1; }
 
@@ -12,19 +18,16 @@ digest() {
         | python3 -c 'import json, sys; print(json.load(sys.stdin)["geometry_digest"])'
 }
 
+FFT256_PNR_OUT="$SCRATCH/run" "$ROOT/layout/run.sh" "$@"
+
+if [[ "${1:-}" == --submit-only ]]; then
+    echo "once that job ends, collect and compare it with: layout/verify.sh --attach STAGE_DIR"
+    exit 0
+fi
+
 COMMITTED="$(digest "$OUT/$GDS")"
-SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/fft256-pnr-regenerated.XXXXXX")"
-mv "$OUT" "$SCRATCH/committed"
-restore() {
-    [[ -d "$OUT" ]] && mv "$OUT" "$SCRATCH/run"
-    mv "$SCRATCH/committed" "$OUT"
-}
-trap restore EXIT
-
-"$ROOT/layout/run.sh"
-
-REGENERATED="$(digest "$OUT/$GDS")"
-sha256sum "$SCRATCH/committed/$GDS" "$OUT/$GDS"
+REGENERATED="$(digest "$SCRATCH/run/$GDS")"
+sha256sum "$OUT/$GDS" "$SCRATCH/run/$GDS"
 echo "committed geometry digest:   $COMMITTED"
 echo "regenerated geometry digest: $REGENERATED"
 echo "the regenerated run is kept in $SCRATCH/run"

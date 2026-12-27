@@ -28,7 +28,8 @@ streaming wrapper, a sky130 gate-level netlist ([`netlist/`](netlist/), [`synth/
 and a cocotb bench that checks the RTL bit-exactly against the reference
 model in simulation. The 256-point smoke simulation meets the SQNR target on
 the selected schedule ([`measurements/fft256-smoke.json`](measurements/fft256-smoke.json)).
-There is no layout, no timing closure and no silicon.
+There is a routed layout with no DRC/LVS signoff yet, no timing closure and
+no silicon.
 
 **T1 status.** Graded by `klt signoff`, not restated here: see the verdict of
 record [`manifests/sky130-dsp-fft.signoff.json`](manifests/sky130-dsp-fft.signoff.json)
@@ -95,7 +96,8 @@ RTL bit-exact against the reference model → numerics meet the SQNR target
 → layout DRC/LVS-clean → timing closed across corners → shuttle seat →
 measured silicon. **The generated RTL matches the model bit-exactly in simulation
 on the selected 256-point schedule (0006). The full spec remains proposed.
-Layout is on hold (#17), with timing closure and silicon still ahead.**
+The 256-point block is routed (#17); DRC/LVS-clean layout, timing closure
+and silicon are still ahead.**
 
 ## Repo layout
 
@@ -107,7 +109,7 @@ sim/           numerics: reference model, SQNR sweeps, scaling studies
 netlist/       sky130_fd_sc_hd gate-level netlist of the generated FFT
 synth/         synthesis results for that netlist
 manifests/     signoff verdict of record and item attestations
-layout/        GDS + DRC/LVS reports (klayout-tools driven); none yet, held (#17)
+layout/        routed GDS + P&R response (klayout-tools driven); DRC/LVS reports to come
 measurements/  simulated records (overflow range, smoke, synthesis);
                silicon characterization still to come
 ```

@@ -31,16 +31,17 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-30.json`, generated from
-`item10-inventory-30.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-31.json`, generated from
+`item10-inventory-31.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
 points at this section instead of naming a file, so it does not go stale at the
 next supersession, and `.github/workflows/signoff.yml` copies no pair either:
 its re-attest step reads each attestation's path from `sky130-dsp-fft.json`'s
-`evidence` map and the inventory path from that attestation's own `source`, so
-a supersession of item 9 or item 10 edits the manifest and not the workflow.
+`evidence` map and the inventory path from that attestation's own `source`
+(and item 2's stream from its attestation's `provenance.input.path`), so a
+supersession of item 2, 9 or 10 edits the manifest and not the workflow.
 
 A superseding inventory's `description` names only the pair it supersedes and
 why. Earlier history stays in the superseded files (kept unchanged) and reads
@@ -53,12 +54,20 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-30.json \
-    -o manifests/item10-attestation-30.json
+    --inventory manifests/item10-inventory-31.json \
+    -o manifests/item10-attestation-31.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-30.json \
-    --check manifests/item10-attestation-30.json
+    --inventory manifests/item10-inventory-31.json \
+    --check manifests/item10-attestation-31.json
 ```
+
+Item 10's `checks[]` run at mint time and gate the envelope. When the edit
+that forces a supersession cannot change their result (a `README.md` or
+workflow wording change, as for `-31`), the pair is refreshed with
+`--skip-local-only` instead: copy the committed attestation to the new name
+first, then run the `-o` form above with the flag. It recomputes every pinned
+hash and carries the `local_only` outcomes the committed envelope vouches
+for; `rtl-ci.yml` still runs those commands on the pull request.
 
 `klt signoff --manifest` exits `3` when at least one T1 item is `unmet` (a
 valid, clean run) and `0` when every item is `met`. Any change that affects
@@ -86,8 +95,36 @@ change without a regenerated record fails the build.
 
 Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 `t1_item_count` and `t1_met_count` there are the authority, not this paragraph
-(today: 11 items, 3 `met` — items 1, 9 and 10 — and 8 `unmet`, each with a
-stated reason in the same record).
+(today: 11 items, 4 `met` — items 1, 2, 9 and 10 — and 7 `unmet`, each with
+a stated reason in the same record).
+
+Item 2 is cited from `item2-attestation.json`, minted from the committed
+routed stream `layout/out/fft256_stream.gds.gz` (see `layout/README.md`) with
+the grading pin, so the 0.10.0 CI install can re-check it. It is the
+`--attest 2 --input` form: the stream itself is the artifact, and the three
+built-in checks (`stream_readable`, `top_cell_non_empty`, `dbu_on_grid`) are
+re-run on re-attest; `signoff.yml` reads the stream's path from the
+attestation's own `provenance.input.path`, as it reads the other items'
+inventory paths from their `source`. Its `provenance.regeneration` block is the
+reproducibility claim: the generator is `layout/verify.sh`, and
+`regenerated_hash` is the geometry digest (`--hash-kind geometry`, the
+timestamp-independent `klt stats --geometry-digest` value) that a second
+batch run of the flow reproduced. The grader compares that digest with the
+committed stream's own and reports a difference as `stale_artifact`. A
+`klt place-and-route` response is deliberately not cited for item 2: klt's
+grader accepts that kind for item 11 only, since a response passes on
+`status == "ok"` alone.
+
+```console
+uvx --from "klayout-tools==0.10.0" klt signoff --attest 2 \
+    --input layout/out/fft256_stream.gds.gz \
+    --generator "layout/verify.sh" \
+    --regenerated-hash sha256:<geometry digest> --hash-kind geometry \
+    -o manifests/item2-attestation.json
+uvx --from "klayout-tools==0.10.0" klt signoff --attest 2 \
+    --input layout/out/fft256_stream.gds.gz \
+    --check manifests/item2-attestation.json
+```
 
 Item 1 is cited from `item1-attestation-9.json`, generated from
 `item1-inventory-9.json` (RTL generator, parameter file, generated RTL,
