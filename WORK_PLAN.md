@@ -4,7 +4,7 @@ Prioritized roadmap from current GitHub label state.
 Maintained by the Guide triage role; the region between the markers is generated.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-25T17:34:52Z (snapshot; compare against live labels)_
+_Generated: 2026-12-27T06:42:17Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -15,17 +15,15 @@ _None._
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT
+_None._
 
 ## Important
 
 `loom:important`; taken before unlabelled work.
 
-- **#18**: T1 item 3 (DRC clean): klt drc on the routed FFT GDS with coverage disclosed *(held)*
-- **#19**: T1 item 4 (LVS clean): klt lvs of the routed FFT vs the gate-level netlist *(held)*
+- **#18**: T1 item 3 (DRC clean): klt drc on the routed FFT GDS with coverage disclosed
 - **#20**: T1 item 11 (power delivery): klt erc supply spec and PDN evidence for the routed FFT *(held)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(held)*
-- **#321**: Generator: register the butterfly-stage phase controls that still miss 20 ns with pipeline=3
 
 ## Ready
 
@@ -43,33 +41,31 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#313**: Remove the --verify-sqnr mode from sim/characterization.py and keep the independent SQNR check as a test
-- **#321**: Generator: register the butterfly-stage phase controls that still miss 20 ns with pipeline=3
+- **#18**: T1 item 3 (DRC clean): klt drc on the routed FFT GDS with coverage disclosed
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#327**: chore(loom): resync installed Loom to v0.20.184
-- **#328**: feat(rtl): register the butterfly-stage controls at pipeline=4
+_None._
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#326**: sim: remove --verify-sqnr mode, keep the independent SQNR check as a test — closes #313
+_None._
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#17**: T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT *(curated)*
+- **#18**: T1 item 3 (DRC clean): klt drc on the routed FFT GDS with coverage disclosed *(curated)*
+- **#19**: T1 item 4 (LVS clean): klt lvs of the routed FFT vs the gate-level netlist *(curated)*
 - **#159**: Produce a klt functional-verification report for the bit-exact FFT suite, on RTL and on the committed gate-level netlist (toward T1 items 5 and 7) *(curated)* *(held)*
-- **#321**: Generator: register the butterfly-stage phase controls that still miss 20 ns with pipeline=3 *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#332**: Lint the FFT wrapper against the generated core and remove the port stub *(hermit)* *(held)*
 
 ## Epics
 
@@ -80,14 +76,14 @@ _None._
 | Bucket | Count |
 |------|-------|
 | Operator merge-risk holds | 0 |
-| Very important | 1 |
-| Important | 5 |
+| Very important | 0 |
+| Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 2 |
-| PRs awaiting review | 2 |
-| Approved PRs awaiting merge | 1 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 0 |
 | Curated | 3 |
-| Architect / Hermit proposals | 0 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
