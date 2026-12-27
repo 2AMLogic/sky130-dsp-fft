@@ -56,9 +56,10 @@ the routed as-built netlist, not the item-1 synthesized netlist: CTS buffers,
 the stream, so the pre-CTS netlist would mismatch by construction.
 
 `pin_set_difference.layout_only_pins_count` is 64,492: the layout side
-promotes every DEF-named net to a top-level pin, the reference declares 72
-ports, and `strict_top_level_pin_count` is off (the default), so the extra
-layout pins are disclosed and do not fail the compare.
+reports that many top-level pins the reference does not declare (the list is
+headed by the CTS `clknet_*` nets the DEF names), and
+`strict_top_level_pin_count` is off (the default), so they are disclosed and
+do not fail the compare.
 
 ## Warning-severity mismatches
 
