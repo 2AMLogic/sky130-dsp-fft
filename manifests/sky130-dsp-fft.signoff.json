@@ -385,29 +385,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-31.json",
+        "file": "manifests/item10-attestation-32.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:24a96691b87a3a3b0955ec525cba89f6b42c2332f861c5bd4aa9920d71eac0fe",
+        "content_hash": "sha256:854df704226728afa8d59b3c76ecf6707171923122ed8a534413b1c3d42fc97e",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-31.json",
+            "path": "manifests/item10-inventory-32.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:24a96691b87a3a3b0955ec525cba89f6b42c2332f861c5bd4aa9920d71eac0fe",
+          "content_hash": "sha256:854df704226728afa8d59b3c76ecf6707171923122ed8a534413b1c3d42fc97e",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-31.json",
+          "source": "manifests/item10-inventory-32.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-30.json and manifests/item10-attestation-30.json because signoff.yml re-attests item 2 from its committed stream and README.md records the routed layout (#17)."
+            "description": "Supersedes manifests/item10-inventory-31.json and manifests/item10-attestation-31.json because signoff.yml binds the item-3 DRC report to the committed stream (#18)."
           }
         }
       }

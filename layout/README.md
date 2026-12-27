@@ -41,6 +41,7 @@ minutes of detailed routing (below).
 | [`drc.sh`](drc.sh) | runs that request with `klt drc --backend batch` and collects `drc-report.json`; `drc.sh --check` re-hashes the stream and the deck the committed report names |
 | [`drc-rule-categories.txt`](drc-rule-categories.txt) | the 145 rule categories the deck declares on an empty layout (`klt drc --list-rule-categories`), the exact set the run asserts |
 | [`drc-negctl.py`](drc-negctl.py) / [`drc-negctl.gds`](drc-negctl.gds) | the negative control the deck must flag first: three met1 shapes, one 0.10 µm wide (`m1.1`) and two 0.10 µm apart (`m1.2`) |
+| [`drc-uncovered-layers.py`](drc-uncovered-layers.py) | lists the drawn layer/datatype pairs the deck never reads |
 | [`drc-report.json`](drc-report.json) | the committed `klt drc` report, cited for item 3 |
 
 Only `out/fft256_stream.gds.gz`, `out/fft256_stream.asbuilt.v`,
@@ -160,7 +161,10 @@ fleet as job `klt-drc-9c22096f75aa` (2,098 s on an `m6i.4xlarge` Spot
 instance): **`status: clean`, 0 violations over the deck's 145 rule
 categories**, the negative control flagged first (`m1.1: 1`, `m1.2: 1`),
 the deck pinned by content hash. The report is committed as
-`drc-report.json`; `layout/drc.sh --check` re-hashes its inputs.
+`drc-report.json`; `layout/drc.sh --check` re-hashes its inputs. `drc.sh`
+runs the klt client that submitted the job, pinned by commit
+(`0.10.14.dev156+g850f437d96a1`) and fetched with `uvx`; the released 0.10.0
+client rejects the request's `omit_deck_output` and `portable_paths` fields.
 
 **Engine.** `--engine klayout`, the PDK-native deck, not the curated
 `--deck sky130` rule table. The curated engine flattens every rule against
@@ -213,6 +217,31 @@ set on this stream, no category missing or unexpected. Without that
 assertion a zero-finding native run is `coverage_unknown`, never `clean`.
 `coverage.rules_checked` lists all 145.
 
+**Layers the deck does not read.** The empty
+`layers_in_stream_without_rules` above does not mean every drawn layer is
+read. Five layer/datatype pairs with geometry in the routed hierarchy are named
+by no `input`/`polygons` selector in `sky130A.lydrc`, so nothing on them was
+checked (names from the PDK's `sky130A.lyp`):
+
+| Pair | Name | Purpose | Where |
+|---|---|---|---|
+| `235/4` | `prBoundary.boundary` | die boundary | the top cell |
+| `236/0` | `boundary` | cell boundary | standard cells |
+| `64/16` | `nwell.pin` | pin marker | standard cells |
+| `122/16` | `pwell.pin` | pin marker | standard cells |
+| `66/15` | `poly.short` | marks poly as a short, for extraction | `sky130_fd_sc_hd__conb_1` |
+
+[`drc-uncovered-layers.py`](drc-uncovered-layers.py) reproduces the list from
+the deck and the committed stream (it needs the `klayout` module). It counts
+geometry, not text labels, and a pair that the deck does select is not thereby
+the subject of a rule; the rules are the 145 categories.
+
+```console
+python3 layout/drc-uncovered-layers.py \
+    "$PDK_ROOT/sky130A/libs.tech/klayout/drc/sky130A.lydrc" \
+    layout/out/fft256_stream.gds.gz fft256_stream
+```
+
 **Negative control.** [`drc-negctl.gds`](drc-negctl.gds), written by
 [`drc-negctl.py`](drc-negctl.py) without a timestamp so it re-generates
 byte-identically (`sha256:1389ac06…`), ran first under the same deck and
@@ -224,12 +253,13 @@ request requires of it.
 the report names and compares them with `provenance.input.content_hash`
 (`sha256:d886470a…`, the item-2 stream) and `provenance.deck.content_hash`:
 `status: match`. The manifest pins item 3 to the same stream hash and
-declares the three coverage fields, and `require_coverage_disclosure` makes
+declares the three coverage fields, `signoff.yml` fails when the report's
+input hash is not the committed stream's, and `require_coverage_disclosure` makes
 `klt signoff` grade the declaration against the report. One field is
 weaker than the other items': `file` is `{"path": null, "scope": "external"}`
 on every batch report (the runner's tree is not a checkout), so the
 grader's `input_verified` is `null` for item 3 and the hash is checked by
-`drc.sh --check` and by item 2's attestation of the same stream instead.
+`signoff.yml` and `drc.sh --check` instead.
 
 **Not claimed.** The deck has no density rule and the flow inserts no metal
 fill, so density is unchecked, not clean. Antenna is unchecked here too;

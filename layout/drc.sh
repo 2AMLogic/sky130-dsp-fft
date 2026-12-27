@@ -6,6 +6,10 @@ REQUEST="$ROOT/layout/drc-request.json"
 REPORT="$ROOT/layout/drc-report.json"
 STREAM="$ROOT/layout/out/fft256_stream.gds.gz"
 MODE="${1:-}"
+# The client that produced the committed report. The released 0.10.0 client
+# rejects the request's `omit_deck_output` and `portable_paths` fields.
+KLT_REV=850f437d96a1011726072993f0ee7bde29f06bc7
+KLT=(uvx --from "git+https://github.com/2AMLogic/klayout-tools@$KLT_REV" klt)
 BATCH_TIMEOUT_S=3400
 CAPACITY_ARGS=()
 if [[ -n "${FFT256_DRC_CAPACITY_WAIT_S:-}" ]]; then
@@ -30,13 +34,13 @@ case "$MODE" in
 esac
 
 if [[ "$MODE" == --check ]]; then
-    klt drc "$STREAM" --check "$REPORT" --format text
+    "${KLT[@]}" drc "$STREAM" --check "$REPORT" --format text
     exit
 fi
 
 [[ -f "$STREAM" ]] || { echo "error: $STREAM is missing" >&2; exit 1; }
 rc=0
-klt drc "$REQUEST" --backend batch --batch-root "$ROOT/layout" \
+"${KLT[@]}" drc "$REQUEST" --backend batch --batch-root "$ROOT/layout" \
     "${CAPACITY_ARGS[@]}" "${TIMEOUT_ARGS[@]}" --format text >/dev/null || rc=$?
 case "$rc" in
     0|3|4) exit "$rc" ;;
