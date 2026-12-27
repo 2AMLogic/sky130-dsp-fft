@@ -1,6 +1,7 @@
 {
   "block": "sky130-dsp-fft",
   "kind": "digital",
+  "require_coverage_disclosure": true,
   "evidence": {
     "1": {
       "file": "manifests/item1-attestation-9.json",
@@ -9,6 +10,15 @@
     "2": {
       "file": "manifests/item2-attestation.json",
       "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf"
+    },
+    "3": {
+      "file": "layout/drc-report.json",
+      "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf",
+      "coverage_disclosed": {
+        "layers_in_stream_without_rules": [],
+        "rules_skipped": [],
+        "deck_scope": []
+      }
     },
     "4": {
       "file": "lvs/fft256_stream.lvs.report.json.gz",
@@ -19,8 +29,8 @@
       "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf"
     },
     "10": {
-      "file": "manifests/item10-attestation-31.json",
-      "content_hash": "sha256:24a96691b87a3a3b0955ec525cba89f6b42c2332f861c5bd4aa9920d71eac0fe"
+      "file": "manifests/item10-attestation-33.json",
+      "content_hash": "sha256:596c54351298efc20a8e81c1188246c46f9bfc44f8852d79178c2822b9b70695"
     },
     "6.digital": {
       "not_applicable": {

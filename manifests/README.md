@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-31.json`, generated from
-`item10-inventory-31.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-33.json`, generated from
+`item10-inventory-33.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -54,16 +54,16 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-31.json \
-    -o manifests/item10-attestation-31.json
+    --inventory manifests/item10-inventory-33.json \
+    -o manifests/item10-attestation-33.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-31.json \
-    --check manifests/item10-attestation-31.json
+    --inventory manifests/item10-inventory-33.json \
+    --check manifests/item10-attestation-33.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit
 that forces a supersession cannot change their result (a `README.md` or
-workflow wording change, as for `-31`), the pair is refreshed with
+workflow wording change, as for `-33`), the pair is refreshed with
 `--skip-local-only` instead: copy the committed attestation to the new name
 first, then run the `-o` form above with the flag. It recomputes every pinned
 hash and carries the `local_only` outcomes the committed envelope vouches
@@ -93,26 +93,54 @@ change without a regenerated record fails the build.
 
 ## Current verdict
 
-Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
-`t1_item_count` and `t1_met_count` there are the authority, not this paragraph
-(today: 11 items, 5 `met` — items 1, 2, 4, 9 and 10 — and 6 `unmet`, each
-a stated reason in the same record).
+The block has `tier: null`. The verdict of record grades items 1, 2, 3, 4,
+9 and 10 as `met` (6 of 11) and gives a reason for each of the five `unmet`
+items.
 
-Item 4 is cited from `lvs/fft256_stream.lvs.report.json.gz`, the `klt lvs`
-report of the routed stream against its as-built gate-level netlist
-(`reference.form: "gate-level-verilog"`, issue #19; see
-[`lvs/README.md`](../lvs/README.md) for the request, the scope of the claim
-and its warning-severity entries). It is the one cited item that is a `klt`
-check envelope rather than an attestation: the manifest pins the **layout
-input's** SHA-256 (`provenance.input.content_hash`, the committed stream's
-`d886470a…`), which the grader re-hashes against `layout.path` and reports
-as `citation.input_verified`; the verdicts (`status`, the engine,
-`power_connectivity.status`) it reads from the report itself. Freshness is by
-re-hash (`./lvs/run.sh --check`, exit 0 while the stream, the reference, the
-library pin-order source and the deck still match the report) and by re-run
-(`./lvs/run.sh`, about 27 minutes). The report was produced by the klt build
-its `provenance.klt_reinstall_spec` names, not by the 0.10.0 grading pin
-(`lvs/README.md` says why); grading it needs only 0.10.0.
+Item 3 is cited from `layout/drc-report.json`, the `klt drc` report of the
+same stream against the sky130A PDK's own `sky130A.lydrc` at the pinned
+revision (job `klt-drc-9c22096f75aa`; `layout/README.md` has the run, the
+engine choice and what the report does not cover). The manifest pins it to
+the stream's hash and carries `coverage_disclosed`, the claim's own
+quotation of the report's three coverage fields; `require_coverage_disclosure`
+makes the grader compare the two set-wise, so a report whose coverage moves
+from what this file declares grades `unmet` / `coverage_undisclosed` instead
+of `met`. Those three fields are empty lists for every `--engine klayout`
+report by construction, which is why the real scope, the deck's 145 rule
+categories with FEOL off, is stated in `layout/README.md` and not read from
+them. `file` is `scope: "external"` on a batch report, so the citation's
+`input_verified` is `null`; `signoff.yml` instead fails when the report's
+input hash differs from the committed stream's, and `layout/drc.sh --check`
+re-hashes the stream and the deck.
+
+```console
+layout/drc.sh                                    # re-run on the fleet; rewrites the report
+layout/drc.sh --check                            # re-hash stream and deck against the report
+uvx --from "klayout-tools==0.10.0" klt signoff \
+    --manifest manifests/sky130-dsp-fft.json \
+    --tiers-doc manifests/design-evidence-tiers.md \
+    --format json > manifests/sky130-dsp-fft.signoff.json
+```
+
+A new report needs its three coverage fields copied into `coverage_disclosed`
+before the record is regenerated. `drc.sh` fetches its own pinned klt client
+with `uvx`; the 0.10.0 grader is not the client that submits the job. `drc.sh
+--check` is not in `signoff.yml`: placing
+the report's `$PDK_ROOT/` deck token needs a sky130A install the runner does
+not have, and the grader reads the deck drift as `unverifiable` there.
+
+Item 4 cites `lvs/fft256_stream.lvs.report.json.gz`. The routed stream
+matches its as-built gate-level netlist in the signal comparison, and the
+power/ground pin check also reports `match`. The manifest pins the stream's
+SHA-256 (`provenance.input.content_hash`). The grader re-hashes the stream
+and records `citation.input_verified: true`.
+[The LVS documentation](../lvs/README.md) lists the five warning-severity
+entries and the scope of the comparison.
+
+`./lvs/run.sh --check` re-hashes the stream, as-built netlist, library
+pin-order source and deck. The script uses the klt build recorded in
+`provenance.klt_reinstall_spec`. A fresh comparison takes about 27 minutes.
+The signoff grader uses the released 0.10.0 pin.
 
 ```console
 ./lvs/run.sh --check        # klt lvs --check lvs/fft256_stream.lvs.report.json.gz
