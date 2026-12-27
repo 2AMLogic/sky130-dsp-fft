@@ -9,8 +9,23 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-27
+
+- **PR #333**: feat(layout): route the 256-point FFT on the batch fleet, commit the stream, cite item 2
+- **Issue #17** (closed): T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT
+
+### 2026-12-26
+
+- **PR #331**: chore(loom): resync installed Loom to v0.20.187
+- **PR #330**: chore(loom): resync installed Loom to v0.20.186
+
 ### 2026-12-25
 
+- **PR #327**: chore(loom): resync installed Loom to v0.20.184
+- **PR #328**: feat(rtl): register the butterfly-stage controls at pipeline=4
+- **PR #326**: sim: remove --verify-sqnr mode, keep the independent SQNR check as a test
+- **Issue #321** (closed): Generator: register the butterfly-stage phase controls that still miss 20 ns with pipeline=3
+- **Issue #313** (closed): Remove the --verify-sqnr mode from sim/characterization.py and keep the independent SQNR check as a test
 - **PR #324**: Record model SQNR and bit-exact RTL evidence for 64-point, 12-bit and 18-bit configurations
 - **PR #325**: docs(timing): preplacement_repair trial on the 20 ns netlist (equivalence inconclusive)
 - **Issue #322** (closed): Record model SQNR and bit-exact RTL evidence for the 64-point, 12-bit and 18-bit configurations
