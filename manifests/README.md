@@ -95,8 +95,37 @@ change without a regenerated record fails the build.
 
 Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 `t1_item_count` and `t1_met_count` there are the authority, not this paragraph
-(today: 11 items, 4 `met` — items 1, 2, 9 and 10 — and 7 `unmet`, each with
+(today: 11 items, 5 `met` — items 1, 2, 3, 9 and 10 — and 6 `unmet`, each with
 a stated reason in the same record).
+
+Item 3 is cited from `layout/drc-report.json`, the `klt drc` report of the
+same stream against the sky130A PDK's own `sky130A.lydrc` at the pinned
+revision (job `klt-drc-9c22096f75aa`; `layout/README.md` has the run, the
+engine choice and what the report does not cover). The manifest pins it to
+the stream's hash and carries `coverage_disclosed`, the claim's own
+quotation of the report's three coverage fields; `require_coverage_disclosure`
+makes the grader compare the two set-wise, so a report whose coverage moves
+from what this file declares grades `unmet` / `coverage_undisclosed` instead
+of `met`. Those three fields are empty lists for every `--engine klayout`
+report by construction, which is why the real scope, the deck's 145 rule
+categories with FEOL off, is stated in `layout/README.md` and not read from
+them. `file` is `scope: "external"` on a batch report, so the citation's
+`input_verified` is `null`; `layout/drc.sh --check` is the re-hash and the
+item-2 attestation binds the same hash to the committed stream.
+
+```console
+layout/drc.sh                                    # re-run on the fleet; rewrites the report
+layout/drc.sh --check                            # re-hash stream and deck against the report
+uvx --from "klayout-tools==0.10.0" klt signoff \
+    --manifest manifests/sky130-dsp-fft.json \
+    --tiers-doc manifests/design-evidence-tiers.md \
+    --format json > manifests/sky130-dsp-fft.signoff.json
+```
+
+A new report needs its three coverage fields copied into `coverage_disclosed`
+before the record is regenerated. The check is not in `signoff.yml`: placing
+the report's `$PDK_ROOT/` deck token needs a sky130A install the runner does
+not have, and the grader reads the deck drift as `unverifiable` there.
 
 Item 2 is cited from `item2-attestation.json`, minted from the committed
 routed stream `layout/out/fft256_stream.gds.gz` (see `layout/README.md`) with

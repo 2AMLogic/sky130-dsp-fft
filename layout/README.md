@@ -15,10 +15,11 @@ DRC violations and zero unrouted nets. Item 2 is cited from this stream in
 `manifests/sky130-dsp-fft.json`. The 2026-12-10 submissions that never reached
 OpenROAD (a `heavy` runner at klt 0.9.0) predate the image this run used.
 
-No DRC-deck, LVS, timing-closure, antenna or power claim is made here: item 2
-is the routed stream and its reproducibility, nothing more. What the run's own
-post-route STA sweep says is recorded below as a measurement at named corners,
-not a closure claim.
+No LVS, timing-closure, antenna or power claim is made here: item 2 is the
+routed stream and its reproducibility, nothing more, and the deck DRC of
+that stream is its own section below. What the run's own post-route STA
+sweep says is recorded below as a measurement at named corners, not a
+closure claim.
 
 Earlier local status: On 2026-12-06 the
 flow ran locally with two OpenROAD threads: floorplan, placement and CTS
@@ -36,11 +37,16 @@ minutes of detailed routing (below).
 | [`pnr_request.json`](pnr_request.json) | the `klt place-and-route` request |
 | [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds.gz`, the as-built `out/fft256_stream.asbuilt.v` and `out/pnr_response.json`. `run.sh --submit-only` launches and exits at once, keeping the stage directory it prints; `run.sh --attach <stage>` waits for that job and collects it. `--resume` is refused on the batch backend |
 | [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the geometry digests of the two streams; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
+| [`drc-request.json`](drc-request.json) | the `klt drc` request for the deck DRC of the committed stream ([below](#deck-drc)) |
+| [`drc.sh`](drc.sh) | runs that request with `klt drc --backend batch` and collects `drc-report.json`; `drc.sh --check` re-hashes the stream and the deck the committed report names |
+| [`drc-rule-categories.txt`](drc-rule-categories.txt) | the 145 rule categories the deck declares on an empty layout (`klt drc --list-rule-categories`), the exact set the run asserts |
+| [`drc-negctl.py`](drc-negctl.py) / [`drc-negctl.gds`](drc-negctl.gds) | the negative control the deck must flag first: three met1 shapes, one 0.10 µm wide (`m1.1`) and two 0.10 µm apart (`m1.2`) |
+| [`drc-report.json`](drc-report.json) | the committed `klt drc` report, cited for item 3 |
 
-Only `out/fft256_stream.gds.gz`, `out/fft256_stream.asbuilt.v` and
-`out/pnr_response.json` are evidence; the checkpoints, generated Tcl,
-metrics, reports and engine logs a run writes beside them are gitignored
-scratch (`.gitignore`).
+Only `out/fft256_stream.gds.gz`, `out/fft256_stream.asbuilt.v`,
+`out/pnr_response.json` and `drc-report.json` are evidence; the checkpoints,
+generated Tcl, metrics, reports and engine logs a run writes beside them are
+gitignored scratch (`.gitignore`).
 
 The stream is committed gzip-compressed: as written it is 139,486,064 bytes,
 past GitHub's 100 MB per-file limit, and `run.sh` rewrites it with `gzip -n`
@@ -144,6 +150,91 @@ buffers on 4,344 clock nets and every `repair_design`/`repair_timing` resize
 included.
 It is the reference a golden LVS run should use (#19), not the pre-CTS
 synthesis netlist.
+
+## Deck DRC
+
+Item 3 cites [`drc-report.json`](drc-report.json), the `klt drc` report of
+the committed stream against the sky130A PDK's own deck at the pinned
+revision. `drc.sh` ran [`drc-request.json`](drc-request.json) on the batch
+fleet as job `klt-drc-9c22096f75aa` (2,098 s on an `m6i.4xlarge` Spot
+instance): **`status: clean`, 0 violations over the deck's 145 rule
+categories**, the negative control flagged first (`m1.1: 1`, `m1.2: 1`),
+the deck pinned by content hash. The report is committed as
+`drc-report.json`; `layout/drc.sh --check` re-hashes its inputs.
+
+**Engine.** `--engine klayout`, the PDK-native deck, not the curated
+`--deck sky130` rule table. The curated engine flattens every rule against
+the whole top cell and does not finish a stream this size: klt's own
+measurement (`docs/cli/drc.md`, "Large layouts") stopped it at 51 minutes
+on a 105 k-placement macro with 1.1 M top-level shapes, while this stream
+has 1,293,388 top-level instances, 813,393 top-level shapes and 22.1 M
+flattened polygons, and the batch profile's whole-job ceiling is 3,600 s.
+klt's guidance above roughly 50 k top-level placements is the native deck,
+which runs `deep` (hierarchical).
+
+**Deck.** `sky130A.lydrc`, `sha256:81cf4f99…`, the deck `--pdk sky130A`
+resolves by default, at open_pdks `f6eeac7d…` on the runner as on this
+host. Its section switches are hard-coded in the script: `BEOL = true`,
+`OFFGRID = true`, `FEOL = false`. The request asserts the hash
+(`expect_deck_hash`), so a PDK bump on the runner fails the job instead of
+silently re-scoring the stream. The run's toolchain, from the report's
+`provenance`: klt 0.10.0 on the runner, KLayout 0.30.12 there (`klt_version_mismatch: true` against the 0.30.13 that build was tested with), sky130A at the pinned revision.
+
+The FEOL section is off because of the runner, not a choice: its klt is
+0.10.0, which predates `--deck-var feol=true` selecting the sibling
+`sky130A_mr.drc`, so job `klt-drc-0bbedbd71cca` ran `sky130A.lydrc` for 30
+minutes and then failed its own deck pin (expected `caf4a6b0…`, the sibling
+on this host; got `81cf4f99…`). The sibling reaches a batch job only as a
+git-tracked `deck_file`, that is vendored, and it is GPLv3: a licence
+decision this repo has not taken. Two earlier jobs did not finish for
+other reasons: `klt-drc-944f8a0518c1` hit the deck's default 300 s
+subprocess budget (the request now sets `timeout_s: 3300`), and
+`klt-drc-1903c944bfed` lost its Spot instance.
+
+The FEOL gap touches nothing the block drew. The top cell's own
+shapes are all on `li1`, `met1`-`met5` and pin or boundary layers (0 FEOL
+shapes, counted with the `klayout` module); every `poly`, `diff`, `tap`,
+`licon1`, `nsdm`, `psdm`, `npc` and `hvtp` polygon in the flattened stream
+is inside a `sky130_fd_sc_hd` cell, the only non-via master. The deck's
+OFFGRID and angle rules do run on those layers.
+
+**Coverage, as the T1 checklist asks.** Quoted from the report:
+`coverage.layers_in_stream_without_rules: []`,
+`coverage.rules_skipped: []`, `coverage.deck_scope: []`. For the
+`klayout` engine those three are a fixed shape, not a measurement: klt
+writes empty lists for every `--engine klayout` run because it has no
+execution instrumentation for a PDK-native deck (`drc.md`, "Coverage").
+The scope this `clean` was measured inside is therefore stated here and
+checked another way: it is the 145 rule categories `sky130A.lydrc` declares
+on an empty layout ([`drc-rule-categories.txt`](drc-rule-categories.txt),
+`klt drc --list-rule-categories`, non-circular), and the report's
+`coverage_assertion.satisfied: true` says the deck declared exactly that
+set on this stream, no category missing or unexpected. Without that
+assertion a zero-finding native run is `coverage_unknown`, never `clean`.
+`coverage.rules_checked` lists all 145.
+
+**Negative control.** [`drc-negctl.gds`](drc-negctl.gds), written by
+[`drc-negctl.py`](drc-negctl.py) without a timestamp so it re-generates
+byte-identically (`sha256:1389ac06…`), ran first under the same deck and
+options: `negative_control.status: passed`, one `m1.1` (a 0.10 µm met1
+wire) and one `m1.2` (two wires 0.10 µm apart), the two categories the
+request requires of it.
+
+**Freshness.** `layout/drc.sh --check` re-hashes the stream and the deck
+the report names and compares them with `provenance.input.content_hash`
+(`sha256:d886470a…`, the item-2 stream) and `provenance.deck.content_hash`:
+`status: match`. The manifest pins item 3 to the same stream hash and
+declares the three coverage fields, and `require_coverage_disclosure` makes
+`klt signoff` grade the declaration against the report. One field is
+weaker than the other items': `file` is `{"path": null, "scope": "external"}`
+on every batch report (the runner's tree is not a checkout), so the
+grader's `input_verified` is `null` for item 3 and the hash is checked by
+`drc.sh --check` and by item 2's attestation of the same stream instead.
+
+**Not claimed.** The deck has no density rule and the flow inserts no metal
+fill, so density is unchecked, not clean. Antenna is unchecked here too;
+the 73 antenna violations the P&R response reports remain. LVS is #19 and
+power #20.
 
 ## What the 2026-12-27 batch run showed
 
