@@ -1,0 +1,45 @@
+name: PR 336 released LVS reproduction
+on:
+  push:
+    branches: [verify/pr-336-lvs-04fcdeb]
+permissions:
+  contents: read
+jobs:
+  lvs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 04fcdebdbb8c5a8253cc718514ab067939b8ec49
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the release and the pinned standard-cell library
+        run: |
+          python -m pip install klayout-tools==0.10.12 ciel==3.3.0
+          revision=$(jq -er '.pdk.revision' verification/toolchain.json)
+          ciel enable --pdk sky130 -l sky130_fd_sc_hd "$revision"
+      - name: Compare the committed stream and as-built netlist
+        run: |
+          export PDK_ROOT="$HOME/.ciel"
+          report=lvs/fft256_stream.lvs-0.10.12.report.json.gz
+          klt version --format json > lvs/release-version.json
+          klt lvs lvs/fft256_stream.lvs.request.json --progress --format json \
+            -o "$report" > /dev/null 2> >(tee lvs/release-progress.log >&2)
+          klt lvs --check "$report" --format json > lvs/release-check.json
+          gzip -dc "$report" | jq -e '
+            .status=="match" and .power_connectivity.status=="match" and
+            .provenance.klt_reinstall_spec=="klayout-tools==0.10.12" and
+            .provenance.deck.released==true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr336-lvs-0.10.12
+          path: |
+            lvs/fft256_stream.lvs-0.10.12.report.json.gz
+            lvs/release-version.json
+            lvs/release-progress.log
+            lvs/release-check.json
+          retention-days: 14
