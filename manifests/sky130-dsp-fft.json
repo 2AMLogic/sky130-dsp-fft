@@ -10,6 +10,10 @@
       "file": "manifests/item2-attestation.json",
       "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf"
     },
+    "4": {
+      "file": "lvs/fft256_stream.lvs.report.json.gz",
+      "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf"
+    },
     "9": {
       "file": "manifests/item9-attestation-18.json",
       "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf"

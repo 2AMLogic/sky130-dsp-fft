@@ -95,8 +95,28 @@ change without a regenerated record fails the build.
 
 Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 `t1_item_count` and `t1_met_count` there are the authority, not this paragraph
-(today: 11 items, 4 `met` — items 1, 2, 9 and 10 — and 7 `unmet`, each with
+(today: 11 items, 5 `met` — items 1, 2, 4, 9 and 10 — and 6 `unmet`, each
 a stated reason in the same record).
+
+Item 4 is cited from `lvs/fft256_stream.lvs.report.json.gz`, the `klt lvs`
+report of the routed stream against its as-built gate-level netlist
+(`reference.form: "gate-level-verilog"`, issue #19; see
+[`lvs/README.md`](../lvs/README.md) for the request, the scope of the claim
+and its warning-severity entries). It is the one cited item that is a `klt`
+check envelope rather than an attestation: the manifest pins the **layout
+input's** SHA-256 (`provenance.input.content_hash`, the committed stream's
+`d886470a…`), which the grader re-hashes against `layout.path` and reports
+as `citation.input_verified`; the verdicts (`status`, the engine,
+`power_connectivity.status`) it reads from the report itself. Freshness is by
+re-hash (`./lvs/run.sh --check`, exit 0 while the stream, the reference, the
+library pin-order source and the deck still match the report) and by re-run
+(`./lvs/run.sh`, about 27 minutes). The report was produced by the klt build
+its `provenance.klt_reinstall_spec` names, not by the 0.10.0 grading pin
+(`lvs/README.md` says why); grading it needs only 0.10.0.
+
+```console
+./lvs/run.sh --check        # klt lvs --check lvs/fft256_stream.lvs.report.json.gz
+```
 
 Item 2 is cited from `item2-attestation.json`, minted from the committed
 routed stream `layout/out/fft256_stream.gds.gz` (see `layout/README.md`) with

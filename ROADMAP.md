@@ -27,8 +27,8 @@ model in simulation, on the selected growth schedule (decision
 [0006](spec/decisions/0006-growth-schedule.md), ratified 2026-12-10 per
 [`spec/README.md`](spec/README.md)). The full spec is still **proposed, not
 ratified**; only the 256-point growth schedule (0006) and the Storage row's
-evidence (0007) are. There is a routed layout with no DRC/LVS signoff yet,
-no timing closure and no silicon.
+evidence (0007) are. There is a routed layout, LVS-clean against its as-built netlist but with
+no DRC signoff yet, no timing closure and no silicon.
 Evidenced on `main`:
 
 - **Generator and RTL.** Own radix-2^2 SDF generator in `rtl/gen/` (decisions
@@ -67,7 +67,7 @@ Evidenced on `main`:
   a provisional table derived from the committed records; it is not cited for
   item 8.
 
-T1 checklist, from the verdict of record, klt 0.10.0: **4 of 11 met**.
+T1 checklist, from the verdict of record, klt 0.10.0: **5 of 11 met**.
 Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 
 | # | Item | State | Where the work is |
@@ -75,7 +75,7 @@ Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 | 1 | Design sources | met | `manifests/README.md` names the current pair |
 | 2 | Layout | met | `layout/out/`, attested in `manifests/README.md` (#17) |
 | 3 | DRC clean | unmet | #18, on the committed stream |
-| 4 | LVS clean | unmet | #19, on the committed stream and as-built netlist |
+| 4 | LVS clean | met | `lvs/`, cited in `manifests/README.md` (#19): the routed stream against the as-built netlist |
 | 5 | Full corner verification vs a ratified spec | unmet | #159 for the functional leg; pre-route STA exists and misses the target; needs a ratified spec |
 | 6 | Monte Carlo evidence | unmet (`not_applicable_spec_unratified`) | the not-statistical statement is committed and covers every spec row (`spec/fft-not-statistical.json`, #275); the reason clears only with spec ratification. Expected outcome with the current rows ratified: `not_applicable`, which passes the item and is never reported as `met` |
 | 7 | Post-layout verification | unmet | no issue; needs SDF from the committed route, then #159's request with `options.sdf` |
@@ -93,9 +93,9 @@ Nothing is dispatchable: `WORK_PLAN.md` lists no ready issue, and the items
 in front are held on a merge or on compute, not on design. They are the
 whole of "now".
 
-1. **#18, #19, #20** (items 3, 4 and 11), `loom:blocked` behind #17 until
-   its routed stream merges: one `klt` report each (DRC, LVS, ERC supply)
-   on the committed stream, cited in the manifest. The fleet friction #17
+1. **#18, #20** (items 3 and 11): one `klt` report each (DRC, ERC supply)
+   on the committed stream, cited in the manifest, as #19's LVS report is
+   (`lvs/`). The fleet friction #17
    met is already on record: its first submit was refused `batch_no_capacity`
    after the request's 600 s capacity wait, on a fleet at its shared
    224-vCPU quota.
