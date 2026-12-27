@@ -72,7 +72,7 @@ jobs:
           echo "Committed signoff record is fresh: it matches a fresh klt signoff run."
           python3 -c "import json; d=json.load(open('manifests/sky130-dsp-fft.signoff.json')); print('tier verdict of record:', d['tier'], '(T1 items met: %d/%d)' % (d['t1_met_count'], d['t1_item_count']))"
 
-      - name: Re-attest the cited T1 items 2, 9 and 10 against their committed envelopes
+      - name: Re-attest the cited T1 items 2, 9 and 10, and bind the item-3 DRC report to the stream
         # Fails on drift: an edited inventory, hygiene file or hashed testbench, a
         # changed check outcome, or (item 2) a committed stream that no longer re-hashes
         # to the attested value. local_only checks are skipped here and carried with
@@ -97,3 +97,12 @@ jobs:
           att=$(python3 -c "import json,sys; print(json.load(open('manifests/sky130-dsp-fft.json'))['evidence']['2']['file'])")
           stream=$(python3 -c "import json,sys; p=json.load(open(sys.argv[1]))['provenance']['input']['path']; print(p['path'] if isinstance(p, dict) else p)" "$att")
           klt signoff --attest 2 --input "$stream" --check "$att"
+          # Item 3's grade compares the manifest pin with the DRC report only,
+          # so bind the report to the stream just re-attested. No PDK needed.
+          report=$(python3 -c "import json; print(json.load(open('manifests/sky130-dsp-fft.json'))['evidence']['3']['file'])")
+          checked=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['provenance']['input']['content_hash'])" "$report")
+          live="sha256:$(sha256sum "$stream" | cut -d' ' -f1)"
+          if [ "$checked" != "$live" ]; then
+            echo "::error::$report checked $checked but $stream is $live: re-run layout/drc.sh"
+            exit 1
+          fi

@@ -1,0 +1,19 @@
+{
+  "schema": "klt.drc.request/1",
+  "file": "out/fft256_stream.gds.gz",
+  "top": "fft256_stream",
+  "engine": "klayout",
+  "pdk": "sky130A",
+  "min_klayout_version": "0.30.12",
+  "timeout_s": 3300,
+  "expect_deck_hash": "sha256:81cf4f998fc6fb6925ccc8618afba3dc8530058db1d0e31dc1f6ad5299e52372",
+  "expect_rule_categories_file": "drc-rule-categories.txt",
+  "negative_control": "drc-negctl.gds",
+  "negative_control_categories": "m1.1,m1.2",
+  "omit_deck_output": true,
+  "portable_paths": true,
+  "output": "drc-report.json",
+  "batch": {
+    "capacity_wait_s": 600
+  }
+}

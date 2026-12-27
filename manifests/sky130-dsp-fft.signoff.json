@@ -5,9 +5,9 @@
   "tier": null,
   "t1_item_count": 11,
   "build_t1_item_count": 11,
-  "t1_met_count": 4,
+  "t1_met_count": 5,
   "unmet_reason_counts": {
-    "no_evidence": 6,
+    "no_evidence": 5,
     "not_applicable_spec_unratified": 1
   },
   "source_doc": "manifests/design-evidence-tiers.md",
@@ -252,10 +252,23 @@
       "partition": null,
       "text": "latest `klt drc` JSON report: `status: clean`, fresh, with the deck identified (content hash). Known deck coverage gaps (rule-free layers, skipped rules) must be enumerated in the claim, not hidden behind \"clean\" \u2014 a clean verdict from a deck with undisclosed holes is a false claim. The report already states its own gaps, so the disclosure is those fields quoted from the cited envelope's `coverage` block (`docs/cli/drc.md`), not prose written from memory: `coverage.layers_in_stream_without_rules` (layers drawn in this stream that the deck has no rule for), `coverage.rules_skipped` (rules the deck carries but this run did not evaluate), and `coverage.deck_scope` (which chapters of the foundry DRM the deck transcribes at all). A claim that leaves a non-empty `layers_in_stream_without_rules` or `rules_skipped` unstated, or that never states the `deck_scope` its \"clean\" was measured inside, has not satisfied this item however clean the `status` is. **This disclosure is claimant-enforced, not tool-enforced**: `klt signoff` grades item 3 on `status: \"clean\"` alone \u2014 a deck with rule-free drawn layers or skipped rules grades `met` exactly like a fully-covering one. Since #2002 it does *report* all three fields (item 3's citation carries a `coverage` block quoting them verbatim, `docs/cli/signoff.md` \u2192 \"DRC coverage is reported, not graded\"), so a reviewer no longer has to re-open the DRC envelope to find them \u2014 but reporting is not enforcing: nothing compares them against what the claim actually disclosed, so a `met` verdict from `klt signoff` is still not evidence that the gaps were disclosed. A reviewer must read the reported `coverage` against the claim themselves.",
       "notes": [],
-      "status": "unmet",
-      "reason": "no_evidence",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": {
+        "file": "layout/drc-report.json",
+        "command": null,
+        "kind": "drc",
+        "check_status": "clean",
+        "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf",
+        "input_verified": null,
+        "exit_status": 0,
+        "coverage": {
+          "layers_in_stream_without_rules": [],
+          "rules_skipped": [],
+          "deck_scope": []
+        }
+      }
     },
     {
       "tier": "T1",
@@ -372,29 +385,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-31.json",
+        "file": "manifests/item10-attestation-32.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:24a96691b87a3a3b0955ec525cba89f6b42c2332f861c5bd4aa9920d71eac0fe",
+        "content_hash": "sha256:854df704226728afa8d59b3c76ecf6707171923122ed8a534413b1c3d42fc97e",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-31.json",
+            "path": "manifests/item10-inventory-32.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:24a96691b87a3a3b0955ec525cba89f6b42c2332f861c5bd4aa9920d71eac0fe",
+          "content_hash": "sha256:854df704226728afa8d59b3c76ecf6707171923122ed8a534413b1c3d42fc97e",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-31.json",
+          "source": "manifests/item10-inventory-32.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-30.json and manifests/item10-attestation-30.json because signoff.yml re-attests item 2 from its committed stream and README.md records the routed layout (#17)."
+            "description": "Supersedes manifests/item10-inventory-31.json and manifests/item10-attestation-31.json because signoff.yml binds the item-3 DRC report to the committed stream (#18)."
           }
         }
       }

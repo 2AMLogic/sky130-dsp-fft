@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-31.json`, generated from
-`item10-inventory-31.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-32.json`, generated from
+`item10-inventory-32.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -54,16 +54,16 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-31.json \
-    -o manifests/item10-attestation-31.json
+    --inventory manifests/item10-inventory-32.json \
+    -o manifests/item10-attestation-32.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-31.json \
-    --check manifests/item10-attestation-31.json
+    --inventory manifests/item10-inventory-32.json \
+    --check manifests/item10-attestation-32.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit
 that forces a supersession cannot change their result (a `README.md` or
-workflow wording change, as for `-31`), the pair is refreshed with
+workflow wording change, as for `-32`), the pair is refreshed with
 `--skip-local-only` instead: copy the committed attestation to the new name
 first, then run the `-o` form above with the flag. It recomputes every pinned
 hash and carries the `local_only` outcomes the committed envelope vouches
@@ -95,8 +95,40 @@ change without a regenerated record fails the build.
 
 Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
 `t1_item_count` and `t1_met_count` there are the authority, not this paragraph
-(today: 11 items, 4 `met` — items 1, 2, 9 and 10 — and 7 `unmet`, each with
+(today: 11 items, 5 `met` — items 1, 2, 3, 9 and 10 — and 6 `unmet`, each with
 a stated reason in the same record).
+
+Item 3 is cited from `layout/drc-report.json`, the `klt drc` report of the
+same stream against the sky130A PDK's own `sky130A.lydrc` at the pinned
+revision (job `klt-drc-9c22096f75aa`; `layout/README.md` has the run, the
+engine choice and what the report does not cover). The manifest pins it to
+the stream's hash and carries `coverage_disclosed`, the claim's own
+quotation of the report's three coverage fields; `require_coverage_disclosure`
+makes the grader compare the two set-wise, so a report whose coverage moves
+from what this file declares grades `unmet` / `coverage_undisclosed` instead
+of `met`. Those three fields are empty lists for every `--engine klayout`
+report by construction, which is why the real scope, the deck's 145 rule
+categories with FEOL off, is stated in `layout/README.md` and not read from
+them. `file` is `scope: "external"` on a batch report, so the citation's
+`input_verified` is `null`; `signoff.yml` instead fails when the report's
+input hash differs from the committed stream's, and `layout/drc.sh --check`
+re-hashes the stream and the deck.
+
+```console
+layout/drc.sh                                    # re-run on the fleet; rewrites the report
+layout/drc.sh --check                            # re-hash stream and deck against the report
+uvx --from "klayout-tools==0.10.0" klt signoff \
+    --manifest manifests/sky130-dsp-fft.json \
+    --tiers-doc manifests/design-evidence-tiers.md \
+    --format json > manifests/sky130-dsp-fft.signoff.json
+```
+
+A new report needs its three coverage fields copied into `coverage_disclosed`
+before the record is regenerated. `drc.sh` fetches its own pinned klt client
+with `uvx`; the 0.10.0 grader is not the client that submits the job. `drc.sh
+--check` is not in `signoff.yml`: placing
+the report's `$PDK_ROOT/` deck token needs a sky130A install the runner does
+not have, and the grader reads the deck drift as `unverifiable` there.
 
 Item 2 is cited from `item2-attestation.json`, minted from the committed
 routed stream `layout/out/fft256_stream.gds.gz` (see `layout/README.md`) with

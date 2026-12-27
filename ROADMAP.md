@@ -61,20 +61,22 @@ Evidenced on `main`:
   threads): zero routing DRC violations, zero unrouted nets, `power.pdn:
   true`. The stream (`out/fft256_stream.gds.gz`), the P&R response and the
   as-built netlist are committed under `layout/out/`
-  ([`layout/README.md`](layout/README.md)). No DRC-deck, LVS, antenna or
-  timing-closure claim comes with it; the slow corner still misses 50 MHz.
+  ([`layout/README.md`](layout/README.md)). No LVS, antenna or timing-closure
+  claim comes with it; the slow corner still misses 50 MHz. Its deck DRC
+  (item 3, `layout/drc-report.json`) is clean against the PDK's own
+  `sky130A.lydrc`, BEOL and OFFGRID only.
 - **Characterization table.** `measurements/fft-characterization.md` (#296) is
   a provisional table derived from the committed records; it is not cited for
   item 8.
 
-T1 checklist, from the verdict of record, klt 0.10.0: **4 of 11 met**.
+T1 checklist, from the verdict of record, klt 0.10.0: **5 of 11 met**.
 Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 
 | # | Item | State | Where the work is |
 |---|---|---|---|
 | 1 | Design sources | met | `manifests/README.md` names the current pair |
 | 2 | Layout | met | `layout/out/`, attested in `manifests/README.md` (#17) |
-| 3 | DRC clean | unmet | #18, on the committed stream |
+| 3 | DRC clean | met | `layout/drc-report.json`, the PDK-native `sky130A.lydrc` on the committed stream (#18); FEOL off on the runner's deck, stated in `layout/README.md` |
 | 4 | LVS clean | unmet | #19, on the committed stream and as-built netlist |
 | 5 | Full corner verification vs a ratified spec | unmet | #159 for the functional leg; pre-route STA exists and misses the target; needs a ratified spec |
 | 6 | Monte Carlo evidence | unmet (`not_applicable_spec_unratified`) | the not-statistical statement is committed and covers every spec row (`spec/fft-not-statistical.json`, #275); the reason clears only with spec ratification. Expected outcome with the current rows ratified: `not_applicable`, which passes the item and is never reported as `met` |
@@ -93,10 +95,9 @@ Nothing is dispatchable: `WORK_PLAN.md` lists no ready issue, and the items
 in front are held on a merge or on compute, not on design. They are the
 whole of "now".
 
-1. **#18, #19, #20** (items 3, 4 and 11), `loom:blocked` behind #17 until
-   its routed stream merges: one `klt` report each (DRC, LVS, ERC supply)
-   on the committed stream, cited in the manifest. The fleet friction #17
-   met is already on record: its first submit was refused `batch_no_capacity`
+1. **#19, #20** (items 4 and 11) on the committed stream: one `klt` report
+   each (LVS, ERC supply), cited in the manifest. Item 3 (#18) is met.
+   The fleet friction #17 met is already on record: its first submit was refused `batch_no_capacity`
    after the request's 600 s capacity wait, on a fleet at its shared
    224-vCPU quota.
 2. **#159 gate-level functional verification** (toward items 5 and 7,
