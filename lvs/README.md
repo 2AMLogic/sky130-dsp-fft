@@ -90,4 +90,12 @@ finishing its `device_extraction` stage and was stopped. The dev build took
 27 minutes on one thread (extraction 1,111 s, reference preparation 483 s,
 compare 10.5 s) with a 4 GB peak; a `--check` under the 0.10.0 pin reports
 the deck as drifted, because the two builds carry different `sky130` deck
-bytes. Neither target runs in CI; `signoff.yml` re-grades the cited report.
+bytes ([klayout-tools#11456](https://github.com/2AMLogic/klayout-tools/issues/11456)).
+
+The dev-build pin is not yet justified against later releases.
+`0.10.10` to `0.10.12` are on PyPI, and klayout-tools#11432 records the
+`0.10.0` stall as fixed in `0.10.10`. A `0.10.12` regeneration was still in
+extraction after about 22 minutes on a shared host when a session time limit
+stopped it, so it produced no verdict either way. Neither target runs in CI;
+`signoff.yml` re-grades the cited report, and `spec/test_signoff_record.py`
+binds the report to the committed stream and as-built netlist.

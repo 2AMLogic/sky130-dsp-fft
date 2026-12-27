@@ -14,7 +14,7 @@ with no statistical row, and `klt signoff` never reports that outcome as
 `met`. The README's maturity ladder continues past that to a shuttle seat and
 measured silicon; nothing on `main` reaches that far yet.
 
-**Status as of 2026-12-27.** This file orders the work.
+**Status as of 2026-12-27, `main` @ `14daa76`.** This file orders the work.
 It is not the evidence: the T1 verdict of record is
 [`manifests/sky130-dsp-fft.signoff.json`](manifests/sky130-dsp-fft.signoff.json),
 the generated tracker snapshot is [`WORK_PLAN.md`](WORK_PLAN.md) and the
@@ -99,10 +99,9 @@ in front are held on a merge or on compute, not on design. They are the
 whole of "now".
 
 1. **#20** (item 11) needs a `klt erc` supply report on the committed
-   stream, cited in the manifest. The first fleet submission for #17
-   returned `batch_no_capacity`
-   after the request's 600 s capacity wait, on a fleet at its shared
-   224-vCPU quota.
+   stream, cited in the manifest. Compute can hold it up: the first fleet
+   submission for #17 returned `batch_no_capacity` after the request's 600 s
+   capacity wait, on a fleet at its shared 224-vCPU quota.
 2. **#159 gate-level functional verification** (toward items 5 and 7,
    `loom:important`). The request is committed; the report is a single
    zero-delay simulation of about two hours that no builder session has

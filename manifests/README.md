@@ -93,9 +93,10 @@ change without a regenerated record fails the build.
 
 ## Current verdict
 
-The block has `tier: null`. The verdict of record grades items 1, 2, 3, 4,
-9 and 10 as `met` (6 of 11) and gives a reason for each of the five `unmet`
-items.
+The block has `tier: null`. The counts live in `sky130-dsp-fft.signoff.json` —
+`t1_item_count` and `t1_met_count` there are the authority, not this paragraph
+(today: 11 items, 6 `met` — items 1, 2, 3, 4, 9 and 10 — and 5 `unmet`, each
+with a stated reason in the same record).
 
 Item 3 is cited from `layout/drc-report.json`, the `klt drc` report of the
 same stream against the sky130A PDK's own `sky130A.lydrc` at the pinned
