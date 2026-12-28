@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-33.json`, generated from
-`item10-inventory-33.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-34.json`, generated from
+`item10-inventory-34.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -54,11 +54,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-33.json \
-    -o manifests/item10-attestation-33.json
+    --inventory manifests/item10-inventory-34.json \
+    -o manifests/item10-attestation-34.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-33.json \
-    --check manifests/item10-attestation-33.json
+    --inventory manifests/item10-inventory-34.json \
+    --check manifests/item10-attestation-34.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit
@@ -95,7 +95,7 @@ change without a regenerated record fails the build.
 
 The block has `tier: null`. The counts live in `sky130-dsp-fft.signoff.json` —
 `t1_item_count` and `t1_met_count` there are the authority, not this paragraph
-(today: 11 items, 6 `met` — items 1, 2, 3, 4, 9 and 10 — and 5 `unmet`, each
+(today: 11 items, 7 `met` — items 1, 2, 3, 4, 9, 10 and 11 — and 4 `unmet`, each
 with a stated reason in the same record).
 
 Item 3 is cited from `layout/drc-report.json`, the `klt drc` report of the
@@ -146,6 +146,34 @@ The signoff grader uses the released 0.10.0 pin.
 ```console
 ./lvs/run.sh --check        # klt lvs --check lvs/fft256_stream.lvs.report.json.gz
 ```
+
+Item 11 is a compound citation, `evidence["11"]`: the `klt erc` report
+`erc/fft256_stream.erc.report.json.gz`, the same LVS report and the P&R
+response `layout/out/pnr_response.json`. The ERC and LVS parts are pinned to
+the stream's SHA-256 and the grader re-hashes both (`input_verified: true`);
+the P&R response is a bare path, because its own `provenance.input` is the
+netlist it routed, not the stream. The grader reads the ERC report's spec
+document off disk (`erc/fft256_stream.erc.spec.json`, resolved relative to
+the report's directory or the run's), verifies it against the report's
+`provenance.spec.content_hash`, and grades from it: four `supply` nets, two
+`ties[]` both in `erc_coverage.checked`, a stackup covering the three strap
+layers, no supply-side finding, `power.pdn: true` with
+`sky130_fd_sc_hd__tapvpwrvgnd_1` as the tap master, and
+`power_connectivity.status: match`. What the met citation states is in its
+`power_delivery` block: `ties_checked_by_well_assertion` names the substrate
+tie (its region is the complement of the drawn n-well the spec names),
+`supply_unlabelled_islands` is `{}` (no `nets[].roles` declared: the
+unlabelled remainder was not measured, not zero) and
+`substrate_continuity` is `checked`, derived from the deck.
+[The ERC documentation](../erc/README.md) states the spec's undeclared drawn
+layers, the one-polygon substrate region and what else the claim leaves out.
+
+```console
+./erc/run.sh --check           # klt erc --check erc/fft256_stream.erc.report.json.gz
+```
+
+The report was produced under the grading pin itself, so the check runs under
+it too. `signoff.yml` runs the same check.
 
 Item 2 is cited from `item2-attestation.json`, minted from the committed
 routed stream `layout/out/fft256_stream.gds.gz` (see `layout/README.md`) with

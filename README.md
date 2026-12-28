@@ -28,9 +28,11 @@ streaming wrapper, a sky130 gate-level netlist ([`netlist/`](netlist/), [`synth/
 and a cocotb bench that checks the RTL bit-exactly against the reference
 model in simulation. The 256-point smoke simulation meets the SQNR target on
 the selected schedule ([`measurements/fft256-smoke.json`](measurements/fft256-smoke.json)).
-The routed stream passes the PDK deck's BEOL and OFFGRID checks and matches
-the as-built gate-level netlist in LVS. See the [DRC coverage](layout/README.md#deck-drc)
-and [LVS scope and warnings](lvs/README.md).
+The routed stream passes the PDK deck's BEOL and OFFGRID checks, matches
+the as-built gate-level netlist in LVS, and its two supplies are each one
+island with every well and the substrate tied under a committed `klt erc`
+supply spec. See the [DRC coverage](layout/README.md#deck-drc), the
+[LVS scope and warnings](lvs/README.md) and the [ERC claim's scope](erc/README.md).
 
 **T1 status.** Graded by `klt signoff`, not restated here: see the verdict of
 record [`manifests/sky130-dsp-fft.signoff.json`](manifests/sky130-dsp-fft.signoff.json)
@@ -97,7 +99,8 @@ RTL bit-exact against the reference model → numerics meet the SQNR target
 → layout DRC/LVS-clean → timing closed across corners → shuttle seat →
 measured silicon. **The generated RTL matches the model bit-exactly in simulation
 on the selected 256-point schedule (0006). The full spec remains proposed.
-The routed 256-point block meets T1 items 3 (DRC) and 4 (LVS).
+The routed 256-point block meets T1 items 3 (DRC), 4 (LVS) and 11 (power
+delivery, structural).
 Timing closure and silicon are still ahead.**
 
 ## Repo layout
@@ -112,6 +115,7 @@ synth/         synthesis results for that netlist
 manifests/     signoff verdict of record and item attestations
 layout/        routed GDS, as-built netlist, P&R response and deck DRC report
 lvs/           LVS report for the routed GDS and as-built netlist
+erc/           supply spec and klt erc report for the routed GDS (power delivery)
 measurements/  simulated records (overflow range, smoke, synthesis);
                silicon characterization still to come
 ```

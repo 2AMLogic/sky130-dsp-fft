@@ -44,11 +44,13 @@ exits 0.
   consistent across the design. `power_pins_derivation.corroborated: true`
   over 165 masters. The power-pin universe is `VGND`, `VPB`, `VPWR`: the deck
   reads no pin for the library's `VNB`, so the substrate tie is **not**
-  checked here.
+  checked here; the `klt erc` supply check in [`erc/`](../erc/README.md)
+  covers it (item 11).
 
 The claim is limited to the comparison of that reference with the routed
 stream. It is **not** a rail-continuity, IR-drop or electromigration result
-(`klt ring-check`, `klt power`, item 11), not a DRC or antenna result, and
+(`klt ring-check`, `klt power`; rail continuity is the `klt erc` check under
+`erc/`), not a DRC or antenna result, and
 not a timing claim. `body_verification.status` is `unchecked`: no MOS device
 was extracted, so nothing was verified about device bodies. The reference is
 the routed as-built netlist, not the item-1 synthesized netlist: CTS buffers,

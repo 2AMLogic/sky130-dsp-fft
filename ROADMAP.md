@@ -14,7 +14,7 @@ with no statistical row, and `klt signoff` never reports that outcome as
 `met`. The README's maturity ladder continues past that to a shuttle seat and
 measured silicon; nothing on `main` reaches that far yet.
 
-**Status as of 2026-12-27, `main` @ `14daa76`.** This file orders the work.
+**Status as of 2026-12-28, `main` @ `430e7c0`.** This file orders the work.
 It is not the evidence: the T1 verdict of record is
 [`manifests/sky130-dsp-fft.signoff.json`](manifests/sky130-dsp-fft.signoff.json),
 the generated tracker snapshot is [`WORK_PLAN.md`](WORK_PLAN.md) and the
@@ -66,13 +66,17 @@ Evidenced on `main`:
   is clean for BEOL and OFFGRID under the PDK's `sky130A.lydrc`. LVS
   (item 4) matches the as-built netlist's signal connectivity and confirms
   that every instance's `VPWR` and `VGND` reach `VDD` and `VSS`,
-  respectively. Antenna closure remains open and the slow corner still
-  misses 50 MHz. See the [LVS report scope and warnings](lvs/README.md).
+  respectively. The `klt erc` supply check (item 11, #20) finds `VDD` and
+  `VSS` each one island through the full stack, every n-well band and the
+  substrate tied, under a committed spec whose substrate half is derived
+  from the drawn n-well. Antenna closure remains open and the slow corner
+  still misses 50 MHz. See the [LVS report scope and warnings](lvs/README.md)
+  and the [ERC claim's scope](erc/README.md).
 - **Characterization table.** `measurements/fft-characterization.md` (#296) is
   a provisional table derived from the committed records; it is not cited for
   item 8.
 
-T1 checklist, from the verdict of record, klt 0.10.0: **6 of 11 met**.
+T1 checklist, from the verdict of record, klt 0.10.0: **7 of 11 met**.
 Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 
 | # | Item | State | Where the work is |
@@ -87,22 +91,17 @@ Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 | 8 | Characterization report | unmet | provisional table only (#296); needs items 5 and 7 |
 | 9 | Testbenches shipped | met | `manifests/README.md` names the current pair |
 | 10 | Repo hygiene | met | `manifests/README.md` names the current pair |
-| 11 | Power delivery (structural) | unmet | #20, on the committed stream |
+| 11 | Power delivery (structural) | met | `erc/`, cited in `manifests/README.md` (#20): the supply spec check of the committed stream, with the P&R response and the item-4 LVS report |
 
 The current attestation pair for each item is named in
 [`manifests/README.md`](manifests/README.md); cite it from there.
 
 ## Now
 
-Nothing is dispatchable: `WORK_PLAN.md` lists no ready issue, and the items
-in front are held on a merge or on compute, not on design. They are the
-whole of "now".
+Nothing is dispatchable: `WORK_PLAN.md` lists no ready issue, and the one
+item in front is held on compute, not on design. It is the whole of "now".
 
-1. **#20** (item 11) needs a `klt erc` supply report on the committed
-   stream, cited in the manifest. Compute can hold it up: the first fleet
-   submission for #17 returned `batch_no_capacity` after the request's 600 s
-   capacity wait, on a fleet at its shared 224-vCPU quota.
-2. **#159 gate-level functional verification** (toward items 5 and 7,
+1. **#159 gate-level functional verification** (toward items 5 and 7,
    `loom:important`). The request is committed; the report is a single
    zero-delay simulation of about two hours that no builder session has
    finished. Done when `verification/reports/fv-gatelevel.report.json` is

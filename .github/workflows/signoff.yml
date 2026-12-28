@@ -72,7 +72,7 @@ jobs:
           echo "Committed signoff record is fresh: it matches a fresh klt signoff run."
           python3 -c "import json; d=json.load(open('manifests/sky130-dsp-fft.signoff.json')); print('tier verdict of record:', d['tier'], '(T1 items met: %d/%d)' % (d['t1_met_count'], d['t1_item_count']))"
 
-      - name: Re-attest the cited T1 items 2, 9 and 10, and bind the item-3 DRC report to the stream
+      - name: Re-attest the cited T1 items 2, 9 and 10, and bind the item-3 DRC and item-11 ERC reports to the stream
         # Fails on drift: an edited inventory, hygiene file or hashed testbench, a
         # changed check outcome, or (item 2) a committed stream that no longer re-hashes
         # to the attested value. local_only checks are skipped here and carried with
@@ -82,6 +82,8 @@ jobs:
         # the pin its envelope was generated under: 0.8.0 for item 9, the grading
         # pin for item 10 and for item 2 (a stream attestation: no inventory, the
         # bound stream is the attestation's own `provenance.input.path`).
+        # Item 11's ERC report was produced under the grading pin, so its own
+        # --check (cheap mode: re-hash the stream, the spec and the deck) runs here.
         run: |
           set -e
           for item in 9 10; do
@@ -106,3 +108,7 @@ jobs:
             echo "::error::$report checked $checked but $stream is $live: re-run layout/drc.sh"
             exit 1
           fi
+          # Item 11's erc part: the manifest lists the compound citation, so pick
+          # the report by its kind's file suffix. No PDK needed (--deck is packaged).
+          erc=$(python3 -c "import json,sys; print(next(p['file'] for p in json.load(open('manifests/sky130-dsp-fft.json'))['evidence']['11'] if isinstance(p, dict) and p['file'].endswith('.erc.report.json.gz')))")
+          klt erc --check "$erc" --format json
