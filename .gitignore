@@ -105,6 +105,9 @@ results.xml
 # klt scratch (klt synthesize run trees)
 .klt/
 
+# lvs/run.sh scratch, left behind if the run is killed
+lvs/.run-lvs.*/
+
 # layout/out: only the routed stream (gzip-compressed; the raw file is
 # 139 MB, past GitHub's per-file limit), its P&R response and the as-built
 # netlist are evidence; the per-stage checkpoints, generated Tcl, metrics,

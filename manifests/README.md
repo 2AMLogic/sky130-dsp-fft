@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-32.json`, generated from
-`item10-inventory-32.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-33.json`, generated from
+`item10-inventory-33.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -54,16 +54,16 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-32.json \
-    -o manifests/item10-attestation-32.json
+    --inventory manifests/item10-inventory-33.json \
+    -o manifests/item10-attestation-33.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-32.json \
-    --check manifests/item10-attestation-32.json
+    --inventory manifests/item10-inventory-33.json \
+    --check manifests/item10-attestation-33.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit
 that forces a supersession cannot change their result (a `README.md` or
-workflow wording change, as for `-32`), the pair is refreshed with
+workflow wording change, as for `-33`), the pair is refreshed with
 `--skip-local-only` instead: copy the committed attestation to the new name
 first, then run the `-o` form above with the flag. It recomputes every pinned
 hash and carries the `local_only` outcomes the committed envelope vouches
@@ -93,10 +93,10 @@ change without a regenerated record fails the build.
 
 ## Current verdict
 
-Not-T1: `tier` is `null`. The counts live in `sky130-dsp-fft.signoff.json` —
+The block has `tier: null`. The counts live in `sky130-dsp-fft.signoff.json` —
 `t1_item_count` and `t1_met_count` there are the authority, not this paragraph
-(today: 11 items, 5 `met` — items 1, 2, 3, 9 and 10 — and 6 `unmet`, each with
-a stated reason in the same record).
+(today: 11 items, 6 `met` — items 1, 2, 3, 4, 9 and 10 — and 5 `unmet`, each
+with a stated reason in the same record).
 
 Item 3 is cited from `layout/drc-report.json`, the `klt drc` report of the
 same stream against the sky130A PDK's own `sky130A.lydrc` at the pinned
@@ -129,6 +129,23 @@ with `uvx`; the 0.10.0 grader is not the client that submits the job. `drc.sh
 --check` is not in `signoff.yml`: placing
 the report's `$PDK_ROOT/` deck token needs a sky130A install the runner does
 not have, and the grader reads the deck drift as `unverifiable` there.
+
+Item 4 cites `lvs/fft256_stream.lvs.report.json.gz`. The routed stream
+matches its as-built gate-level netlist in the signal comparison, and the
+power/ground pin check also reports `match`. The manifest pins the stream's
+SHA-256 (`provenance.input.content_hash`). The grader re-hashes the stream
+and records `citation.input_verified: true`.
+[The LVS documentation](../lvs/README.md) lists the five warning-severity
+entries and the scope of the comparison.
+
+`./lvs/run.sh --check` re-hashes the stream, as-built netlist, library
+pin-order source and deck. The script uses the klt build recorded in
+`provenance.klt_reinstall_spec`. A fresh comparison takes about 47 minutes.
+The signoff grader uses the released 0.10.0 pin.
+
+```console
+./lvs/run.sh --check        # klt lvs --check lvs/fft256_stream.lvs.report.json.gz
+```
 
 Item 2 is cited from `item2-attestation.json`, minted from the committed
 routed stream `layout/out/fft256_stream.gds.gz` (see `layout/README.md`) with

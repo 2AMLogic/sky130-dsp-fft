@@ -14,7 +14,7 @@ with no statistical row, and `klt signoff` never reports that outcome as
 `met`. The README's maturity ladder continues past that to a shuttle seat and
 measured silicon; nothing on `main` reaches that far yet.
 
-**Status as of 2026-12-21, `main` @ `f78e135`.** This file orders the work.
+**Status as of 2026-12-27, `main` @ `14daa76`.** This file orders the work.
 It is not the evidence: the T1 verdict of record is
 [`manifests/sky130-dsp-fft.signoff.json`](manifests/sky130-dsp-fft.signoff.json),
 the generated tracker snapshot is [`WORK_PLAN.md`](WORK_PLAN.md) and the
@@ -27,8 +27,9 @@ model in simulation, on the selected growth schedule (decision
 [0006](spec/decisions/0006-growth-schedule.md), ratified 2026-12-10 per
 [`spec/README.md`](spec/README.md)). The full spec is still **proposed, not
 ratified**; only the 256-point growth schedule (0006) and the Storage row's
-evidence (0007) are. There is a routed layout with no DRC/LVS signoff yet,
-no timing closure and no silicon.
+evidence (0007) are. The routed layout passes BEOL and OFFGRID DRC and
+matches its as-built netlist in LVS. Timing closure and silicon are still
+pending.
 Evidenced on `main`:
 
 - **Generator and RTL.** Own radix-2^2 SDF generator in `rtl/gen/` (decisions
@@ -61,15 +62,17 @@ Evidenced on `main`:
   threads): zero routing DRC violations, zero unrouted nets, `power.pdn:
   true`. The stream (`out/fft256_stream.gds.gz`), the P&R response and the
   as-built netlist are committed under `layout/out/`
-  ([`layout/README.md`](layout/README.md)). No LVS, antenna or timing-closure
-  claim comes with it; the slow corner still misses 50 MHz. Its deck DRC
-  (item 3, `layout/drc-report.json`) is clean against the PDK's own
-  `sky130A.lydrc`, BEOL and OFFGRID only.
+  ([`layout/README.md`](layout/README.md)). The deck DRC report (item 3)
+  is clean for BEOL and OFFGRID under the PDK's `sky130A.lydrc`. LVS
+  (item 4) matches the as-built netlist's signal connectivity and confirms
+  that every instance's `VPWR` and `VGND` reach `VDD` and `VSS`,
+  respectively. Antenna closure remains open and the slow corner still
+  misses 50 MHz. See the [LVS report scope and warnings](lvs/README.md).
 - **Characterization table.** `measurements/fft-characterization.md` (#296) is
   a provisional table derived from the committed records; it is not cited for
   item 8.
 
-T1 checklist, from the verdict of record, klt 0.10.0: **5 of 11 met**.
+T1 checklist, from the verdict of record, klt 0.10.0: **6 of 11 met**.
 Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 
 | # | Item | State | Where the work is |
@@ -77,7 +80,7 @@ Tracker #5's own table is dated 2026-10-17 and is superseded by the record.
 | 1 | Design sources | met | `manifests/README.md` names the current pair |
 | 2 | Layout | met | `layout/out/`, attested in `manifests/README.md` (#17) |
 | 3 | DRC clean | met | `layout/drc-report.json`, the PDK-native `sky130A.lydrc` on the committed stream (#18); FEOL off on the runner's deck, stated in `layout/README.md` |
-| 4 | LVS clean | unmet | #19, on the committed stream and as-built netlist |
+| 4 | LVS clean | met | `lvs/`, cited in `manifests/README.md` (#19): the routed stream against the as-built netlist |
 | 5 | Full corner verification vs a ratified spec | unmet | #159 for the functional leg; pre-route STA exists and misses the target; needs a ratified spec |
 | 6 | Monte Carlo evidence | unmet (`not_applicable_spec_unratified`) | the not-statistical statement is committed and covers every spec row (`spec/fft-not-statistical.json`, #275); the reason clears only with spec ratification. Expected outcome with the current rows ratified: `not_applicable`, which passes the item and is never reported as `met` |
 | 7 | Post-layout verification | unmet | no issue; needs SDF from the committed route, then #159's request with `options.sdf` |
@@ -95,11 +98,10 @@ Nothing is dispatchable: `WORK_PLAN.md` lists no ready issue, and the items
 in front are held on a merge or on compute, not on design. They are the
 whole of "now".
 
-1. **#19, #20** (items 4 and 11) on the committed stream: one `klt` report
-   each (LVS, ERC supply), cited in the manifest. Item 3 (#18) is met.
-   The fleet friction #17 met is already on record: its first submit was refused `batch_no_capacity`
-   after the request's 600 s capacity wait, on a fleet at its shared
-   224-vCPU quota.
+1. **#20** (item 11) needs a `klt erc` supply report on the committed
+   stream, cited in the manifest. Compute can hold it up: the first fleet
+   submission for #17 returned `batch_no_capacity` after the request's 600 s
+   capacity wait, on a fleet at its shared 224-vCPU quota.
 2. **#159 gate-level functional verification** (toward items 5 and 7,
    `loom:important`). The request is committed; the report is a single
    zero-delay simulation of about two hours that no builder session has

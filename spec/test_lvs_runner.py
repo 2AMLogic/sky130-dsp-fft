@@ -1,0 +1,96 @@
+"""Exercise LVS report publication with a stub producer and real gzip reports."""
+
+import gzip
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORT = "fft256_stream.lvs.report.json.gz"
+
+
+class TestLvsRunner(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.lvs = self.root / "lvs"
+        self.lvs.mkdir()
+        shutil.copy2(ROOT / "lvs/run.sh", self.lvs / "run.sh")
+        uvx = self.root / "uvx"
+        uvx.write_text(
+            '#!/bin/sh\nset -eu\n'
+            'while [ "$1" != "-o" ]; do shift; done\n'
+            'cp "$TEST_LVS_REPORT" "$2"\n'
+            'exit "$TEST_LVS_EXIT"\n',
+            encoding="utf-8",
+        )
+        uvx.chmod(0o755)
+        self.report = self.lvs / REPORT
+        self.original = gzip.compress(b'{"status":"match","power_connectivity":{"status":"match"}}')
+        self.report.write_bytes(self.original)
+
+    def run_lvs(self, verdicts, *, force=True, producer_exit=0):
+        candidate = self.root / "candidate.gz"
+        candidate.write_bytes(gzip.compress(json.dumps(verdicts).encode("utf-8")))
+        result = subprocess.run(
+            [self.lvs / "run.sh"],
+            cwd=self.root,
+            env={
+                **os.environ,
+                "PATH": f"{self.root}{os.pathsep}{os.environ['PATH']}",
+                "FFT256_LVS_FORCE": str(int(force)),
+                "TEST_LVS_REPORT": str(candidate),
+                "TEST_LVS_EXIT": str(producer_exit),
+            },
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return result, candidate.read_bytes()
+
+    def test_only_two_matches_can_replace_the_report(self):
+        cases = (
+            ({"status": "match", "power_connectivity": {"status": "mismatch"}}, 0),
+            ({"status": "match", "power_connectivity": {"status": "unchecked"}}, 0),
+            ({"status": "match"}, 0),
+            ({"status": "mismatch", "power_connectivity": {"status": "match"}}, 0),
+            ({"status": "mismatch", "power_connectivity": {"status": "match"}}, 3),
+        )
+        saved = set()
+        for verdicts, producer_exit in cases:
+            with self.subTest(verdicts=verdicts):
+                result, candidate = self.run_lvs(verdicts, producer_exit=producer_exit)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertEqual(self.report.read_bytes(), self.original)
+                reports = set(self.lvs.glob(f".run-lvs.*/{REPORT}"))
+                self.assertTrue(saved <= reports, "prior diagnostic reports must remain available")
+                self.assertEqual(len(reports - saved), 1)
+                diagnostic = (reports - saved).pop()
+                self.assertEqual(diagnostic.read_bytes(), candidate)
+                self.assertIn(str(diagnostic.relative_to(self.root)), result.stderr)
+                saved = reports
+
+    def test_passing_report_requires_force_to_replace_existing_evidence(self):
+        verdicts = {"status": "match", "power_connectivity": {"status": "match"}}
+        result, _ = self.run_lvs(verdicts, force=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.report.read_bytes(), self.original)
+
+        result, candidate = self.run_lvs(verdicts)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.report.read_bytes(), candidate)
+        self.assertFalse(list(self.lvs.glob(".run-lvs.*")))
+
+    def test_passing_report_can_be_created_without_force(self):
+        self.report.unlink()
+        verdicts = {"status": "match", "power_connectivity": {"status": "match"}}
+        result, candidate = self.run_lvs(verdicts, force=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.report.read_bytes(), candidate)
+        self.assertFalse(list(self.lvs.glob(".run-lvs.*")))
