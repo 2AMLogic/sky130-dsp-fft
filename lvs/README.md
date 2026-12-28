@@ -82,20 +82,20 @@ Five `mismatches[]` entries, all `severity: "warning"`, none an error:
 
 Both need `uvx` and the sky130A PDK at the revision
 [`verification/toolchain.json`](../verification/toolchain.json) pins under
-`$PDK_ROOT` (default `~/.ciel`). The committed report was produced by klt
-`0.10.14.dev503+gd9a84cf545e8` (`provenance.klt_reinstall_spec`), which
-`run.sh` installs from that commit: the released `klayout-tools==0.10.0`
-that grades the verdict record ran the same request for 95 minutes without
-finishing its `device_extraction` stage and was stopped. The dev build took
-27 minutes on one thread (extraction 1,111 s, reference preparation 483 s,
-compare 10.5 s) with a 4 GB peak; a `--check` under the 0.10.0 pin reports
-the deck as drifted, because the two builds carry different `sky130` deck
-bytes ([klayout-tools#11456](https://github.com/2AMLogic/klayout-tools/issues/11456)).
+`$PDK_ROOT` (default `~/.ciel`). The committed report was produced by the
+PyPI release `klayout-tools==0.10.12` (`provenance.klt_reinstall_spec`, with
+`provenance.deck.released: true`), which `run.sh` pins. It was run on a
+GitHub-hosted `ubuntu-24.04` runner
+([Actions run 52116341152](https://github.com/2AMLogic/sky130-dsp-fft/actions/runs/52116341152),
+at commit `04fcdeb`) and took 47 minutes (extraction 1,963 s, reference
+preparation 826 s, compare 13.5 s).
 
-The dev-build pin is not yet justified against later releases.
-`0.10.10` to `0.10.12` are on PyPI, and klayout-tools#11432 records the
-`0.10.0` stall as fixed in `0.10.10`. A `0.10.12` regeneration was still in
-extraction after about 22 minutes on a shared host when a session time limit
-stopped it, so it produced no verdict either way. Neither target runs in CI;
-`signoff.yml` re-grades the cited report, and `spec/test_signoff_record.py`
-binds the report to the committed stream and as-built netlist.
+The grading pin, `klayout-tools==0.10.0`, is not used to produce this report:
+it ran the same request for 95 minutes without finishing its
+`device_extraction` stage and was stopped (klayout-tools#11432 records that
+stall as fixed in `0.10.10`). `--check` is tied to the deck bytes of the build
+that wrote the report, so run it under the `run.sh` pin
+([klayout-tools#11456](https://github.com/2AMLogic/klayout-tools/issues/11456)).
+Neither target runs in CI; `signoff.yml` re-grades the cited report, and
+`spec/test_signoff_record.py` binds the report to the committed stream and
+as-built netlist.

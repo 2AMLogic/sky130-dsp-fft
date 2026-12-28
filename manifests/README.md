@@ -140,7 +140,7 @@ entries and the scope of the comparison.
 
 `./lvs/run.sh --check` re-hashes the stream, as-built netlist, library
 pin-order source and deck. The script uses the klt build recorded in
-`provenance.klt_reinstall_spec`. A fresh comparison takes about 27 minutes.
+`provenance.klt_reinstall_spec`. A fresh comparison takes about 47 minutes.
 The signoff grader uses the released 0.10.0 pin.
 
 ```console
