@@ -139,7 +139,7 @@ reads the SPEF, times it and writes `fft256_stream.<corner>.sdf`. Its record is
 [`postroute/evidence.json`](postroute/evidence.json): identities, input hashes,
 tool versions, coverage, slacks and the SPEF and SDF hashes. The SPEF (109 MB)
 and the SDFs (51 MB each) stay outside Git. Their `DATE` header line is pinned
-to 1970-01-01 so that a repeat run reproduces the hashes.
+to 1970-01-01, and a second run from the same rerun reproduced all four hashes.
 
 **Basis.** 20 ns `clk`, propagated through the routed clock tree, no I/O
 delays (the request's constraints). Parasitics are the sky130A PDK's
@@ -172,11 +172,11 @@ nominal RC, not a closure claim, and timing closure is separate work.
 
 **SDF smoke.** [`smoke.py`](postroute/smoke.py) runs
 [`tb_sdf_smoke.v`](postroute/tb_sdf_smoke.v) on the as-built netlist with one
-corner's unmodified SDF through `klt functional-verification` (Icarus 13,
+corner's SDF through `klt functional-verification` (Icarus 13,
 `-gspecify -ginterconnect`) and records
 [`postroute/smoke.json`](postroute/smoke.json). It shows that annotation
-happens (a flop output moves after its clock edge, although the cell models'
-own delays are zero), that 16 samples are accepted and that no instance or pin
+happens (`ocnt[0]` settles 2.712 ns after its clock edge at
+`tt_025C_1v80`, although the cell models' own delays are zero), that 16 samples are accepted and that no instance or pin
 goes unmatched. It compares no data and is not the timed functional suite,
 which with the item 7 citation follows #159.
 
@@ -188,7 +188,8 @@ Icarus applies no `TIMINGCHECK` entry, so no setup or hold check is exercised.
 `smoke.py` tolerates exactly the rejected class and fails on any other
 diagnostic. A timed functional suite has to resolve those arcs first. Icarus
 also looks names up linearly in the flat 68,207-instance scope, so annotation
-takes over half an hour before the first clock cycle.
+takes most of the 30-minute run. `smoke.py --collect` rebuilds the record from
+a finished run without simulating again.
 
 ## Committed evidence
 
