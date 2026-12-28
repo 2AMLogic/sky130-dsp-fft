@@ -567,3 +567,103 @@ fix alone may not be enough at this size.
 The stage's connectivity and scope checks run before the proof and did not
 report a failure, but synthesis publishes no `deltas` or determinism result
 when it fails, and structural checks are not an `equivalent` verdict.
+
+## Pre-placement repair retry with klt 0.10.14 (issue #343)
+
+**Result: still no `equivalent` verdict, so there is no slack claim for the
+repaired netlist and nothing is adopted.** The naming fix (klayout-tools#11118)
+is active, but stage 1 of the proof timed out at 3600 s and the fallback
+register-transition proof had not returned when the run was interrupted. The
+interruption was the agent session's 2 h cap on a background command, not a klt
+limit. No counterexample was reported.
+
+### Setup and commands
+
+As in #320 (same sources, 20 ns clock-only constraints, sky130A
+`f6eeac7d…`, mapping at `tt_025C_1v80`, Yosys 0.67+post, OpenROAD
+`26Q3-1510-g6cb3f2b704`), with klt **0.10.14** (`06e558f0`) for both runs.
+Each request is `synth/fft256.clk20ns.synth.json` with rewritten source paths
+plus `"preplacement_repair": {"enabled": false}` (control) or `true` (trial):
+
+```
+PDK_ROOT=$HOME/.ciel uvx --from klayout-tools==0.10.14 klt synthesize req.json \
+    --pdk sky130A --format json --yosys-timeout-s 3600 --equiv-timeout-s 3600
+```
+
+Outputs stayed under `.klt/` and are not kept. The two runs ran concurrently on
+a shared 16-CPU host (load average about 11 to 30), so times are not benchmarks.
+
+| netlist | SHA-256 |
+|---|---|
+| control mapped (exit 0, 5 min 26 s) | `e7dc4f8a9a51772c38635418468c8a73fa24b2c045987e80049d4af15416d952` |
+| trial mapped, before repair | `e7dc4f8a9a51772c38635418468c8a73fa24b2c045987e80049d4af15416d952` |
+| trial `_preplacement.original.v` | `88eebc4b37c6d11774755e9889fb0402a545e1564889a37fc193183a1e476840` |
+| trial `_preplacement.pending.v`, **unproven** | `9cadefc112ffe53107281aa288d0116782b2c0b346f40bbfe9810c59945e85fe` |
+
+All four match #320 (0.10.9). The control also repeats #320's instance count
+(60462), area (1073478.3008 µm², `tt` Liberty), nine probe slacks and
+max-capacitance counts (547 / 546 / 34). No repaired netlist was published, so
+the repaired export was not probed again.
+
+### Equivalence
+
+The stage's request now sets `"flatten_separator": "/"` on both sides.
+
+| step | observed |
+|---|---|
+| repair and export | done about 6 min after the start |
+| stage 1 (`equiv_make`, `equiv_simple`, `equiv_induct`) | process timeout at 3600 s, empty log |
+| transition analysis and comparison-circuit build | done in about 7 min: 26047 registers as free inputs, 52130 compared bits |
+| transition SAT proof (solver limit 3232 s) | interrupted after about 47 min, no verdict |
+
+From the start of the proof to the interruption was about 1 h 54 min. The
+unresolved portion is **all 52130 compared bits** (52094 flip-flop input bits
+and 36 output bits): they are posed as one SAT query, so there is no partial
+count. A replay of that step alone, on the saved `equiv_seq_transition.ys`,
+reached the solver after 36 s with **8436715 variables and 22157142 clauses**.
+It had not returned about 11 min after its start, when it was last checked; a
+later restart of the agent session stopped it.
+
+To see where stage 1 spends its time, a copy of its script ran under
+`timeout 3600 yosys -t -l live.log`. The last completed pass was `clk2fflogic`.
+`equiv_simple` had 290505 groups (316910 `$equiv` cells) as input, and at the
+limit had attempted 145517 of them (75958 proved, 69558 not). `equiv_induct`
+never started.
+
+### Reduced reproducer
+
+This is a separate, reduced case, not the full design. It compares N flip-flops
+on one enable with the same circuit behind one `buf_12` per 16 flops. Save as
+`gen.py` and run `python3 gen.py 4096`, then
+`uvx --from klayout-tools==0.10.14 klt equiv request.json --timeout-s 240 --format json`.
+
+```python
+import json, os, sys
+n = int(sys.argv[1])
+lib = os.path.expanduser("~/.ciel/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib")
+for name, buffered in (("gold", False), ("gate", True)):
+    v = ["module top(input clk, input a, input b, input d, output q);",
+         "  wire en;", "  sky130_fd_sc_hd__and2_1 g(.A(a), .B(b), .X(en));"]
+    for i in range(n):
+        if buffered and i % 16 == 0:
+            v += [f"  wire e{i//16};", f"  sky130_fd_sc_hd__buf_12 buf{i//16}(.A(en), .X(e{i//16}));"]
+        de = f"e{i//16}" if buffered else "en"
+        v += [f"  wire r{i};", f"  sky130_fd_sc_hd__edfxtp_1 f{i}(.CLK(clk), .D({f'r{i-1}' if i else 'd'}), .DE({de}), .Q(r{i}));"]
+    open(f"{name}.v", "w").write("\n".join(v + [f"  assign q = r{n-1};", "endmodule", ""]))
+json.dump({"engine": "yosys-sequential",
+           **{s: {"sources": [f"{s}.v"], "top": "top", "liberty": lib} for s in ("gold", "gate")}},
+          open("request.json", "w"))
+```
+
+| N flops | limit per stage | observed |
+|---|---|---|
+| 256 | 240 s | `equivalent` in stage 1, 4 s |
+| 1024 | 240 s | `equivalent` in stage 1, 34 s |
+| 2048 | 600 s | `equivalent` in stage 1, 281 s |
+| 4096 | 240 s | stage 1 `process_timeout`; transition proof then `equivalent`, 355 s total |
+
+At 4096 a logged replay of stage 1 finished `equiv_simple` at 72 s and was still
+in `equiv_induct` at 240 s. So stage 1 grows much faster than the design, while
+the transition proof closes this simple case. On the full design it did not
+close in the time it had; the reduced case has no datapath logic and does not
+show why. The scaling is filed as klayout-tools#11818.
