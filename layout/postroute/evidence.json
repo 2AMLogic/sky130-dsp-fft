@@ -1,0 +1,123 @@
+{
+  "issue": 342,
+  "identity": {
+    "committed": {
+      "gds_gz_sha256": "d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf",
+      "gds_geometry_digest": "sha256:e2dc9a4642dfb8ebfb374a8f3a96e0b239f3da44156d09b5095be7299d7b21f5",
+      "asbuilt_netlist_sha256": "7428a7b04394185afd914097231deda68cd7ef221621d258deaf3d3117b32718"
+    },
+    "rerun": {
+      "gds_geometry_digest": "sha256:e2dc9a4642dfb8ebfb374a8f3a96e0b239f3da44156d09b5095be7299d7b21f5",
+      "asbuilt_netlist_sha256": "7428a7b04394185afd914097231deda68cd7ef221621d258deaf3d3117b32718",
+      "routed_def_sha256": "4b2bc2aeab02d3482c9cb90c13f119c271ceee2ec47740cd0cfe83a23e0ab748",
+      "batch_job_id": "klt-par-761c4cff3f11",
+      "openroad_version": "26Q4-1310-g98c6045c72"
+    }
+  },
+  "tools": {
+    "openroad": "26Q3-1510-g6cb3f2b704",
+    "klt": "0.10.15.dev615+ga14b44f11295"
+  },
+  "pdk": {
+    "variant": "sky130A",
+    "revision": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
+  "extraction": {
+    "engine": "OpenROAD extract_parasitics (OpenRCX)",
+    "interconnect_corner": "nom, used at all three Liberty corners",
+    "inputs": {
+      "sky130_fd_sc_hd__nom.tlef": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+      "sky130_fd_sc_hd.lef": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+      "rules.openrcx.sky130A.nom.calibre": "0b0678968a3d8665ee1ac882df2b0eb31e3896ac05130b9de6bd67ef2027c757"
+    },
+    "routed_def_sha256": "4b2bc2aeab02d3482c9cb90c13f119c271ceee2ec47740cd0cfe83a23e0ab748",
+    "spef_bytes": 108601232,
+    "spef_sha256": "fa31114a9a87a207de832eed1c2f1b100b35a0fd92036fe81160b4bce65ef826"
+  },
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 20.0,
+    "propagated": true,
+    "io_delays": null
+  },
+  "netlist": {
+    "file": "layout/out/fft256_stream.asbuilt.v",
+    "sha256": "7428a7b04394185afd914097231deda68cd7ef221621d258deaf3d3117b32718"
+  },
+  "coverage": {
+    "linked_design_nets": 64562,
+    "excluded": {
+      "supply": 0,
+      "no_pins": 0,
+      "driver_without_load": 281,
+      "load_without_driver": 0
+    },
+    "eligible": 64281,
+    "annotated": 64281,
+    "unannotated": 0,
+    "unannotated_by_category": {
+      "absent_from_spef": {
+        "count": 0,
+        "examples": []
+      },
+      "zero_capacitance_in_spef": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    "spef_d_nets": 64281,
+    "spef_d_nets_not_in_linked_design": 0,
+    "opensta_unannotated_drivers": 3468,
+    "opensta_partially_unannotated_drivers": 0,
+    "opensta_unannotated_drivers_by_category": {
+      "unconnected": 3187,
+      "net_without_load": 281,
+      "loaded": 0,
+      "not_an_instance_output": 0
+    }
+  },
+  "corners": {
+    "ss_100C_1v60": {
+      "liberty_file": "sky130_fd_sc_hd__ss_100C_1v60.lib",
+      "liberty_sha256": "9b24f0db3967ac67b4cae1f74bb480fd47922d18d0ed577e3c121739b412c361",
+      "rc_basis": "OpenRCX extraction of the routed DEF, nom rules",
+      "worst_setup_slack_ns": -19.976,
+      "worst_hold_slack_ns": 0.488,
+      "total_negative_setup_slack_ns": -1750.15,
+      "total_negative_hold_slack_ns": 0.0,
+      "estimate_worst_setup_slack_ns": -16.6201,
+      "estimate_worst_hold_slack_ns": 0.84398,
+      "sdf_file": "fft256_stream.ss_100C_1v60.sdf",
+      "sdf_bytes": 51445526,
+      "sdf_sha256": "2e54590bdba674c87cafecf83dfb090c37798276bc9e76527fd0f0f727faf0f9"
+    },
+    "tt_025C_1v80": {
+      "liberty_file": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+      "liberty_sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+      "rc_basis": "OpenRCX extraction of the routed DEF, nom rules",
+      "worst_setup_slack_ns": -0.2759,
+      "worst_hold_slack_ns": 0.2096,
+      "total_negative_setup_slack_ns": -0.28,
+      "total_negative_hold_slack_ns": 0.0,
+      "estimate_worst_setup_slack_ns": 1.45691,
+      "estimate_worst_hold_slack_ns": 0.40173,
+      "sdf_file": "fft256_stream.tt_025C_1v80.sdf",
+      "sdf_bytes": 51445608,
+      "sdf_sha256": "7fa9286c0e39f2db06521a7b592918a02238fa3329dbf844b8880a8af2e297e3"
+    },
+    "ff_n40C_1v95": {
+      "liberty_file": "sky130_fd_sc_hd__ff_n40C_1v95.lib",
+      "liberty_sha256": "fb61d91c55a7f85b1989e8149d040b13ba5e7f5478f5bf0c3c16c5da30720139",
+      "rc_basis": "OpenRCX extraction of the routed DEF, nom rules",
+      "worst_setup_slack_ns": 7.853,
+      "worst_hold_slack_ns": 0.1203,
+      "total_negative_setup_slack_ns": 0.0,
+      "total_negative_hold_slack_ns": 0.0,
+      "estimate_worst_setup_slack_ns": 8.9161,
+      "estimate_worst_hold_slack_ns": 0.24261,
+      "sdf_file": "fft256_stream.ff_n40C_1v95.sdf",
+      "sdf_bytes": 51449363,
+      "sdf_sha256": "cff67cb10646dfd080a2502e6865538aa45d28f8d981879d0da67886cd534de5"
+    }
+  }
+}

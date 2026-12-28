@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Run the bounded SDF smoke bench on the committed as-built netlist with one
+corner's SDF from postroute.py (issue #342).
+
+    layout/postroute/smoke.py WORK_DIR [--corner C] [--cycles N]
+
+`klt functional-verification` fails a run on any SDF diagnostic. This script
+also accepts one kind of failure: Icarus's "Could not find intermodpath" for a
+net delay whose source is a bit of an input port or of an internal bus, which
+Icarus cannot attach. Those arcs simulate with no delay and are counted in the
+record. Any other SDF error, such as an unmatched instance, fails the script.
+
+Writes layout/postroute/smoke.json. Needs `klt` and Icarus 13 on PATH.
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from postroute import ASBUILT, CORNERS, TOP, output, pdk, sha256
+
+HERE = Path(__file__).resolve().parent
+
+
+# vvp writes this block on one stream while the SDF messages go to another, so
+# it can land in the middle of a line. Cutting it out rejoins the line.
+VPI_BLOCK = re.compile(r"VPI error: Could not insert intermodpath!\n\tport1 = (\w+), port1_has_index = ([01]).*\n\tport2 = .*\n")
+REJECTED = re.compile(r"SDF ERROR: \S*?/(klt_sdf_\w+)\.sdf:(\d+): Could not find intermodpath!")
+EXPECTED = re.compile(r"SDF WARNING: \S+ TIMINGCHECK not supported\.|cycles=.*|ocnt0_delay_after_clk_ns=.*"
+                      r"|SDF_SMOKE_PASS|\S+: \$finish called at .*")
+
+
+def classify_errors(log, out, netlist):
+    """Account for every line of the vvp transcript. A rejected net delay is
+    tolerated if its source is an input port bit or an internal bus bit;
+    anything unrecognised is returned in `other`."""
+    safe = (out / "klt_sdf_safe.sdf").read_text().split("\n")
+    inputs = set(re.findall(r"^\s*input \[\d+:\d+\] (\w+);", netlist, re.M))
+    blocks = VPI_BLOCK.findall(log)
+    from_ports = sum(1 for name, indexed in blocks if indexed == "1" and name in inputs)
+    from_pins = sum(1 for _, indexed in blocks if indexed == "0")
+    errors, internal, nets, other = 0, 0, set(), []
+    for line in VPI_BLOCK.sub("", log).splitlines():
+        m = REJECTED.fullmatch(line)
+        if not m:
+            if line and not EXPECTED.fullmatch(line):
+                other.append(line)
+            continue
+        errors += 1
+        if m.group(1) != "klt_sdf_safe":
+            continue
+        # Line numbers are exact for the first annotated file only.
+        src = re.match(r"\s*\(INTERCONNECT (\S+)\.(\w+) ", safe[int(m.group(2)) - 1])
+        inst = src and src.group(1).replace("\\", "")
+        cell = src and re.search(rf"\\?{re.escape(inst)}\s+\((.*?)\);", netlist, re.S)
+        net = cell and re.search(rf"\.{src.group(2)}\(([^()]*\[\d+\])\s*\)", cell.group(1))
+        if net:
+            internal += 1
+            nets.add(net.group(1).strip())
+    if not errors == len(blocks) == from_ports + from_pins or internal != from_pins:
+        other.append(f"unaccounted: {errors} errors, {len(blocks)} blocks, "
+                     f"{from_ports} from ports, {from_pins} from pins, {internal} on bus bits")
+    return {"input_port_bit_source": from_ports, "internal_bus_bit_source": internal,
+            "internal_bus_bits": sorted(nets), "other": other}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("work", type=Path)
+    ap.add_argument("--corner", default="tt_025C_1v80", choices=CORNERS)
+    ap.add_argument("--cycles", type=int, default=16)
+    args = ap.parse_args()
+    work = args.work.resolve()
+    sdf = work / f"{TOP}.{args.corner}.sdf"
+    recorded = json.loads((HERE / "evidence.json").read_text())["corners"][args.corner]["sdf_sha256"]
+    if sha256(sdf) != recorded:
+        sys.exit(f"error: {sdf.name} does not match the SDF hash in evidence.json")
+    run = work / "smoke"
+    run.mkdir(exist_ok=True)
+    shutil.copy(HERE / "tb_sdf_smoke.v", run / "tb_sdf_smoke.v")
+    shutil.copy(ASBUILT, run / ASBUILT.name)
+    _, base = pdk()
+    vdir = base / "libs.ref/sky130_fd_sc_hd/verilog"
+    request = {
+        "engine": "icarus",
+        "sources": ["tb_sdf_smoke.v", ASBUILT.name, str(vdir / "primitives.v"),
+                    str(vdir / "sky130_fd_sc_hd.v")],
+        "hdl_toplevel": TOP,
+        "testbench": {"verilog_top": "tb_sdf_smoke", "dut_instance": "tb_sdf_smoke.dut",
+                      "pass_marker": "SDF_SMOKE_PASS", "fail_marker": "SDF_SMOKE_FAIL",
+                      "plusargs": [f"+cycles={args.cycles}"]},
+        "options": {"build_args": ["-g2012"],
+                    "sdf": {"file": str(sdf), "corner": "typ"}},
+    }
+    (run / "request.json").write_text(json.dumps(request, indent=2) + "\n")
+    start = time.time()
+    proc = subprocess.run(["klt", "functional-verification", "request.json", "--format", "json"],
+                          cwd=run, capture_output=True, text=True)
+    elapsed = round(time.time() - start)
+    (run / "report.json").write_text(proc.stdout)
+    sys.stderr.write(proc.stderr)
+    out = run / ".klt/functional-verification"
+    logs = "".join(p.read_text(errors="replace") for p in sorted(out.glob("test*.log")))
+    report = json.loads(proc.stdout)
+    error = report.get("error")
+    if error and "did not fully apply" not in error.get("message", ""):
+        sys.exit(f"error: klt functional-verification: {proc.stdout[-3000:]}")
+    annotation = error["sdf"] if error else report["environment"]["sdf"]
+    rejected = classify_errors(logs, out, ASBUILT.read_text())
+    line = re.search(r"^cycles=.*$", logs, re.M)
+    delay = re.search(r"^ocnt0_delay_after_clk_ns=([0-9.]+)", logs, re.M)
+    text = sdf.read_text()
+    record = {
+        "issue": 342,
+        "command": f"layout/postroute/smoke.py WORK_DIR --corner {args.corner} --cycles {args.cycles}",
+        "corner": args.corner,
+        "sdf_sha256": recorded,
+        "netlist_sha256": sha256(ASBUILT),
+        "bench_sha256": sha256(HERE / "tb_sdf_smoke.v"),
+        "klt_verdict": "failed: SDF back-annotation did not fully apply" if error else report["status"],
+        "stimulus": line.group(0) if line else None,
+        "pass_marker_seen": bool(re.search(r"^SDF_SMOKE_PASS", logs, re.M)),
+        "clk_to_ocnt0_ns": float(delay.group(1)) if delay else None,
+        "sdf_cell_entries": text.count("(CELLTYPE "),
+        "sdf_interconnect_entries": text.count("(INTERCONNECT "),
+        "unmatched_or_other_sdf_errors": len(rejected["other"]),
+        "rejected_interconnect_arcs": {k: v for k, v in rejected.items() if k != "other"},
+        "sdf_timingcheck_warning_lines": len(re.findall(r"TIMINGCHECK not s", logs)),
+        "klt_dropped": {k: v["count"] for k, v in (annotation.get("dropped") or {}).items()},
+        "klt": output(["klt", "--version"]).split()[-1],
+        "icarus": output(["iverilog", "-V"]).split("\n")[0],
+        "wall_seconds": elapsed,
+    }
+    if (not record["pass_marker_seen"] or rejected["other"] or not record["clk_to_ocnt0_ns"]):
+        sys.exit(f"error: smoke failed: {json.dumps(record)}\n{rejected['other'][:5]}")
+    (HERE / "smoke.json").write_text(json.dumps(record, indent=2) + "\n")
+    print(json.dumps(record, indent=2))
+
+
+if __name__ == "__main__":
+    main()

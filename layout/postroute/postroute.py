@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Extract parasitics from a verified rerun of the route, time the committed
+as-built netlist with them at the three signoff corners, and write one SDF per
+corner (issue #342). See layout/README.md, "Extracted parasitics and SDF".
+
+    layout/postroute/postroute.py STAGE_DIR WORK_DIR [--evidence FILE]
+
+STAGE_DIR is the directory `layout/run.sh` staged the rerun in, after
+`--attach` collected it. Nothing is read from it until its stream and as-built
+netlist have been shown identical to the committed ones. WORK_DIR receives the
+SPEF, SDF files, Tcl and logs (not committed); FILE receives the compact record
+(default layout/postroute/evidence.json).
+
+Standard library only; needs `openroad` and `klt` on PATH.
+"""
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TOP = "fft256_stream"
+CORNERS = ("ss_100C_1v60", "tt_025C_1v80", "ff_n40C_1v95")
+CLOCK_PORT, CLOCK_NS = "clk", 20.0
+ASBUILT = ROOT / f"layout/out/{TOP}.asbuilt.v"
+GDS = ROOT / f"layout/out/{TOP}.gds.gz"
+BASELINE = ROOT / "layout/out/pnr_response.json"
+# The DATE header is the only run-dependent line in either file; it is pinned so
+# that the recorded hashes are a property of the inputs.
+FIXED_DATE = "1970-01-01T00:00:00Z"
+
+
+def die(msg):
+    sys.exit(f"error: {msg}")
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def output(cmd):
+    return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def geometry_digest(path):
+    return json.loads(output(["klt", "stats", "--geometry-digest", "--format", "json", str(path)]))["geometry_digest"]
+
+
+def pdk():
+    pin = json.loads((ROOT / "verification/toolchain.json").read_text())["pdk"]
+    root = Path(os.environ.get("PDK_ROOT", Path.home() / ".ciel"))
+    base = root / "ciel/sky130/versions" / pin["revision"] / pin["variant"]
+    if not base.is_dir():
+        die(f"PDK revision {pin['revision']} is not installed under $PDK_ROOT")
+    return pin, base
+
+
+def verify_identity(stage):
+    run = stage / ".klt/place-and-route"
+    files = {k: run / f"{TOP}.{k}" for k in ("def", "gds", "v")}
+    for path in files.values():
+        if not path.is_file():
+            die(f"the rerun is missing {path.name}; collect it with layout/run.sh --attach first")
+    ident = {
+        "committed": {
+            "gds_gz_sha256": sha256(GDS),
+            "gds_geometry_digest": geometry_digest(GDS),
+            "asbuilt_netlist_sha256": sha256(ASBUILT),
+        },
+        "rerun": {
+            "gds_geometry_digest": geometry_digest(files["gds"]),
+            "asbuilt_netlist_sha256": sha256(files["v"]),
+            "routed_def_sha256": sha256(files["def"]),
+        },
+    }
+    submit = run / "par-submit.json"
+    if submit.is_file():
+        ident["rerun"]["batch_job_id"] = json.loads(submit.read_text()).get("job_id")
+    response = stage / "response.json"
+    if response.is_file():
+        d = json.loads(response.read_text())
+        ident["rerun"]["openroad_version"] = d.get("engine_version")
+    for key in ("gds_geometry_digest", "asbuilt_netlist_sha256"):
+        if ident["rerun"][key] != ident["committed"][key]:
+            die(f"rerun {key} {ident['rerun'][key]} differs from the committed {ident['committed'][key]}")
+    return files["def"], ident
+
+
+def openroad(work, name, lines, inputs):
+    script = work / f"{name}.tcl"
+    script.write_text("\n".join(lines) + "\n")
+    log = work / f"{name}.log"
+    # A containerized openroad (klt's wrapper) sees its cwd, /tmp and the PDK;
+    # this names the inputs outside them. A native binary ignores it.
+    env = dict(os.environ, KLT_OPENROAD_INPUT_FILES="\n".join(str(p).replace("%", "%25") for p in inputs))
+    with open(log, "w") as f:
+        rc = subprocess.run(["openroad", "-no_init", "-exit", script.name], cwd=work, env=env,
+                            stdout=f, stderr=subprocess.STDOUT).returncode
+    text = log.read_text()
+    # openroad -exit can return 0 after a Tcl error, so require the end marker.
+    if rc or "===DONE===" not in text:
+        die(f"openroad {name} failed (exit {rc}); see {log}")
+    return text
+
+
+def pin_date(path, pattern, repl):
+    """Rewrite the one DATE header line of a SPEF or SDF file in place."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    done = False
+    with open(path) as src, open(tmp, "w") as dst:
+        for line in src:
+            if not done and re.match(pattern, line):
+                line, done = repl + "\n", True
+            dst.write(line)
+    if not done:
+        die(f"no DATE header in {path.name}")
+    tmp.replace(path)
+
+
+def spef_nets(path):
+    """{net name: has a nonzero total capacitance} for every *D_NET."""
+    names, nets, in_map = {}, {}, False
+    with open(path) as f:
+        for line in f:
+            if line.startswith("*NAME_MAP"):
+                in_map = True
+            elif line.startswith("*PORTS"):
+                in_map = False
+            elif in_map and line.startswith("*"):
+                key, value = line.split()
+                names[key] = value
+            elif line.startswith("*D_NET"):
+                _, key, cap = line.split()
+                nets[names.get(key, key).replace("\\", "")] = float(cap) > 0
+    return nets
+
+
+# One row per net of the linked design: name, signal type, instance-pin drivers
+# and loads, input ports (drivers) and output ports (loads).
+CENSUS = r"""
+set out [open census.tsv w]
+foreach net [[ord::get_db_block] getNets] {
+    set id 0; set il 0; set pd 0; set pl 0
+    foreach it [$net getITerms] {
+        if {[[$it getMTerm] getIoType] eq "OUTPUT"} {incr id} else {incr il}
+    }
+    foreach bt [$net getBTerms] {
+        if {[$bt getIoType] eq "INPUT"} {incr pd} else {incr pl}
+    }
+    puts $out "[$net getName]\t[$net getSigType]\t$id\t$il\t$pd\t$pl"
+}
+close $out
+# Every instance output pin, for classifying OpenSTA's unannotated drivers.
+set out [open drivers.tsv w]
+foreach inst [[ord::get_db_block] getInsts] {
+    foreach it [$inst getITerms] {
+        if {[[$it getMTerm] getIoType] ne "OUTPUT"} {continue}
+        set net [$it getNet]
+        if {$net eq "NULL"} {
+            set state unconnected
+        } else {
+            set loads [llength [$net getBTerms]]
+            foreach other [$net getITerms] {
+                if {[[$other getMTerm] getIoType] ne "OUTPUT"} {incr loads}
+            }
+            set state [expr {$loads ? "loaded" : "net_without_load"}]
+        }
+        puts $out "[$inst getName]/[[$it getMTerm] getName]\t$state"
+    }
+}
+close $out
+"""
+
+
+def census(tsv, spef):
+    nets = spef_nets(spef)
+    seen, total, eligible, annotated = set(), 0, 0, 0
+    excluded = {"supply": 0, "no_pins": 0, "driver_without_load": 0, "load_without_driver": 0}
+    missing = {"absent_from_spef": [], "zero_capacitance_in_spef": []}
+    for line in Path(tsv).read_text().splitlines():
+        name, sigtype, id_, il, pd, pl = line.split("\t")
+        name = name.replace("\\", "")
+        drivers, loads = int(id_) + int(pd), int(il) + int(pl)
+        total += 1
+        seen.add(name)
+        if sigtype in ("POWER", "GROUND"):
+            excluded["supply"] += 1
+        elif not drivers and not loads:
+            excluded["no_pins"] += 1
+        elif not loads:
+            excluded["driver_without_load"] += 1
+        elif not drivers:
+            excluded["load_without_driver"] += 1
+        else:
+            eligible += 1
+            if nets.get(name):
+                annotated += 1
+            else:
+                missing["zero_capacitance_in_spef" if name in nets else "absent_from_spef"].append(name)
+    return {
+        "linked_design_nets": total,
+        "excluded": excluded,
+        "eligible": eligible,
+        "annotated": annotated,
+        "unannotated": eligible - annotated,
+        "unannotated_by_category": {k: {"count": len(v), "examples": sorted(v)[:10]} for k, v in missing.items()},
+        "spef_d_nets": len(nets),
+        "spef_d_nets_not_in_linked_design": len(set(nets) - seen),
+    }
+
+
+def unannotated_drivers(tsv, listed):
+    """Count OpenSTA's unannotated driver pins by what they drive."""
+    state = {}
+    for line in Path(tsv).read_text().splitlines():
+        pin, kind = line.split("\t")
+        state[pin.replace("\\", "")] = kind
+    counts = {"unconnected": 0, "net_without_load": 0, "loaded": 0, "not_an_instance_output": 0}
+    for pin in listed:
+        counts[state.get(pin.replace("\\", ""), "not_an_instance_output")] += 1
+    return counts
+
+
+def marked(text, key):
+    m = re.search(rf"^KLT342 {key} (.*)$", text, re.M)
+    if not m:
+        die(f"no {key} in the OpenROAD log")
+    return m.group(1).strip()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("stage", type=Path)
+    ap.add_argument("work", type=Path)
+    ap.add_argument("--evidence", type=Path, default=ROOT / "layout/postroute/evidence.json")
+    args = ap.parse_args()
+    work = args.work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+
+    pin, base = pdk()
+    hd = base / "libs.ref/sky130_fd_sc_hd"
+    lefs = [hd / "techlef/sky130_fd_sc_hd__nom.tlef", hd / "lef/sky130_fd_sc_hd.lef"]
+    rules = base / "libs.tech/librelane/rules.openrcx.sky130A.nom.calibre"
+    libs = {c: hd / f"lib/sky130_fd_sc_hd__{c}.lib" for c in CORNERS}
+    lef_tcl = [f"read_lef {{{p}}}" for p in lefs]
+
+    def_path, identity = verify_identity(args.stage.resolve())
+    print("rerun identity matches the committed stream and netlist", flush=True)
+
+    spef = work / f"{TOP}.nom.spef"
+    openroad(work, "extract", lef_tcl + [
+        f"read_def {{{def_path}}}",
+        "define_process_corner -ext_model_index 0 X",
+        f"extract_parasitics -ext_model_file {{{rules}}}",
+        f"write_spef {{{spef}}}",
+        "puts ===DONE===",
+    ], [*lefs, rules, def_path])
+    pin_date(spef, r"\*DATE ", f'*DATE "{FIXED_DATE}"')
+    print(f"extracted {spef.name}", flush=True)
+
+    baseline = {c["name"]: c for c in json.loads(BASELINE.read_text())["corners"]}
+    corners, coverage = {}, None
+    for corner in CORNERS:
+        sdf = work / f"{TOP}.{corner}.sdf"
+        text = openroad(work, f"sta_{corner}", lef_tcl + [
+            f"read_liberty {{{libs[corner]}}}",
+            f"read_verilog {{{ASBUILT}}}",
+            f"link_design {TOP}",
+            "set_cmd_units -time ns -capacitance pF",
+            f"create_clock -name {CLOCK_PORT} -period {CLOCK_NS} [get_ports {CLOCK_PORT}]",
+            "set_propagated_clock [all_clocks]",
+            f"read_spef {{{spef}}}",
+            CENSUS,
+            "report_parasitic_annotation -report_unannotated",
+            'puts "KLT342 setup [sta::worst_slack -max]"',
+            'puts "KLT342 hold [sta::worst_slack -min]"',
+            'puts "KLT342 setup_tns [sta::total_negative_slack -max]"',
+            'puts "KLT342 hold_tns [sta::total_negative_slack -min]"',
+            "report_checks -path_delay max -format full_clock_expanded -digits 4",
+            "report_checks -path_delay min -format full_clock_expanded -digits 4",
+            f"write_sdf -divider . -include_typ {{{sdf}}}",
+            "puts ===DONE===",
+        ], [*lefs, libs[corner], ASBUILT])
+        pin_date(sdf, r" \(DATE ", f' (DATE "{FIXED_DATE}")')
+        cov = census(work / "census.tsv", spef)
+        for key, label in (("unannotated", "unannotated"), ("partially unannotated", "partially_unannotated")):
+            m = re.search(rf"Found (\d+) {key} drivers", text)
+            if not m:
+                die(f"report_parasitic_annotation printed no {key} driver count")
+            cov[f"opensta_{label}_drivers"] = int(m.group(1))
+        # The pin names follow the count line, one per line, indented.
+        listed = re.search(r"Found \d+ unannotated drivers\.\n((?: .*\n)*)", text).group(1).split()
+        if len(listed) != cov["opensta_unannotated_drivers"]:
+            die("could not read OpenSTA's list of unannotated drivers")
+        cov["opensta_unannotated_drivers_by_category"] = unannotated_drivers(work / "drivers.tsv", listed)
+        if coverage is not None and cov != coverage:
+            die("annotation coverage differs between corners")
+        coverage = cov
+        est = baseline[corner]
+        corners[corner] = {
+            "liberty_file": libs[corner].name,
+            "liberty_sha256": sha256(libs[corner]),
+            "rc_basis": "OpenRCX extraction of the routed DEF, nom rules",
+            "worst_setup_slack_ns": round(float(marked(text, "setup")), 4),
+            "worst_hold_slack_ns": round(float(marked(text, "hold")), 4),
+            "total_negative_setup_slack_ns": round(float(marked(text, "setup_tns")), 2),
+            "total_negative_hold_slack_ns": round(float(marked(text, "hold_tns")), 2),
+            "estimate_worst_setup_slack_ns": est["setup_slack_ns"],
+            "estimate_worst_hold_slack_ns": est["hold_slack_ns"],
+            "sdf_file": sdf.name,
+            "sdf_bytes": sdf.stat().st_size,
+            "sdf_sha256": sha256(sdf),
+        }
+        print(f"{corner}: setup {corners[corner]['worst_setup_slack_ns']} ns, "
+              f"hold {corners[corner]['worst_hold_slack_ns']} ns", flush=True)
+
+    record = {
+        "issue": 342,
+        "identity": identity,
+        "tools": {
+            "openroad": output(["openroad", "-version"]).split()[0],
+            "klt": output(["klt", "--version"]).split()[-1],
+        },
+        "pdk": {"variant": pin["variant"], "revision": pin["revision"]},
+        "extraction": {
+            "engine": "OpenROAD extract_parasitics (OpenRCX)",
+            "interconnect_corner": "nom, used at all three Liberty corners",
+            "inputs": {p.name: sha256(p) for p in [*lefs, rules]},
+            "routed_def_sha256": identity["rerun"]["routed_def_sha256"],
+            "spef_bytes": spef.stat().st_size,
+            "spef_sha256": sha256(spef),
+        },
+        "constraints": {"clock_port": CLOCK_PORT, "clock_period_ns": CLOCK_NS, "propagated": True,
+                        "io_delays": None},
+        "netlist": {"file": str(ASBUILT.relative_to(ROOT)), "sha256": identity["committed"]["asbuilt_netlist_sha256"]},
+        "coverage": coverage,
+        "corners": corners,
+    }
+    args.evidence.write_text(json.dumps(record, indent=2) + "\n")
+    print(f"wrote {args.evidence}")
+    pins = coverage["opensta_unannotated_drivers_by_category"]
+    if (not coverage["annotated"] or coverage["unannotated"] or coverage["opensta_partially_unannotated_drivers"]
+            or pins["loaded"] or pins["not_an_instance_output"]):
+        die(f"annotation coverage is incomplete: {coverage['annotated']} of {coverage['eligible']} eligible nets")
+
+
+if __name__ == "__main__":
+    main()
