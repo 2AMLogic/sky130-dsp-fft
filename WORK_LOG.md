@@ -9,8 +9,18 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-28
+
+- **PR #338**: feat(erc): klt erc supply spec and report for the routed FFT, cite item 11 (#20)
+- **PR #336**: feat(lvs): match the routed FFT against its as-built netlist and cite item 4 (#19)
+- **Issue #20** (closed): T1 item 11 (power delivery): klt erc supply spec and PDN evidence for the routed FFT
+- **Issue #19** (closed): T1 item 4 (LVS clean): klt lvs of the routed FFT vs the gate-level netlist
+
 ### 2026-12-27
 
+- **PR #337**: chore(loom): resync installed Loom to v0.20.192
+- **PR #335**: feat(layout): deck DRC of the routed FFT stream; cite T1 item 3
+- **Issue #18** (closed): T1 item 3 (DRC clean): klt drc on the routed FFT GDS with coverage disclosed
 - **PR #333**: feat(layout): route the 256-point FFT on the batch fleet, commit the stream, cite item 2
 - **Issue #17** (closed): T1 item 2 (layout): klt place-and-route flow and routed GDS for the FFT
 
@@ -320,11 +330,4 @@ Maintained by the Guide triage role.
 - **Issue #29** (closed): Own Apache-2.0 FFT generator emitting Verilog (part of #27)
 - **PR #32**: docs(spec): add 0004 FFT architecture survey choosing radix-2^2 SDF
 - **Issue #28** (closed): Survey: recent pipelined-FFT work and architecture decision record (part of #27)
-
-### 2026-10-27
-
-- **PR #23**: feat(sim): add seeded SQNR vector sets and double-precision reference
-- **Issue #16** (closed): T1 item 9 (testbenches shipped), part 1: seeded SQNR vector set and double-precision reference
-- **PR #22**: feat: attest T1 item 10 with klt 0.8.0 and document reproduction
-- **Issue #14** (closed): T1 item 10 (repo hygiene): README reproduction section and klt signoff --attest 10 envelope
 
