@@ -25,12 +25,28 @@ class TestSignoffRecord(unittest.TestCase):
         self.assertEqual(record.get("unmet_reason_counts", {}), dict(reasons))
 
     def test_lvs_report_is_bound_to_committed_inputs(self):
-        # The signoff grade re-hashes only the layout, and lvs/run.sh --check
-        # needs the PDK, so this is what stops CI passing on a changed netlist.
+        # The grader checks the layout hash and can accept unchecked power.
+        # Item 4 also requires the as-built netlist hash and a positive power verdict.
+        record = json.loads(RECORD.read_text(encoding="utf-8"))
+        item = next(item for item in record["items"] if item["tier"] == "T1" and item["id"] == 4)
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-        cited = ROOT / manifest["evidence"]["4"]["file"]
-        with gzip.open(cited, "rt", encoding="utf-8") as handle:
-            environment = json.load(handle)["environment"]
+        evidence = manifest["evidence"].get("4")
+        if item["status"] == "met":
+            self.assertIsNotNone(evidence, "met item 4 requires LVS evidence")
+            self.assertEqual(item["citation"]["file"], evidence["file"])
+        if evidence is None:
+            return
+
+        with gzip.open(ROOT / evidence["file"], "rt", encoding="utf-8") as handle:
+            report = json.load(handle)
+
+        if item["status"] == "met":
+            self.assertEqual(report.get("status"), "match", "item 4 requires a signal match")
+            self.assertEqual(
+                report.get("power_connectivity", {}).get("status"),
+                "match",
+                "item 4 requires a power connectivity match",
+            )
 
         for field, name in (
             ("layout_sha256", "layout/out/fft256_stream.gds.gz"),
@@ -38,4 +54,4 @@ class TestSignoffRecord(unittest.TestCase):
         ):
             with self.subTest(field=field):
                 live = hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
-                self.assertEqual(environment[field].removeprefix("sha256:"), live)
+                self.assertEqual(report["environment"][field].removeprefix("sha256:"), live)

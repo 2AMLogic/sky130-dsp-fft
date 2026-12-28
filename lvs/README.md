@@ -75,10 +75,15 @@ Five `mismatches[]` entries, all `severity: "warning"`, none an error:
 
 ## Reproduce
 
+```sh
+FFT256_LVS_FORCE=1 ./lvs/run.sh  # fresh compare from a checkout with the cited report
+./lvs/run.sh --check            # re-hash the cited inputs, library and deck
 ```
-./lvs/run.sh             # fresh compare -> fft256_stream.lvs.report.json.gz (exit 0)
-./lvs/run.sh --check     # klt lvs --check: exit 0 while the inputs, library and deck re-hash to the report
-```
+
+Use `./lvs/run.sh` if the report path is empty. A fresh run needs `python3`
+to read the report and publishes it only when both signal and power report
+`match`. A comparison that produces a failing report exits nonzero and prints
+the report's path under a unique `lvs/.run-lvs.*/` directory for diagnosis.
 
 Both need `uvx` and the sky130A PDK at the revision
 [`verification/toolchain.json`](../verification/toolchain.json) pins under
@@ -96,6 +101,6 @@ it ran the same request for 95 minutes without finishing its
 stall as fixed in `0.10.10`). `--check` is tied to the deck bytes of the build
 that wrote the report, so run it under the `run.sh` pin
 ([klayout-tools#11456](https://github.com/2AMLogic/klayout-tools/issues/11456)).
-Neither target runs in CI; `signoff.yml` re-grades the cited report, and
-`spec/test_signoff_record.py` binds the report to the committed stream and
-as-built netlist.
+CI re-grades the cited report in `signoff.yml`. When item 4 is met,
+`spec/test_signoff_record.py` requires both matches and checks the hashes of
+the committed stream and as-built netlist.

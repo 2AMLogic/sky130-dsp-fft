@@ -13,14 +13,12 @@
 #
 # Run from anywhere; the script cds to the repository root. Two forms:
 #
-#   ./lvs/run.sh             # fresh compare -> lvs/fft256_stream.lvs.report.json.gz
-#   ./lvs/run.sh --check     # klt lvs --check: re-hash the committed report's
-#                            # layout, reference, pin-order library and deck
+#   FFT256_LVS_FORCE=1 ./lvs/run.sh  # fresh compare from an evidence checkout
+#   ./lvs/run.sh --check            # re-hash the cited inputs, library and deck
 #
 # The fresh compare is one single-threaded KLayout run: about 47 minutes on a
-# GitHub-hosted runner. It writes a scratch file first and moves it
-# into place only on a verdict (exit 0 or 3); FFT256_LVS_FORCE=1 lets it
-# replace a committed report.
+# GitHub-hosted runner. Both signal and power must match to publish a report.
+# Each failing report is kept in its own scratch directory for diagnosis.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -39,6 +37,7 @@ if [ -e "$REPORT" ] && [ "${FFT256_LVS_FORCE:-0}" != 1 ]; then
 fi
 
 tmpdir=$(mktemp -d lvs/.run-lvs.XXXXXX)
+candidate="$tmpdir/${REPORT##*/}"
 cleanup() {
     rm -rf "$tmpdir"
 }
@@ -48,15 +47,43 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 rc=0
-uvx --from "$PIN" klt lvs "$REQUEST" --progress --format json \
-    -o "$tmpdir/$(basename "$REPORT")" > "$tmpdir/stdout.json" \
-    || rc=$?
+uvx --from "$PIN" klt lvs "$REQUEST" --progress --format json -o "$candidate" > /dev/null || rc=$?
 
-# 0 = match, 3 = mismatch (a verdict either way); anything else is no verdict.
-if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
-    echo "error: klt lvs exited $rc (no verdict); the committed report is unchanged" >&2
+# klt's exit status can be 0 even when the power verdict is not a match.
+if [ "$rc" -eq 0 ]; then
+    python3 -I - "$candidate" <<'PY' || rc=$?
+import gzip
+import json
+import sys
+
+try:
+    with gzip.open(sys.argv[1], "rt", encoding="utf-8") as handle:
+        report = json.load(handle)
+    signal = report.get("status")
+    power = report.get("power_connectivity", {}).get("status")
+except (AttributeError, EOFError, OSError, ValueError) as exc:
+    sys.exit(f"error: cannot read LVS verdicts: {exc}")
+
+if (signal, power) != ("match", "match"):
+    print(f"error: LVS requires two matches (signal={signal!r}, power={power!r})", file=sys.stderr)
+    sys.exit(3)
+PY
+fi
+
+if [ "$rc" -ne 0 ]; then
+    if [ -f "$candidate" ]; then
+        trap - EXIT
+        echo "error: LVS failed (exit $rc); report kept at $candidate" >&2
+    else
+        echo "error: LVS failed (exit $rc) without writing a report" >&2
+    fi
     exit "$rc"
 fi
-mv -f "$tmpdir/$(basename "$REPORT")" "$REPORT"
-echo "klt lvs: exit $rc -> $REPORT"
-exit "$rc"
+
+if [ "${FFT256_LVS_FORCE:-0}" = 1 ]; then
+    mv -f "$candidate" "$REPORT"
+else
+    # Publish atomically if another run has not already created the report.
+    ln "$candidate" "$REPORT"
+fi
+echo "klt lvs: signal and power match -> $REPORT"
