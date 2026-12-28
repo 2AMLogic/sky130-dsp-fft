@@ -7,7 +7,8 @@ corner (issue #342). See layout/README.md, "Extracted parasitics and SDF".
 
 STAGE_DIR is the directory `layout/run.sh` staged the rerun in, after
 `--attach` collected it. Nothing is read from it until its stream and as-built
-netlist have been shown identical to the committed ones. WORK_DIR receives the
+netlist have been shown identical to the committed ones, and the reference
+files in layout/out to the blobs at HEAD. WORK_DIR receives the
 SPEF, SDF files, Tcl and logs (not committed); FILE receives the compact record
 (default layout/postroute/evidence.json).
 
@@ -56,6 +57,18 @@ def geometry_digest(path):
     return json.loads(output(["klt", "stats", "--geometry-digest", "--format", "json", str(path)]))["geometry_digest"]
 
 
+def require_committed(root, paths):
+    """Fail unless each working copy is byte for byte the blob at HEAD.
+    layout/out is also where layout/run.sh collects by default, so what is on
+    disk there may be the rerun itself."""
+    for path in paths:
+        rel = path.relative_to(root).as_posix()
+        want = output(["git", "-C", str(root), "rev-parse", "--verify", f"HEAD:{rel}"])
+        if output(["git", "-C", str(root), "hash-object", "--no-filters", str(path)]) != want:
+            die(f"{rel} differs from the committed file; restore it (git checkout HEAD -- {rel}) "
+                "and collect the rerun elsewhere with FFT256_PNR_OUT")
+
+
 def pdk():
     pin = json.loads((ROOT / "verification/toolchain.json").read_text())["pdk"]
     root = Path(os.environ.get("PDK_ROOT", Path.home() / ".ciel"))
@@ -71,6 +84,7 @@ def verify_identity(stage):
     for path in files.values():
         if not path.is_file():
             die(f"the rerun is missing {path.name}; collect it with layout/run.sh --attach first")
+    require_committed(ROOT, (GDS, ASBUILT, BASELINE))
     ident = {
         "committed": {
             "gds_gz_sha256": sha256(GDS),
@@ -231,6 +245,19 @@ def unannotated_drivers(tsv, listed):
     return counts
 
 
+def publish(evidence, record):
+    """Replace the evidence file, only with a record whose coverage is complete."""
+    cov = record["coverage"]
+    pins = cov["opensta_unannotated_drivers_by_category"]
+    if (not cov["annotated"] or cov["unannotated"] or cov["opensta_partially_unannotated_drivers"]
+            or pins["loaded"] or pins["not_an_instance_output"]):
+        die(f"annotation coverage is incomplete: {cov['annotated']} of {cov['eligible']} eligible nets; "
+            f"{evidence} was not written")
+    tmp = evidence.with_name(evidence.name + ".tmp")
+    tmp.write_text(json.dumps(record, indent=2) + "\n")
+    tmp.replace(evidence)
+
+
 def marked(text, key):
     m = re.search(rf"^KLT342 {key} (.*)$", text, re.M)
     if not m:
@@ -346,12 +373,8 @@ def main():
         "coverage": coverage,
         "corners": corners,
     }
-    args.evidence.write_text(json.dumps(record, indent=2) + "\n")
+    publish(args.evidence, record)
     print(f"wrote {args.evidence}")
-    pins = coverage["opensta_unannotated_drivers_by_category"]
-    if (not coverage["annotated"] or coverage["unannotated"] or coverage["opensta_partially_unannotated_drivers"]
-            or pins["loaded"] or pins["not_an_instance_output"]):
-        die(f"annotation coverage is incomplete: {coverage['annotated']} of {coverage['eligible']} eligible nets")
 
 
 if __name__ == "__main__":

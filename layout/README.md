@@ -125,19 +125,22 @@ same request whose stream and as-built netlist are shown identical to the
 committed ones.
 
 ```sh
-layout/run.sh --submit-only                 # prints $STAGE (with layout/out moved aside, or FFT256_PNR_OUT set)
-FFT256_PNR_OUT="$(mktemp -d)/run" layout/run.sh --attach "$STAGE"
+export FFT256_PNR_OUT="$(mktemp -d)/run"    # both commands: layout/out stays as committed
+layout/run.sh --submit-only                 # prints $STAGE
+layout/run.sh --attach "$STAGE"
 layout/postroute/postroute.py "$STAGE" "$WORK"      # SPEF, three STA runs, three SDFs
 layout/postroute/smoke.py "$WORK" --corner tt_025C_1v80 --cycles 16
 ```
 
 `$WORK` is any scratch directory. [`postroute.py`](postroute/postroute.py)
 refuses a rerun whose GDS geometry digest or as-built netlist SHA-256 differs
-from the committed one, extracts `$STAGE/.klt/place-and-route/fft256_stream.def`
+from the committed one (and first requires the three `layout/out` files to be
+the blobs at `HEAD`), extracts `$STAGE/.klt/place-and-route/fft256_stream.def`
 with OpenRCX, then for each corner links the **committed** as-built netlist,
 reads the SPEF, times it and writes `fft256_stream.<corner>.sdf`. Its record is
 [`postroute/evidence.json`](postroute/evidence.json): identities, input hashes,
-tool versions, coverage, slacks and the SPEF and SDF hashes. The SPEF (109 MB)
+tool versions, coverage, slacks and the SPEF and SDF hashes. It is replaced
+only when coverage is complete. The SPEF (109 MB)
 and the SDFs (51 MB each) stay outside Git. Their `DATE` header line is pinned
 to 1970-01-01, and a second run from the same rerun reproduced all four hashes.
 
@@ -186,10 +189,12 @@ bits with more than one load, 15 from two internal bus bits. Those arcs
 simulate with no delay. `klt` also drops 25,307 all-zero internal-bus arcs, and
 Icarus applies no `TIMINGCHECK` entry, so no setup or hold check is exercised.
 `smoke.py` tolerates exactly the rejected class and fails on any other
-diagnostic. A timed functional suite has to resolve those arcs first. Icarus
+diagnostic in the build log or transcript, or if `klt`'s refusal counts a
+different number of diagnostics than those logs hold. A timed functional suite has to resolve those arcs first. Icarus
 also looks names up linearly in the flat 68,207-instance scope, so annotation
 takes most of the 30-minute run. `smoke.py --collect` rebuilds the record from
-a finished run without simulating again.
+a finished run without simulating again; corner, cycle count and tool versions
+come from that run.
 
 ## Committed evidence
 
