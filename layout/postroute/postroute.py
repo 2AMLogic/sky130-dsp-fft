@@ -280,24 +280,16 @@ def marked(text, key):
     return m.group(1).strip()
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("stage", type=Path)
-    ap.add_argument("work", type=Path)
-    ap.add_argument("--evidence", type=Path, default=ROOT / "layout/postroute/evidence.json")
-    args = ap.parse_args()
-    work = args.work.resolve()
-    work.mkdir(parents=True, exist_ok=True)
-
+def time_route(work, def_path, netlist, estimates, extra_tcl=()):
+    """Extract `def_path` and time `netlist` with the SPEF at the three corners.
+    `estimates` holds the P&R response's per-corner entries; `extra_tcl` runs at
+    the end of each corner's session, its output in WORK/sta_<corner>.log."""
     pin, base = pdk()
     hd = base / "libs.ref/sky130_fd_sc_hd"
     lefs = [hd / "techlef/sky130_fd_sc_hd__nom.tlef", hd / "lef/sky130_fd_sc_hd.lef"]
     rules = base / "libs.tech/librelane/rules.openrcx.sky130A.nom.calibre"
     libs = {c: hd / f"lib/sky130_fd_sc_hd__{c}.lib" for c in CORNERS}
     lef_tcl = [f"read_lef {{{p}}}" for p in lefs]
-
-    def_path, identity = verify_identity(args.stage.resolve())
-    print("rerun identity matches the committed stream and netlist", flush=True)
 
     spef = work / f"{TOP}.nom.spef"
     openroad(work, "extract", lef_tcl + [
@@ -310,13 +302,12 @@ def main():
     pin_date(spef, r"\*DATE ", f'*DATE "{FIXED_DATE}"')
     print(f"extracted {spef.name}", flush=True)
 
-    baseline = {c["name"]: c for c in json.loads(BASELINE.read_text())["corners"]}
     corners, coverage = {}, None
     for corner in CORNERS:
         sdf = work / f"{TOP}.{corner}.sdf"
         text = openroad(work, f"sta_{corner}", lef_tcl + [
             f"read_liberty {{{libs[corner]}}}",
-            f"read_verilog {{{ASBUILT}}}",
+            f"read_verilog {{{netlist}}}",
             f"link_design {TOP}",
             "set_cmd_units -time ns -capacitance pF",
             f"create_clock -name {CLOCK_PORT} -period {CLOCK_NS} [get_ports {CLOCK_PORT}]",
@@ -331,8 +322,9 @@ def main():
             "report_checks -path_delay max -format full_clock_expanded -digits 4",
             "report_checks -path_delay min -format full_clock_expanded -digits 4",
             f"write_sdf -divider . -include_typ {{{sdf}}}",
+            *extra_tcl,
             "puts ===DONE===",
-        ], [*lefs, libs[corner], ASBUILT])
+        ], [*lefs, libs[corner], netlist])
         pin_date(sdf, r" \(DATE ", f' (DATE "{FIXED_DATE}")')
         cov = census(work / "census.tsv", spef)
         for key, label in (("unannotated", "unannotated"), ("partially unannotated", "partially_unannotated")):
@@ -348,7 +340,7 @@ def main():
         if coverage is not None and cov != coverage:
             die("annotation coverage differs between corners")
         coverage = cov
-        est = baseline[corner]
+        est = estimates[corner]
         corners[corner] = {
             "liberty_file": libs[corner].name,
             "liberty_sha256": sha256(libs[corner]),
@@ -365,6 +357,26 @@ def main():
         }
         print(f"{corner}: setup {corners[corner]['worst_setup_slack_ns']} ns, "
               f"hold {corners[corner]['worst_hold_slack_ns']} ns", flush=True)
+
+    return {"spef": spef, "coverage": coverage, "corners": corners,
+            "pin": pin, "lefs": lefs, "rules": rules}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("stage", type=Path)
+    ap.add_argument("work", type=Path)
+    ap.add_argument("--evidence", type=Path, default=ROOT / "layout/postroute/evidence.json")
+    args = ap.parse_args()
+    work = args.work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+
+    def_path, identity = verify_identity(args.stage.resolve())
+    print("rerun identity matches the committed stream and netlist", flush=True)
+    estimates = {c["name"]: c for c in json.loads(BASELINE.read_text())["corners"]}
+    timed = time_route(work, def_path, ASBUILT, estimates)
+    spef, coverage, corners = timed["spef"], timed["coverage"], timed["corners"]
+    pin, lefs, rules = timed["pin"], timed["lefs"], timed["rules"]
 
     record = {
         "issue": 342,

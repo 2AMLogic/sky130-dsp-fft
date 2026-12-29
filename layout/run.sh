@@ -16,6 +16,9 @@
 #   FFT256_CAPACITY_WAIT_S=N      wait up to N seconds for fleet capacity at
 #                                 launch, overriding the request's
 #                                 batch.capacity_wait_s
+#   FFT256_PNR_NETLIST=FILE       trial route of FILE instead of the committed
+#                                 netlist (issue #349); needs FFT256_PNR_OUT,
+#                                 so a trial never collects into layout/out
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +28,11 @@ GDS="$TOP.gds.gz"
 ASBUILT="$TOP.asbuilt.v"
 MODE="${1:-}"
 STAGE=""
+NETLIST="${FFT256_PNR_NETLIST:-$ROOT/netlist/fft256_stream.sky130_fd_sc_hd.v}"
+if [[ -n "${FFT256_PNR_NETLIST:-}" && -z "${FFT256_PNR_OUT:-}" ]]; then
+    echo "error: FFT256_PNR_NETLIST is a trial; set FFT256_PNR_OUT as well" >&2
+    exit 2
+fi
 CAPACITY_ARGS=()
 if [[ -n "${FFT256_CAPACITY_WAIT_S:-}" ]]; then
     CAPACITY_ARGS=(--wait-for-capacity "$FFT256_CAPACITY_WAIT_S")
@@ -86,7 +94,7 @@ fi
 # inside it: stage the request and a copy of the netlist in a scratch dir.
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/fft256-pnr-stage.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
-cp "$ROOT/netlist/fft256_stream.sky130_fd_sc_hd.v" "$STAGE/netlist.v"
+cp "$NETLIST" "$STAGE/netlist.v"
 python3 - "$ROOT/layout/pnr_request.json" "$STAGE/pnr_request.json" <<'PY'
 import json, sys
 req = json.load(open(sys.argv[1]))
