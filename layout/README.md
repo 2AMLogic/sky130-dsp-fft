@@ -191,12 +191,14 @@ Icarus applies no `TIMINGCHECK` entry, so no setup or hold check is exercised.
 `smoke.py` tolerates exactly the rejected class and fails on any other
 diagnostic in the build log or transcript, or if `klt`'s refusal counts a
 different number of diagnostics than those logs hold. It also fails on a `klt`
-report whose status is not a pass. A refusal replaces that report, so the
-simulator's exit status is not checked in a refused run. A timed functional suite has to resolve those arcs first. Icarus
+report whose status is not a pass, and, because a refusal replaces that report,
+on any `vvp` exit status but 0, which it records itself through a wrapper on
+`klt`'s `PATH`. **The committed `smoke.json` predates the exit-status check**, so
+it does not show that its simulator run exited 0. A timed functional suite has to resolve those arcs first. Icarus
 also looks names up linearly in the flat 68,207-instance scope, so annotation
-takes most of the 30-minute run. `smoke.py --collect` rebuilds the record from
-a finished run without simulating again; corner, cycle count and tool versions
-come from that run.
+takes most of the 30-minute run. `smoke.py` writes the record only from a run it
+launched itself. The committed one was rebuilt from a finished run by an earlier
+`--collect` mode, since removed because it could not show what had been compiled.
 
 ## Committed evidence
 

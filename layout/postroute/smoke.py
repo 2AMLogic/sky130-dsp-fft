@@ -3,7 +3,6 @@
 corner's SDF from postroute.py (issue #342).
 
     layout/postroute/smoke.py WORK_DIR [--corner C] [--cycles N]
-    layout/postroute/smoke.py WORK_DIR --collect
 
 `klt functional-verification` fails a run on any SDF diagnostic. This script
 also accepts one kind of failure: Icarus's "Could not find intermodpath" for a
@@ -14,20 +13,25 @@ log or the simulation transcript fails the script, and so does a refusal whose
 diagnostic count those tolerated lines do not make up. So does a `klt` report
 whose status is not a pass.
 
-The record's corner, cycle count and tool versions are those of the run in
-WORK_DIR: --collect reads them from it and rejects arguments that disagree.
-Both modes require the source and staged netlists to match the extraction
-record's netlist hash.
+A refusal replaces that report and with it the simulator's exit status, so the
+script records the status itself, through a `vvp` wrapper on `klt`'s PATH, and
+requires exactly one run that exited 0.
+
+The record is only written by the process that simulated: it writes the request
+and stages the bench and netlist, which must match the extraction record's
+netlist hash, so a record cannot describe inputs other than the compiled ones.
 
 Writes layout/postroute/smoke.json. Needs `klt` and Icarus 13 on PATH.
 """
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from postroute import ASBUILT, CORNERS, TOP, output, pdk, sha256, write_json
@@ -123,21 +127,6 @@ def check_stimulus(transcript, cycles):
     return lines[0][0]
 
 
-def requested(run, corner, cycles):
-    """The corner and cycle count of the run saved in `run`. A given `corner`
-    or `cycles` that disagrees with it is an error."""
-    request = json.loads((run / "request.json").read_text())
-    ran_corner = Path(request["options"]["sdf"]["file"]).name.removeprefix(f"{TOP}.").removesuffix(".sdf")
-    plusargs = [re.fullmatch(r"\+cycles=(\d+)", p) for p in request["testbench"]["plusargs"]]
-    counts = [int(m.group(1)) for m in plusargs if m]
-    if ran_corner not in CORNERS or len(counts) != 1 or counts[0] <= 0:
-        sys.exit(f"error: {run / 'request.json'} names no signoff corner and positive cycle count")
-    for name, given, ran in (("corner", corner, ran_corner), ("cycles", cycles, counts[0])):
-        if given is not None and given != ran:
-            sys.exit(f"error: --{name} {given} disagrees with the collected run, which used {ran}")
-    return ran_corner, counts[0]
-
-
 def positive(text):
     value = int(text)
     if value <= 0:
@@ -150,13 +139,34 @@ def require_netlist(path, expected_sha):
         sys.exit(f"error: {path} does not match the netlist SHA-256 in evidence.json")
 
 
+# Stands in for vvp on klt's PATH and keeps the exit status of the bench run.
+VVP_WRAPPER = """#!/bin/sh
+"$SMOKE_VVP" "$@"
+status=$?
+case " $* " in *"/sim.vvp "*) echo "$status" >> "$SMOKE_VVP_STATUS" ;; esac
+exit "$status"
+"""
+
+
 def simulate(run, sdf, cycles, netlist_sha):
+    """Run `klt` on freshly staged inputs. Returns the tool versions, the exit
+    status of each `vvp` bench run and the wall time in seconds."""
     run.mkdir(exist_ok=True)
-    # Nothing of an earlier run may be collected as this one's.
+    # Nothing of an earlier run may be taken for this one's.
     shutil.rmtree(run / ".klt/functional-verification", ignore_errors=True)
+    status_file = run / "vvp.status"
+    status_file.unlink(missing_ok=True)
+    vvp = shutil.which("vvp")
+    if not vvp:
+        sys.exit("error: vvp is not on PATH")
+    wrapper = run / "bin/vvp"
+    wrapper.parent.mkdir(exist_ok=True)
+    wrapper.write_text(VVP_WRAPPER)
+    wrapper.chmod(0o755)
+    env = dict(os.environ, PATH=f"{wrapper.parent}{os.pathsep}{os.environ['PATH']}",
+               SMOKE_VVP=vvp, SMOKE_VVP_STATUS=str(status_file))
     tools = {"klt": output(["klt", "--version"]).split()[-1],
              "icarus": output(["iverilog", "-V"]).split("\n")[0]}
-    (run / "tools.json").write_text(json.dumps(tools, indent=2) + "\n")
     shutil.copy(HERE / "tb_sdf_smoke.v", run / "tb_sdf_smoke.v")
     staged_netlist = run / ASBUILT.name
     shutil.copy(ASBUILT, staged_netlist)
@@ -174,25 +184,24 @@ def simulate(run, sdf, cycles, netlist_sha):
         "options": {"build_args": ["-g2012"], "sdf": {"file": str(sdf), "corner": "typ"}},
     }
     (run / "request.json").write_text(json.dumps(request, indent=2) + "\n")
+    start = time.monotonic()
     with open(run / "klt.stdout", "w") as out, open(run / "klt.stderr", "w") as err:
         subprocess.run(["klt", "functional-verification", "request.json", "--format", "json"],
-                       cwd=run, stdout=out, stderr=err)
+                       cwd=run, stdout=out, stderr=err, env=env)
+    elapsed = round(time.monotonic() - start)
+    statuses = status_file.read_text().split() if status_file.exists() else []
+    return tools, statuses, elapsed
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("work", type=Path)
-    ap.add_argument("--corner", choices=CORNERS, help="default tt_025C_1v80")
-    ap.add_argument("--cycles", type=positive, help="default 16")
-    ap.add_argument("--collect", action="store_true",
-                    help="rebuild the record from a finished run in WORK_DIR without simulating")
+    ap.add_argument("--corner", choices=CORNERS, default="tt_025C_1v80")
+    ap.add_argument("--cycles", type=positive, default=16)
     args = ap.parse_args()
     work = args.work.resolve()
     run = work / "smoke"
-    if args.collect:
-        corner, cycles = requested(run, args.corner, args.cycles)
-    else:
-        corner, cycles = args.corner or "tt_025C_1v80", args.cycles or 16
+    corner, cycles = args.corner, args.cycles
     sdf = work / f"{TOP}.{corner}.sdf"
     evidence = json.loads((HERE / "evidence.json").read_text())
     sdf_sha = evidence["corners"][corner]["sdf_sha256"]
@@ -200,29 +209,28 @@ def main():
     if sha256(sdf) != sdf_sha:
         sys.exit(f"error: {sdf.name} does not match the SDF hash in evidence.json")
     require_netlist(ASBUILT, netlist_sha)
-    if not args.collect:
-        simulate(run, sdf, cycles, netlist_sha)
+    bench_sha = sha256(HERE / "tb_sdf_smoke.v")
+    tools, statuses, elapsed = simulate(run, sdf, cycles, netlist_sha)
     out = run / ".klt/functional-verification"
-    # The collected files must be this bench's run of this SDF on this netlist.
+    # What was compiled and annotated must still be the hashed inputs.
     staged_netlist = run / ASBUILT.name
     require_netlist(staged_netlist, netlist_sha)
-    bench_sha = sha256(HERE / "tb_sdf_smoke.v")
     for ran, want in ((out / "klt_sdf_snapshot.sdf", sdf_sha),
                       (run / "tb_sdf_smoke.v", bench_sha)):
         if sha256(ran) != want:
             sys.exit(f"error: {ran.name} in {run} is not the expected input")
     build_logs = [(out / "build_icarus.log").read_text(errors="replace")]
     logs = "".join(p.read_text(errors="replace") for p in sorted(out.glob("test*.log")))
-    tools = json.loads((run / "tools.json").read_text())
     whole = VPI_BLOCK.sub("", logs)  # the lines the two streams split, rejoined
     # A pass is reported on stdout, a failure's error document on stderr.
     report = json.loads((run / "klt.stdout").read_text() or (run / "klt.stderr").read_text())
-    elapsed = round((out / "test_icarus.log").stat().st_mtime - (run / "request.json").stat().st_mtime)
     error = report.get("error")
     # Only a refusal, vetted below, may stand in for a passing report.
     if not error and report["status"] != "pass":
         sys.exit(f"error: smoke failed: klt reports status {report['status']!r}: "
                  f"{json.dumps(report.get('tests'))[-3000:]}")
+    if statuses != ["0"]:
+        sys.exit(f"error: smoke failed: expected one vvp run that exited 0, got exit statuses {statuses}")
     annotation = error.get("sdf", {}) if error else report["environment"]["sdf"]
     rejected = classify_errors(logs, out, staged_netlist.read_text())
     problems = check_refusal(error.get("message", "") if error else None, build_logs, logs, rejected)

@@ -5,6 +5,7 @@
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -86,113 +87,148 @@ class Evidence(Fixture):
         self.assertEqual(list(self.tmp.iterdir()), [path])
 
 
+# Stands in for `klt functional-verification`: compiles nothing, runs `vvp` off
+# PATH as klt does, and leaves the report and files prepared by the test.
+FAKE_KLT = """#!{python}
+import pathlib, shutil, subprocess, sys
+fake = pathlib.Path({fake!r})
+out = pathlib.Path(".klt/functional-verification").resolve()
+out.mkdir(parents=True)
+subprocess.run(["vvp", str(out / "sim.vvp")])
+for name in ("klt_sdf_snapshot.sdf", "build_icarus.log", "test_icarus.log"):
+    shutil.copy(fake / name, out / name)
+sys.stdout.write((fake / "stdout").read_text())
+sys.stderr.write((fake / "stderr").read_text())
+"""
+
+
 class SmokeRun(Fixture):
-    """A finished 16-sample run in a work directory, as `--collect` finds it."""
+    """A 16-sample run against stand-ins for `klt` and `vvp`, in a work
+    directory whose name holds a space."""
 
     previous = '{"previous": true}\n'
 
     def setUp(self):
         super().setUp()
-        self.corner = "tt_025C_1v80"
+        corner = "tt_025C_1v80"
+        self.work = self.tmp / "space case"
+        self.work.mkdir()
         self.netlist = self.tmp / f"{smoke.TOP}.asbuilt.v"
         self.netlist.write_text("module fft256_stream; endmodule\n")
         self.netlist_sha = postroute.sha256(self.netlist)
-        self.sdf = self.tmp / f"{smoke.TOP}.{self.corner}.sdf"
-        self.sdf.write_text("(DELAYFILE)\n")
+        sdf = self.work / f"{smoke.TOP}.{corner}.sdf"
+        sdf.write_text("(DELAYFILE)\n")
         (self.tmp / "evidence.json").write_text(json.dumps({
             "netlist": {"sha256": self.netlist_sha},
-            "corners": {self.corner: {"sdf_sha256": postroute.sha256(self.sdf)}},
+            "corners": {corner: {"sdf_sha256": postroute.sha256(sdf)}},
         }))
-        run = self.tmp / "smoke"
-        out = run / ".klt/functional-verification"
-        out.mkdir(parents=True)
-        self.staged_netlist = run / self.netlist.name
-        self.staged_netlist.write_bytes(self.netlist.read_bytes())
-        bench = b"module tb_sdf_smoke; endmodule\n"
-        (self.tmp / "tb_sdf_smoke.v").write_bytes(bench)
-        (run / "tb_sdf_smoke.v").write_bytes(bench)
-        # KLT annotates the snapshot directly when it has no bus-port arcs to split.
-        (out / "klt_sdf_snapshot.sdf").write_bytes(self.sdf.read_bytes())
-        (run / "request.json").write_text(json.dumps({
-            "options": {"sdf": {"file": str(self.sdf)}},
-            "testbench": {"plusargs": ["+cycles=16"]},
-        }))
-        (run / "tools.json").write_text(json.dumps({"klt": "test", "icarus": "test"}))
-        (run / "klt.stdout").write_text(json.dumps({"status": "pass", "environment": {"sdf": {}}}))
-        (out / "build_icarus.log").write_text("")
-        (out / "test_icarus.log").write_text(
+        (self.tmp / "tb_sdf_smoke.v").write_text("module tb_sdf_smoke; endmodule\n")
+        self.fake = self.tmp / "fake"
+        self.fake.mkdir()
+        self.report({"status": "pass", "environment": {"sdf": {}}})
+        (self.fake / "klt_sdf_snapshot.sdf").write_bytes(sdf.read_bytes())
+        (self.fake / "build_icarus.log").write_text("")
+        (self.fake / "test_icarus.log").write_text(
             "ocnt0_delay_after_clk_ns=2.000\ncycles=16 accepted=16\nSDF_SMOKE_PASS\n")
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        for name, text in (("klt", FAKE_KLT.format(python=sys.executable, fake=str(self.fake))),
+                           ("vvp", '#!/bin/sh\nexit "${FAKE_VVP_EXIT:-0}"\n')):
+            (bin_dir / name).write_text(text)
+            (bin_dir / name).chmod(0o755)
+        env = patch.dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+        env.start()
+        self.addCleanup(env.stop)
         self.record = self.tmp / "smoke.json"
         self.record.write_text(self.previous)
 
-    def run_smoke(self, *args, version_command=None):
+    def report(self, stdout=None, stderr=None):
+        for name, doc in (("stdout", stdout), ("stderr", stderr)):
+            (self.fake / name).write_text("" if doc is None else json.dumps(doc))
+
+    def run_smoke(self, version_command=lambda _: "fixture 1"):
         with (patch.multiple(smoke, ASBUILT=self.netlist, HERE=self.tmp),
-              patch.object(sys, "argv", ["smoke.py", str(self.tmp), *args]),
-              patch.object(smoke, "output", return_value="fixture 1", side_effect=version_command),
-              patch.object(smoke, "pdk", side_effect=AssertionError("unexpected simulation")),
+              patch.object(sys, "argv", ["smoke.py", str(self.work)]),
+              patch.object(smoke, "output", side_effect=version_command),
+              patch.object(smoke, "pdk", return_value=("fixture", self.tmp)),
               redirect_stdout(io.StringIO())):
             smoke.main()
 
+    def assert_refused(self, message, **kwargs):
+        with self.assertRaisesRegex(SystemExit, message):
+            self.run_smoke(**kwargs)
+        self.assertEqual(self.record.read_text(), self.previous)
+
 
 class SmokeIdentity(SmokeRun):
-    def test_collect_records_the_netlist_digest_from_extraction(self):
-        self.run_smoke("--collect")
+    def test_record_holds_the_netlist_digest_from_extraction(self):
+        self.run_smoke()
         self.assertEqual(json.loads(self.record.read_text())["netlist_sha256"], self.netlist_sha)
 
-    def test_both_modes_reject_a_modified_source_netlist(self):
+    def test_modified_source_netlist_is_rejected(self):
         self.netlist.write_text("modified\n")
-        for args in ((), ("--collect",)):
-            with self.subTest(args=args):
-                with self.assertRaisesRegex(SystemExit, "netlist SHA-256"):
-                    self.run_smoke(*args)
-                self.assertEqual(self.record.read_text(), self.previous)
+        self.assert_refused("netlist SHA-256")
 
-    def test_simulate_checks_the_staged_netlist_before_running_klt(self):
+    def test_staged_netlist_is_checked_before_running_klt(self):
         def version_after_edit(_):
             self.netlist.write_text("modified\n")
             return "fixture 1"
 
-        with self.assertRaisesRegex(SystemExit, "netlist SHA-256"):
-            self.run_smoke(version_command=version_after_edit)
-        self.assertEqual(self.record.read_text(), self.previous)
-
-    def test_collect_rejects_a_modified_staged_netlist(self):
-        self.staged_netlist.write_text("modified\n")
-        with self.assertRaisesRegex(SystemExit, "netlist SHA-256"):
-            self.run_smoke("--collect")
-        self.assertEqual(self.record.read_text(), self.previous)
+        self.assert_refused("netlist SHA-256", version_command=version_after_edit)
 
 
 class SmokeVerdict(SmokeRun):
+    def refuse_two_net_delays(self):
+        """A `klt` refusal that its logs and two tolerated delays account for."""
+        log = self.fake / "test_icarus.log"
+        vpi = smoke.VPI_HEAD + "\n\tport1 = a, port1_has_index = 1, x\n\tport2 = b\n"
+        error = "SDF ERROR: /w/klt_sdf_bus.sdf:7: Could not find intermodpath!\n"
+        log.write_text((vpi + error) * 2 + log.read_text())
+        self.netlist.write_text("module fft256_stream;\n  input [1:0] a;\nendmodule\n")
+        evidence = json.loads((self.tmp / "evidence.json").read_text())
+        evidence["netlist"]["sha256"] = postroute.sha256(self.netlist)
+        (self.tmp / "evidence.json").write_text(json.dumps(evidence))
+        self.report(stderr={"error": {"message": REFUSAL.format(4), "sdf": {}}})
+
+    def test_accounted_refusal_of_a_successful_run_is_recorded(self):
+        self.refuse_two_net_delays()
+        self.run_smoke()
+        record = json.loads(self.record.read_text())
+        self.assertEqual(record["rejected_interconnect_arcs"]["input_port_bit_source"], 2)
+
+    def test_failed_simulator_under_a_refusal_keeps_the_previous_record(self):
+        self.refuse_two_net_delays()
+        with patch.dict(os.environ, FAKE_VVP_EXIT="42"):
+            self.assert_refused("exit statuses \\['42'\\]")
+
+    def test_unobserved_simulator_keeps_the_previous_record(self):
+        klt = self.tmp / "bin/klt"
+        klt.write_text(klt.read_text().replace('["vvp",', '["true",'))
+        self.assert_refused("exit statuses \\[\\]")
+
     def test_failed_report_keeps_the_previous_record(self):
-        (self.tmp / "smoke/klt.stdout").write_text(json.dumps({
-            "status": "fail", "environment": {"sdf": {}},
-            "tests": [{"error_message": "vvp exited with status 42"}]}))
-        for args in (("--collect",), ()):
-            with self.subTest(args=args), patch.object(smoke, "simulate"):
-                with self.assertRaisesRegex(SystemExit, "status 42"):
-                    self.run_smoke(*args)
-                self.assertEqual(self.record.read_text(), self.previous)
+        self.report({"status": "fail", "environment": {"sdf": {}},
+                     "tests": [{"error_message": "vvp exited with status 42"}]})
+        self.assert_refused("status 42")
 
     def append_to_transcript(self, text):
-        with open(self.tmp / "smoke/.klt/functional-verification/test_icarus.log", "a") as log:
+        with open(self.fake / "test_icarus.log", "a") as log:
             log.write(text)
 
     def test_file_names_may_hold_spaces(self):
         self.append_to_transcript(
             "SDF WARNING: /w/space case/a.sdf:1: TIMINGCHECK not supported.\n"
             "/w/space case/run/tb_sdf_smoke.v:55: $finish called at 400000 (1ps)\n")
-        self.run_smoke("--collect")
+        self.run_smoke()
         self.assertNotEqual(self.record.read_text(), self.previous)
 
     def test_unrelated_line_around_an_expected_one_fails(self):
+        transcript = (self.fake / "test_icarus.log").read_text()
         for line in ("ERROR: x.v:1: $finish called at 4 (1ps)\n",
                      "SDF WARNING: a.sdf:2: Unable to find _9_. TIMINGCHECK not supported.\n"):
             with self.subTest(line=line):
-                self.append_to_transcript(line)
-                with self.assertRaisesRegex(SystemExit, "smoke failed"):
-                    self.run_smoke("--collect")
-                self.assertEqual(self.record.read_text(), self.previous)
+                (self.fake / "test_icarus.log").write_text(transcript + line)
+                self.assert_refused("smoke failed")
 
 
 class Refusal(unittest.TestCase):
@@ -229,15 +265,6 @@ class Stimulus(Fixture):
                                    ("cycles=16 accepted=15\n", 16), ("", 16)):
             with self.assertRaises(SystemExit):
                 smoke.check_stimulus(transcript, cycles)
-
-    def test_record_comes_from_the_saved_request(self):
-        request = {"options": {"sdf": {"file": "/w/fft256_stream.tt_025C_1v80.sdf"}},
-                   "testbench": {"plusargs": ["+cycles=16"]}}
-        (self.tmp / "request.json").write_text(json.dumps(request))
-        self.assertEqual(smoke.requested(self.tmp, None, None), ("tt_025C_1v80", 16))
-        for corner, cycles in ((None, 64), ("ss_100C_1v60", None)):
-            with self.assertRaisesRegex(SystemExit, "disagrees"):
-                smoke.requested(self.tmp, corner, cycles)
 
 
 if __name__ == "__main__":
