@@ -1,0 +1,99 @@
+{
+ "netlist_sha256": "5a441dc7fa126fbde406230b6f2e489f38d1a288bf9db2a2c649d577dac32185",
+ "common": "layout/pnr_request.json (seed 1, threads 16, heavy image) plus the listed fields",
+ "trials": [
+  {
+   "name": "baseline (committed)",
+   "settings": {},
+   "job_id": "klt-par-2b12740c307d",
+   "status": "ok",
+   "runner_klt": "0.10.0",
+   "openroad": "26Q4-1310-g98c6045c72",
+   "antenna_violation_count": 73,
+   "route_drc_violation_count": 0,
+   "unrouted_nets": 0,
+   "elapsed_s": 3011
+  },
+  {
+   "name": "5 passes",
+   "settings": {
+    "max_antenna_repair_iterations": 5
+   },
+   "job_id": "klt-par-e8a116c1ce28",
+   "client_klt": "0.10.16.dev346+g0863f12a16ff",
+   "status": "not run",
+   "error": "batch_no_capacity: 600 s capacity wait exhausted after 4 launch attempts",
+   "antenna_violation_count": null,
+   "route_drc_violation_count": null
+  },
+  {
+   "name": "10 passes",
+   "settings": {
+    "max_antenna_repair_iterations": 10
+   },
+   "job_id": null,
+   "client_klt": "0.10.16.dev370+gf51f301c52d7",
+   "status": "rejected",
+   "error": "request.max_antenna_repair_iterations must be between 0 and 8",
+   "antenna_violation_count": null,
+   "route_drc_violation_count": null
+  },
+  {
+   "name": "8 passes, first submission",
+   "settings": {
+    "max_antenna_repair_iterations": 8
+   },
+   "job_id": null,
+   "client_klt": "0.10.16.dev370+gf51f301c52d7",
+   "status": "not run",
+   "error": "batch_concurrency_cap",
+   "antenna_violation_count": null,
+   "route_drc_violation_count": null
+  },
+  {
+   "name": "8 passes, second submission",
+   "settings": {
+    "max_antenna_repair_iterations": 8
+   },
+   "job_id": null,
+   "client_klt": "0.10.16.dev370+gf51f301c52d7",
+   "status": "not run",
+   "error": "batch_no_capacity",
+   "antenna_violation_count": null,
+   "route_drc_violation_count": null
+  },
+  {
+   "name": "4 passes",
+   "settings": {
+    "max_antenna_repair_iterations": 4
+   },
+   "job_id": "klt-par-437f145ae5a3",
+   "client_klt": "0.10.16.dev370+gf51f301c52d7",
+   "runner_klt": "0.10.9",
+   "openroad": "26Q4-1310-g98c6045c72",
+   "status": "ok",
+   "antenna_violation_count": 1,
+   "route_drc_violation_count": 0,
+   "unrouted_nets": 0,
+   "unrouted_source": "KLT_ROUTING_COMPLETENESS line of the route log (p4-passes.tsv)",
+   "elapsed_s": 3966,
+   "diodes_inserted_per_pass": [
+    757,
+    92,
+    22,
+    4
+   ],
+   "violating_nets_before_each_pass": [
+    390,
+    73,
+    19,
+    4
+   ],
+   "outputs_sha256": {
+    "gds": "3d22ce5a3dbf0996f2d239f97cc1021da2e4567e124d686533524c12e4784e3a",
+    "def": "44f88ad46696fbd119aacb399188d9a154da10c1e10d7dca5977504e45932579",
+    "as_built_netlist": "574f5fb37944a30dc418fde8b02f5525bc79e2b572e66d7e1efad17e1bf3e3a9"
+   }
+  }
+ ]
+}
