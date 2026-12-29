@@ -1,9 +1,11 @@
 """Refusal paths of trial.py, on small fixtures."""
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import postroute
 import trial
@@ -19,7 +21,8 @@ class CheckStage(unittest.TestCase):
         request = json.loads((postroute.ROOT / "layout/pnr_request.json").read_text())
         self.request = dict(request, netlist="netlist.v")
         self.write("pnr_request.json", self.request)
-        self.response = {"status": "ok", "stage_reached": "route"}
+        self.response = {"status": "ok", "stage_reached": "route",
+                         "provenance": {"input": {"content_hash": f"sha256:{self.sha}"}}}
         self.write("response.json", self.response)
 
     def write(self, name, doc):
@@ -32,6 +35,22 @@ class CheckStage(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "SHA-256"):
             trial.check_stage(self.stage, "0" * 64)
 
+    def test_pipeline4_response_cannot_describe_the_committed_netlist(self):
+        netlist = self.stage / "netlist.v"
+        netlist.unlink()
+        netlist.symlink_to(postroute.ROOT / "netlist/fft256_stream.sky130_fd_sc_hd.v")
+        response = postroute.ROOT / "layout/trial/pipeline4/pnr_response.json"
+        (self.stage / "response.json").write_bytes(response.read_bytes())
+        with self.assertRaisesRegex(SystemExit, "content_hash"):
+            trial.check_stage(self.stage, postroute.sha256(netlist))
+
+    def test_missing_batch_input_hash_is_refused(self):
+        for provenance in ({}, {"input": None}, {"input": {}}):
+            with self.subTest(provenance=provenance):
+                self.write("response.json", dict(self.response, provenance=provenance))
+                with self.assertRaisesRegex(SystemExit, "content_hash"):
+                    trial.check_stage(self.stage, self.sha)
+
     def test_changed_setting_is_refused(self):
         self.write("pnr_request.json", dict(self.request, seed=2))
         with self.assertRaisesRegex(SystemExit, "differs"):
@@ -41,6 +60,40 @@ class CheckStage(unittest.TestCase):
         self.write("response.json", {"status": "failed", "stage_reached": "cts"})
         with self.assertRaisesRegex(SystemExit, "did not finish"):
             trial.check_stage(self.stage, self.sha)
+
+
+class TrialDestinations(unittest.TestCase):
+    def test_protected_destinations_are_refused_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / "layout/out"
+            out.mkdir(parents=True)
+            alias = root / "alias"
+            alias.symlink_to(out, target_is_directory=True)
+            response = out / "pnr_response.json"
+            response.write_text("original")
+            link_in_out = out / "link"
+            link_in_out.symlink_to(root / "elsewhere.json")
+            link_to_response = root / "response-link"
+            link_to_response.symlink_to(response)
+            work = root / "work"
+            evidence = root / "evidence.json"
+            cases = [(work, alias / response.name), (out, evidence),
+                     (work, link_in_out), (work, link_to_response), (alias / "subdir", evidence),
+                     (work, root / "layout/postroute/evidence.json")]
+            with mock.patch.object(trial, "ROOT", root):
+                for work_arg, evidence_arg in cases:
+                    with self.subTest(work=work_arg, evidence=evidence_arg):
+                        argv = ["trial.py", str(root / "stage"), str(work_arg),
+                                "--netlist-sha256", "0" * 64, "--evidence", str(evidence_arg)]
+                        with mock.patch.object(sys, "argv", argv), self.assertRaisesRegex(
+                            SystemExit, "outside layout/out|committed route's evidence"
+                        ):
+                            trial.main()
+                        self.assertEqual(response.read_text(), "original")
+                        self.assertEqual(set(out.iterdir()), {response, link_in_out})
+                        self.assertFalse(work.exists())
+                        self.assertFalse(evidence.exists())
 
 
 class Paths(unittest.TestCase):

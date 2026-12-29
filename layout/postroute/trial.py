@@ -5,9 +5,9 @@ postroute.py, and list its worst paths (issue #349). See layout/trial/README.md.
     layout/postroute/trial.py STAGE_DIR WORK_DIR --netlist-sha256 SHA --evidence FILE
 
 STAGE_DIR is the directory a `FFT256_PNR_NETLIST=... layout/run.sh` trial staged
-and `--attach` collected. It is refused unless its input netlist has SHA, its
-response reports a finished route, and its request is layout/pnr_request.json
-apart from the netlist name. Nothing under layout/out or
+and `--attach` collected. Its input netlist and completed batch response must
+both match SHA. Its request must match layout/pnr_request.json apart from the
+netlist name. Nothing under layout/out or
 layout/postroute/evidence.json is written; postroute.py's identity checks against
 the committed route are unchanged.
 """
@@ -74,6 +74,12 @@ def check_stage(stage, netlist_sha):
     response = json.loads((stage / "response.json").read_text())
     if response.get("status") != "ok" or response.get("stage_reached") != "route":
         die(f"the trial did not finish: status {response.get('status')}, stage {response.get('stage_reached')}")
+    try:
+        batch_hash = response["provenance"]["input"]["content_hash"]
+    except (KeyError, TypeError):
+        die("the batch response is missing provenance.input.content_hash")
+    if batch_hash != f"sha256:{netlist_sha}":
+        die(f"batch provenance.input.content_hash {batch_hash!r} differs from the staged netlist sha256:{netlist_sha}")
     return response
 
 
@@ -84,11 +90,18 @@ def main():
     ap.add_argument("--netlist-sha256", required=True)
     ap.add_argument("--evidence", type=Path, required=True)
     args = ap.parse_args()
-    if args.evidence.resolve() == ROOT / "layout/postroute/evidence.json":
+    work = args.work.resolve()
+    evidence = args.evidence
+    out = (ROOT / "layout/out").resolve()
+    # publish() replaces a directory entry atomically. Protect both its parent
+    # and the target of an existing evidence symlink.
+    if any(path.is_relative_to(out) for path in (work, evidence.parent.resolve(), evidence.resolve())):
+        die("trial work and evidence must be outside layout/out")
+    if evidence.resolve() == (ROOT / "layout/postroute/evidence.json").resolve():
         die("a trial does not write the committed route's evidence")
-    stage, work = args.stage.resolve(), args.work.resolve()
-    work.mkdir(parents=True, exist_ok=True)
+    stage = args.stage.resolve()
     response = check_stage(stage, args.netlist_sha256)
+    work.mkdir(parents=True, exist_ok=True)
     run = stage / ".klt/place-and-route"
     routed_def, asbuilt = run / f"{TOP}.def", run / f"{TOP}.v"
     estimates = {c["name"]: c for c in response["corners"]}
@@ -127,9 +140,9 @@ def main():
         "corners": timed["corners"],
         "paths": {c: paths((work / f"sta_{c}.log").read_text()) for c in postroute.CORNERS},
     }
-    args.evidence.parent.mkdir(parents=True, exist_ok=True)
-    postroute.publish(args.evidence, record)
-    print(f"wrote {args.evidence}")
+    evidence.parent.mkdir(parents=True, exist_ok=True)
+    postroute.publish(evidence, record)
+    print(f"wrote {evidence}")
 
 
 if __name__ == "__main__":

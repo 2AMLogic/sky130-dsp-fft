@@ -113,10 +113,16 @@ response; [`pipeline4/evidence.json`](pipeline4/evidence.json) is the record
 
 ```sh
 KEEP_NETLIST="$PWD/.klt/netlist.v" timing/exercise-params.sh rtl/params/fft256.pipeline4.params
-export FFT256_PNR_NETLIST="$PWD/.klt/netlist.v" FFT256_PNR_OUT="$(mktemp -d)/run"
-layout/run.sh --submit-only                 # prints $STAGE
+FFT256_PNR_NETLIST="$PWD/.klt/netlist.v" FFT256_PNR_OUT="$(mktemp -d)/run" \
+    layout/run.sh --submit-only             # prints the stage path; use it as STAGE below
 layout/run.sh --attach "$STAGE"
+WORK="$(mktemp -d)"
 layout/postroute/trial.py "$STAGE" "$WORK" \
     --netlist-sha256 82024f939a71046a0aa4fb2cfb21b52583abed156418a323fee0190d24b53a2c \
     --evidence "$WORK/evidence.json"
 ```
+
+The stage records the trial output directory for `--attach` in a later shell.
+To collect elsewhere, set `FFT256_PNR_OUT` to another empty directory outside
+`layout/out`. The extraction work directory and evidence file must also be
+outside `layout/out`.
