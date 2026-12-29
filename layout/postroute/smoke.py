@@ -11,7 +11,8 @@ net delay whose source is a bit of an input port or of an internal bus, which
 Icarus cannot attach. Those arcs simulate with no delay and are counted in the
 record. Any other SDF diagnostic, such as an unmatched instance, in the build
 log or the simulation transcript fails the script, and so does a refusal whose
-diagnostic count those tolerated lines do not make up.
+diagnostic count those tolerated lines do not make up. So does a `klt` report
+whose status is not a pass.
 
 The record's corner, cycle count and tool versions are those of the run in
 WORK_DIR: --collect reads them from it and rejects arguments that disagree.
@@ -29,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from postroute import ASBUILT, CORNERS, TOP, output, pdk, sha256
+from postroute import ASBUILT, CORNERS, TOP, output, pdk, sha256, write_json
 
 HERE = Path(__file__).resolve().parent
 
@@ -37,9 +38,10 @@ HERE = Path(__file__).resolve().parent
 # vvp writes this block on one stream while the SDF messages go to another, so
 # it can land in the middle of a line. Cutting it out rejoins the line.
 VPI_BLOCK = re.compile(r"VPI error: Could not insert intermodpath!\n\tport1 = (\w+), port1_has_index = ([01]).*\n\tport2 = .*\n")
-REJECTED = re.compile(r"SDF ERROR: \S*?/(klt_sdf_\w+)\.sdf:(\d+): Could not find intermodpath!")
-EXPECTED = re.compile(r"SDF WARNING: \S+ TIMINGCHECK not supported\.|cycles=.*|ocnt0_delay_after_clk_ns=.*"
-                      r"|SDF_SMOKE_PASS|\S+: \$finish called at .*")
+# File names may hold spaces, so each is matched up to its line-number delimiter.
+REJECTED = re.compile(r"SDF ERROR: [^:]*/(klt_sdf_\w+)\.sdf:(\d+): Could not find intermodpath!")
+EXPECTED = re.compile(r"SDF WARNING: [^:]+:\d+: TIMINGCHECK not supported\.|cycles=.*|ocnt0_delay_after_clk_ns=.*"
+                      r"|SDF_SMOKE_PASS|[^:]+:\d+: \$finish called at \d+ \(\w+\)")
 # The lines `klt` counts in its "N diagnostic(s)" refusal.
 VPI_HEAD = "VPI error: Could not insert intermodpath!"
 SDF_LINE = re.compile(r"SDF (?:WARNING|ERROR): .+?:\d+: .+")
@@ -217,6 +219,10 @@ def main():
     report = json.loads((run / "klt.stdout").read_text() or (run / "klt.stderr").read_text())
     elapsed = round((out / "test_icarus.log").stat().st_mtime - (run / "request.json").stat().st_mtime)
     error = report.get("error")
+    # Only a refusal, vetted below, may stand in for a passing report.
+    if not error and report["status"] != "pass":
+        sys.exit(f"error: smoke failed: klt reports status {report['status']!r}: "
+                 f"{json.dumps(report.get('tests'))[-3000:]}")
     annotation = error.get("sdf", {}) if error else report["environment"]["sdf"]
     rejected = classify_errors(logs, out, staged_netlist.read_text())
     problems = check_refusal(error.get("message", "") if error else None, build_logs, logs, rejected)
@@ -248,7 +254,7 @@ def main():
     }
     if not record["pass_marker_seen"] or not record["clk_to_ocnt0_ns"]:
         sys.exit(f"error: smoke failed: {json.dumps(record)}")
-    (HERE / "smoke.json").write_text(json.dumps(record, indent=2) + "\n")
+    write_json(HERE / "smoke.json", record)
     print(json.dumps(record, indent=2))
 
 

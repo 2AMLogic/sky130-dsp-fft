@@ -190,7 +190,9 @@ simulate with no delay. `klt` also drops 25,307 all-zero internal-bus arcs, and
 Icarus applies no `TIMINGCHECK` entry, so no setup or hold check is exercised.
 `smoke.py` tolerates exactly the rejected class and fails on any other
 diagnostic in the build log or transcript, or if `klt`'s refusal counts a
-different number of diagnostics than those logs hold. A timed functional suite has to resolve those arcs first. Icarus
+different number of diagnostics than those logs hold. It also fails on a `klt`
+report whose status is not a pass. A refusal replaces that report, so the
+simulator's exit status is not checked in a refused run. A timed functional suite has to resolve those arcs first. Icarus
 also looks names up linearly in the flat 68,207-instance scope, so annotation
 takes most of the 30-minute run. `smoke.py --collect` rebuilds the record from
 a finished run without simulating again; corner, cycle count and tool versions

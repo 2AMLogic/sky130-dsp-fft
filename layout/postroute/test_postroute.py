@@ -86,7 +86,9 @@ class Evidence(Fixture):
         self.assertEqual(list(self.tmp.iterdir()), [path])
 
 
-class SmokeIdentity(Fixture):
+class SmokeRun(Fixture):
+    """A finished 16-sample run in a work directory, as `--collect` finds it."""
+
     previous = '{"previous": true}\n'
 
     def setUp(self):
@@ -131,6 +133,8 @@ class SmokeIdentity(Fixture):
               redirect_stdout(io.StringIO())):
             smoke.main()
 
+
+class SmokeIdentity(SmokeRun):
     def test_collect_records_the_netlist_digest_from_extraction(self):
         self.run_smoke("--collect")
         self.assertEqual(json.loads(self.record.read_text())["netlist_sha256"], self.netlist_sha)
@@ -159,9 +163,45 @@ class SmokeIdentity(Fixture):
         self.assertEqual(self.record.read_text(), self.previous)
 
 
+class SmokeVerdict(SmokeRun):
+    def test_failed_report_keeps_the_previous_record(self):
+        (self.tmp / "smoke/klt.stdout").write_text(json.dumps({
+            "status": "fail", "environment": {"sdf": {}},
+            "tests": [{"error_message": "vvp exited with status 42"}]}))
+        for args in (("--collect",), ()):
+            with self.subTest(args=args), patch.object(smoke, "simulate"):
+                with self.assertRaisesRegex(SystemExit, "status 42"):
+                    self.run_smoke(*args)
+                self.assertEqual(self.record.read_text(), self.previous)
+
+    def append_to_transcript(self, text):
+        with open(self.tmp / "smoke/.klt/functional-verification/test_icarus.log", "a") as log:
+            log.write(text)
+
+    def test_file_names_may_hold_spaces(self):
+        self.append_to_transcript(
+            "SDF WARNING: /w/space case/a.sdf:1: TIMINGCHECK not supported.\n"
+            "/w/space case/run/tb_sdf_smoke.v:55: $finish called at 400000 (1ps)\n")
+        self.run_smoke("--collect")
+        self.assertNotEqual(self.record.read_text(), self.previous)
+
+    def test_unrelated_line_around_an_expected_one_fails(self):
+        for line in ("ERROR: x.v:1: $finish called at 4 (1ps)\n",
+                     "SDF WARNING: a.sdf:2: Unable to find _9_. TIMINGCHECK not supported.\n"):
+            with self.subTest(line=line):
+                self.append_to_transcript(line)
+                with self.assertRaisesRegex(SystemExit, "smoke failed"):
+                    self.run_smoke("--collect")
+                self.assertEqual(self.record.read_text(), self.previous)
+
+
 class Refusal(unittest.TestCase):
     rejected = {"input_port_bit_source": 1, "internal_bus_bit_source": 0, "other": []}
     transcript = f"{ERROR}\n{VPI}SDF WARNING: x.sdf:1: TIMINGCHECK not supported.\n"
+
+    def test_rejected_delay_under_a_path_with_a_space(self):
+        line = ERROR.replace("/w/", "/w/space case/")
+        self.assertTrue(smoke.REJECTED.fullmatch(line))
 
     def check(self, count, build="", rejected=rejected):
         return smoke.check_refusal(REFUSAL.format(count), [build], self.transcript, rejected)

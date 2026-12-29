@@ -254,14 +254,21 @@ def publish(evidence, record):
             or pins["loaded"] or pins["not_an_instance_output"]):
         die(f"annotation coverage is incomplete: {cov['annotated']} of {cov['eligible']} eligible nets; "
             f"{evidence} was not written")
-    file = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=evidence.parent,
-                                       prefix=f".{evidence.name}.", suffix=".tmp", delete=False)
+    write_json(evidence, record)
+
+
+def write_json(path, record):
+    """Atomically replace `path` with `record`, through a temporary file private
+    to this writer, so a reader always sees one complete document."""
+    file = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
+                                       prefix=f".{path.name}.", suffix=".tmp", delete=False)
     tmp = Path(file.name)
     try:
         with file:
             json.dump(record, file, indent=2)
             file.write("\n")
-        tmp.replace(evidence)
+        tmp.chmod(0o644)  # the temporary file is created owner-only
+        tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
 
