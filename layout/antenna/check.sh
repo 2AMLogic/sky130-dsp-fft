@@ -11,12 +11,23 @@ set -euo pipefail
 def="$(realpath "$1")"
 rpt="$(realpath -m "$2")"
 lib="${PDK_LIB:-${PDK_ROOT:-$HOME/.ciel}/sky130A/libs.ref/sky130_fd_sc_hd}"
-tcl="$(mktemp "${TMPDIR:-/tmp}/antenna-check.XXXXXX.tcl")"
-trap 'rm -f "$tcl"' EXIT
-cat >"$tcl" <<TCL
+[[ "$def" != "$rpt" ]] || { echo "error: OUT.rpt is the input DEF" >&2; exit 2; }
+# No report from an earlier run may survive a failed one.
+rm -f "$rpt"
+work="$(mktemp -d "$(dirname "$rpt")/.antenna-check.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+cat >"$work/check.tcl" <<TCL
 read_lef {$lib/techlef/sky130_fd_sc_hd__nom.tlef}
 read_lef {$lib/lef/sky130_fd_sc_hd.lef}
 read_def {$def}
-check_antennas -verbose -report_file {$rpt}
+check_antennas -verbose -report_file {$work/report}
+puts "===DONE==="
 TCL
-openroad -no_init -exit "$tcl"
+rc=0
+openroad -no_init -exit "$work/check.tcl" 2>&1 | tee "$work/log" || rc=$?
+# openroad -exit can return 0 after a Tcl error, so require the end marker.
+if [[ $rc -ne 0 || ! -f "$work/report" ]] || ! grep -qx '===DONE===' "$work/log"; then
+    echo "error: antenna check did not complete (openroad exit $rc); no report written" >&2
+    exit 1
+fi
+mv "$work/report" "$rpt"

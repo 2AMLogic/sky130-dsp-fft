@@ -90,6 +90,11 @@ stopped after 47 minutes, still in connectivity work after the gate loop. The
 report's `erc_status: violations` comes from the cut: the `VDD`/`VSS` labels
 are on omitted layers. Item 11 is graded by [`erc/`](../../erc/README.md).
 
+The table's `pin` column was added without rerunning `compare.py` (the
+routed DEF was not at hand). Against the committed as-built netlist, each of
+its 34 rows has one labelled input pin and no other pin of that instance on
+the net, so the router values are those of that pin.
+
 Only one gate is flagged by both. The differences:
 
 - **Diffusion credit.** The tech LEF's side-area limit starts at 400 and rises
