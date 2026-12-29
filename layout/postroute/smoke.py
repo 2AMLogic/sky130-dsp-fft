@@ -15,6 +15,8 @@ diagnostic count those tolerated lines do not make up.
 
 The record's corner, cycle count and tool versions are those of the run in
 WORK_DIR: --collect reads them from it and rejects arguments that disagree.
+Both modes require the source and staged netlists to match the extraction
+record's netlist hash.
 
 Writes layout/postroute/smoke.json. Needs `klt` and Icarus 13 on PATH.
 """
@@ -139,7 +141,12 @@ def positive(text):
     return value
 
 
-def simulate(run, sdf, cycles):
+def require_netlist(path, expected_sha):
+    if sha256(path) != expected_sha:
+        sys.exit(f"error: {path} does not match the netlist SHA-256 in evidence.json")
+
+
+def simulate(run, sdf, cycles, netlist_sha):
     run.mkdir(exist_ok=True)
     # Nothing of an earlier run may be collected as this one's.
     shutil.rmtree(run / ".klt/functional-verification", ignore_errors=True)
@@ -147,7 +154,9 @@ def simulate(run, sdf, cycles):
              "icarus": output(["iverilog", "-V"]).split("\n")[0]}
     (run / "tools.json").write_text(json.dumps(tools, indent=2) + "\n")
     shutil.copy(HERE / "tb_sdf_smoke.v", run / "tb_sdf_smoke.v")
-    shutil.copy(ASBUILT, run / ASBUILT.name)
+    staged_netlist = run / ASBUILT.name
+    shutil.copy(ASBUILT, staged_netlist)
+    require_netlist(staged_netlist, netlist_sha)
     _, base = pdk()
     vdir = base / "libs.ref/sky130_fd_sc_hd/verilog"
     request = {
@@ -181,16 +190,21 @@ def main():
     else:
         corner, cycles = args.corner or "tt_025C_1v80", args.cycles or 16
     sdf = work / f"{TOP}.{corner}.sdf"
-    recorded = json.loads((HERE / "evidence.json").read_text())["corners"][corner]["sdf_sha256"]
-    if sha256(sdf) != recorded:
+    evidence = json.loads((HERE / "evidence.json").read_text())
+    sdf_sha = evidence["corners"][corner]["sdf_sha256"]
+    netlist_sha = evidence["netlist"]["sha256"]
+    if sha256(sdf) != sdf_sha:
         sys.exit(f"error: {sdf.name} does not match the SDF hash in evidence.json")
+    require_netlist(ASBUILT, netlist_sha)
     if not args.collect:
-        simulate(run, sdf, cycles)
+        simulate(run, sdf, cycles, netlist_sha)
     out = run / ".klt/functional-verification"
     # The collected files must be this bench's run of this SDF on this netlist.
-    for ran, want in ((out / "klt_sdf_snapshot.sdf", recorded),
-                      (run / "tb_sdf_smoke.v", sha256(HERE / "tb_sdf_smoke.v")),
-                      (run / ASBUILT.name, sha256(ASBUILT))):
+    staged_netlist = run / ASBUILT.name
+    require_netlist(staged_netlist, netlist_sha)
+    bench_sha = sha256(HERE / "tb_sdf_smoke.v")
+    for ran, want in ((out / "klt_sdf_snapshot.sdf", sdf_sha),
+                      (run / "tb_sdf_smoke.v", bench_sha)):
         if sha256(ran) != want:
             sys.exit(f"error: {ran.name} in {run} is not the expected input")
     build_logs = [(out / "build_icarus.log").read_text(errors="replace")]
@@ -202,7 +216,7 @@ def main():
     elapsed = round((out / "test_icarus.log").stat().st_mtime - (run / "request.json").stat().st_mtime)
     error = report.get("error")
     annotation = error.get("sdf", {}) if error else report["environment"]["sdf"]
-    rejected = classify_errors(logs, out, ASBUILT.read_text())
+    rejected = classify_errors(logs, out, staged_netlist.read_text())
     problems = check_refusal(error.get("message", "") if error else None, build_logs, logs, rejected)
     if problems:
         sys.exit("error: smoke failed:\n" + "\n".join(problems[:5]))
@@ -213,9 +227,9 @@ def main():
         "issue": 342,
         "command": f"layout/postroute/smoke.py WORK_DIR --corner {corner} --cycles {cycles}",
         "corner": corner,
-        "sdf_sha256": recorded,
-        "netlist_sha256": sha256(ASBUILT),
-        "bench_sha256": sha256(HERE / "tb_sdf_smoke.v"),
+        "sdf_sha256": sdf_sha,
+        "netlist_sha256": netlist_sha,
+        "bench_sha256": bench_sha,
         "klt_verdict": "failed: SDF back-annotation did not fully apply" if error else report["status"],
         "stimulus": stimulus,
         "pass_marker_seen": bool(re.search(r"^SDF_SMOKE_PASS", whole, re.M)),

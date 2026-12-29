@@ -23,6 +23,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -253,9 +254,16 @@ def publish(evidence, record):
             or pins["loaded"] or pins["not_an_instance_output"]):
         die(f"annotation coverage is incomplete: {cov['annotated']} of {cov['eligible']} eligible nets; "
             f"{evidence} was not written")
-    tmp = evidence.with_name(evidence.name + ".tmp")
-    tmp.write_text(json.dumps(record, indent=2) + "\n")
-    tmp.replace(evidence)
+    file = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=evidence.parent,
+                                       prefix=f".{evidence.name}.", suffix=".tmp", delete=False)
+    tmp = Path(file.name)
+    try:
+        with file:
+            json.dump(record, file, indent=2)
+            file.write("\n")
+        tmp.replace(evidence)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def marked(text, key):

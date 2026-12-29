@@ -3,11 +3,17 @@
     python3 -m unittest discover -s layout/postroute
 """
 
+import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
 from pathlib import Path
+from threading import Barrier
+from unittest.mock import patch
 
 import postroute
 import smoke
@@ -40,17 +46,117 @@ class Reference(Fixture):
 
 
 class Evidence(Fixture):
+    complete_coverage = {
+        "annotated": 2, "eligible": 2, "unannotated": 0, "opensta_partially_unannotated_drivers": 0,
+        "opensta_unannotated_drivers_by_category": {"loaded": 0, "not_an_instance_output": 0},
+    }
+
     def test_incomplete_coverage_keeps_the_previous_record(self):
         path = self.tmp / "evidence.json"
         path.write_text("previous\n")
-        cov = {"annotated": 1, "eligible": 2, "unannotated": 1, "opensta_partially_unannotated_drivers": 0,
-               "opensta_unannotated_drivers_by_category": {"loaded": 0, "not_an_instance_output": 0}}
+        cov = dict(self.complete_coverage, annotated=1, unannotated=1)
         with self.assertRaisesRegex(SystemExit, "1 of 2 eligible"):
             postroute.publish(path, {"coverage": cov})
         self.assertEqual(path.read_text(), "previous\n")
-        cov.update(annotated=2, unannotated=0)
+        cov = self.complete_coverage
         postroute.publish(path, {"coverage": cov})
         self.assertEqual(json.loads(path.read_text()), {"coverage": cov})
+
+    def test_concurrent_writers_publish_complete_records(self):
+        path = self.tmp / "evidence.json"
+        previous = {"coverage": self.complete_coverage, "run": 0}
+        postroute.publish(path, previous)
+        records = [{"coverage": self.complete_coverage, "run": run} for run in (1, 2)]
+        ready = Barrier(2, action=lambda: self.assertEqual(json.loads(path.read_text()), previous))
+        replace = Path.replace
+
+        def replace_together(source, destination):
+            # Both writers have finished writing before either renames its file.
+            ready.wait(timeout=5)
+            replaced = replace(source, destination)
+            self.assertIn(json.loads(destination.read_text()), records)
+            return replaced
+
+        with patch.object(Path, "replace", replace_together), ThreadPoolExecutor(max_workers=2) as pool:
+            writers = [pool.submit(postroute.publish, path, record) for record in records]
+            for writer in writers:
+                writer.result()
+
+        self.assertIn(json.loads(path.read_text()), records)
+        self.assertEqual(list(self.tmp.iterdir()), [path])
+
+
+class SmokeIdentity(Fixture):
+    previous = '{"previous": true}\n'
+
+    def setUp(self):
+        super().setUp()
+        self.corner = "tt_025C_1v80"
+        self.netlist = self.tmp / f"{smoke.TOP}.asbuilt.v"
+        self.netlist.write_text("module fft256_stream; endmodule\n")
+        self.netlist_sha = postroute.sha256(self.netlist)
+        self.sdf = self.tmp / f"{smoke.TOP}.{self.corner}.sdf"
+        self.sdf.write_text("(DELAYFILE)\n")
+        (self.tmp / "evidence.json").write_text(json.dumps({
+            "netlist": {"sha256": self.netlist_sha},
+            "corners": {self.corner: {"sdf_sha256": postroute.sha256(self.sdf)}},
+        }))
+        run = self.tmp / "smoke"
+        out = run / ".klt/functional-verification"
+        out.mkdir(parents=True)
+        self.staged_netlist = run / self.netlist.name
+        self.staged_netlist.write_bytes(self.netlist.read_bytes())
+        bench = b"module tb_sdf_smoke; endmodule\n"
+        (self.tmp / "tb_sdf_smoke.v").write_bytes(bench)
+        (run / "tb_sdf_smoke.v").write_bytes(bench)
+        (out / "klt_sdf_snapshot.sdf").write_bytes(self.sdf.read_bytes())
+        (out / "klt_sdf_safe.sdf").write_bytes(self.sdf.read_bytes())
+        (run / "request.json").write_text(json.dumps({
+            "options": {"sdf": {"file": str(self.sdf)}},
+            "testbench": {"plusargs": ["+cycles=16"]},
+        }))
+        (run / "tools.json").write_text(json.dumps({"klt": "test", "icarus": "test"}))
+        (run / "klt.stdout").write_text(json.dumps({"status": "pass", "environment": {"sdf": {}}}))
+        (out / "build_icarus.log").write_text("")
+        (out / "test_icarus.log").write_text(
+            "ocnt0_delay_after_clk_ns=2.000\ncycles=16 accepted=16\nSDF_SMOKE_PASS\n")
+        self.record = self.tmp / "smoke.json"
+        self.record.write_text(self.previous)
+
+    def run_smoke(self, *args, version_command=None):
+        with (patch.multiple(smoke, ASBUILT=self.netlist, HERE=self.tmp),
+              patch.object(sys, "argv", ["smoke.py", str(self.tmp), *args]),
+              patch.object(smoke, "output", return_value="fixture 1", side_effect=version_command),
+              patch.object(smoke, "pdk", side_effect=AssertionError("unexpected simulation")),
+              redirect_stdout(io.StringIO())):
+            smoke.main()
+
+    def test_collect_records_the_netlist_digest_from_extraction(self):
+        self.run_smoke("--collect")
+        self.assertEqual(json.loads(self.record.read_text())["netlist_sha256"], self.netlist_sha)
+
+    def test_both_modes_reject_a_modified_source_netlist(self):
+        self.netlist.write_text("modified\n")
+        for args in ((), ("--collect",)):
+            with self.subTest(args=args):
+                with self.assertRaisesRegex(SystemExit, "netlist SHA-256"):
+                    self.run_smoke(*args)
+                self.assertEqual(self.record.read_text(), self.previous)
+
+    def test_simulate_checks_the_staged_netlist_before_running_klt(self):
+        def version_after_edit(_):
+            self.netlist.write_text("modified\n")
+            return "fixture 1"
+
+        with self.assertRaisesRegex(SystemExit, "netlist SHA-256"):
+            self.run_smoke(version_command=version_after_edit)
+        self.assertEqual(self.record.read_text(), self.previous)
+
+    def test_collect_rejects_a_modified_staged_netlist(self):
+        self.staged_netlist.write_text("modified\n")
+        with self.assertRaisesRegex(SystemExit, "netlist SHA-256"):
+            self.run_smoke("--collect")
+        self.assertEqual(self.record.read_text(), self.previous)
 
 
 class Refusal(unittest.TestCase):
