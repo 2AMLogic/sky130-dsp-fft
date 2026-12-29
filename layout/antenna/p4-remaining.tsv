@@ -1,0 +1,3 @@
+# nets=1 pins=1 rows=1
+net	instance	master	pin	layer	check	ratio	limit	diodes_on_net
+u_core/u_ro/net3170	u_core/u_ro/_21758_	sky130_fd_sc_hd__edfxtp_1	DE	met2	partial_side_area	539.02	400.0	1

@@ -1,0 +1,2232 @@
+{
+ "file": {
+  "path": "layout/out/fft256_stream.gds.gz",
+  "scope": "repo"
+ },
+ "top": "fft256_stream",
+ "spec": "layout/antenna/erc-antenna.spec.json",
+ "pdk": "sky130",
+ "gate_role": "poly",
+ "gate_count": 292887,
+ "antenna_summary": {
+  "gates": {
+   "pass": 292852,
+   "pass_partial": 0,
+   "violate": 32,
+   "unchecked": 0,
+   "exempt": 3
+  },
+  "levels": [
+   {
+    "layer": "li1",
+    "pass": 292874,
+    "violate": 10,
+    "unchecked": 0,
+    "gates_with_conductor": 292884,
+    "worst": {
+     "antenna_ratio": 150.29127,
+     "gate_id": "gate107497"
+    }
+   },
+   {
+    "layer": "met1",
+    "pass": 292882,
+    "violate": 2,
+    "unchecked": 0,
+    "gates_with_conductor": 164470,
+    "worst": {
+     "antenna_ratio": 447.654762,
+     "gate_id": "gate227436"
+    }
+   },
+   {
+    "layer": "met2",
+    "pass": 292862,
+    "violate": 22,
+    "unchecked": 0,
+    "gates_with_conductor": 70999,
+    "worst": {
+     "antenna_ratio": 553.663613,
+     "gate_id": "gate13"
+    }
+   }
+  ]
+ },
+ "antenna_rules_not_evaluated": [
+  {
+   "pdk": "sky130",
+   "layer": "poly",
+   "rule": ".poly.1",
+   "source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv",
+   "reason": "not_requested"
+  }
+ ],
+ "status": "violations",
+ "erc_status": "violations",
+ "erc_finding_count": 6,
+ "provenance": {
+  "klt_version": "0.10.16.dev370+gf51f301c52d7",
+  "klt_git_commit": "f51f301c52d78621cef24bdb457d1c5a8ce5ca63",
+  "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@f51f301c52d78621cef24bdb457d1c5a8ce5ca63",
+  "klayout_version": "0.30.14",
+  "pdk": {
+   "name": "sky130",
+   "source": "built-in",
+   "version": null
+  },
+  "deck": {
+   "name": "sky130",
+   "content_hash": "sha256:35f4e081620dbf5416ec0cdc3982552344c33d7a28a6c2027a001d6ff79a99e8",
+   "released": false
+  },
+  "input": {
+   "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf",
+   "role": "layout"
+  },
+  "spec": {
+   "content_hash": "sha256:cec24e0deda48d208281199764e50289e48b7321b91a9fc03aa2ff10da3b14cd"
+  },
+  "devices": [],
+  "net_exclusions": [],
+  "label_layers": [
+   {
+    "name": "poly",
+    "label_layer": "66/5",
+    "label_text_count": 0
+   },
+   {
+    "name": "li1",
+    "label_layer": "67/5",
+    "label_text_count": 366384
+   },
+   {
+    "name": "met1",
+    "label_layer": "68/5",
+    "label_text_count": 990201
+   },
+   {
+    "name": "met2",
+    "label_layer": "69/5",
+    "label_text_count": 72
+   }
+  ]
+ },
+ "_comment": "Trimmed from the klt erc report of the committed stream: coverage lists, net tables and passing gates dropped; antenna fields verbatim. erc_status reflects only the projection spec's VDD/VSS labels (they sit on met4/met5, which the spec omits), not the item-11 supply check.",
+ "gates_not_passing": [
+  {
+   "gate_id": "gate13",
+   "net": "A,DIODE,rst",
+   "bbox": {
+    "left": 1018355,
+    "bottom": 30025,
+    "right": 1018765,
+    "top": 32535
+   },
+   "gate_area_um2": 0.1965,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4596,
+     "cumulative_area_um2": 0.4596,
+     "antenna_ratio": 2.338931,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 1.7796,
+     "cumulative_area_um2": 2.2392,
+     "antenna_ratio": 11.39542,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 35.8792,
+     "cumulative_area_um2": 38.1184,
+     "antenna_ratio": 193.986768,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 70.6765,
+     "cumulative_area_um2": 108.7949,
+     "antenna_ratio": 553.663613,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "A,DIODE,rst",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'A,DIODE,rst' exceeds the antenna-ratio limit at 'met2' (ratio 554 > 400); 'met1' has margin (ratio 194 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate1043",
+   "net": "D,Y",
+   "bbox": {
+    "left": 966695,
+    "bottom": 19145,
+    "right": 966995,
+    "top": 21655
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.79515,
+     "cumulative_area_um2": 1.27215,
+     "antenna_ratio": 8.000943,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 10.12925,
+     "cumulative_area_um2": 11.4014,
+     "antenna_ratio": 71.706918,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 57.5422,
+     "cumulative_area_um2": 68.9436,
+     "antenna_ratio": 433.607547,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 434 > 400); 'met1' has margin (ratio 71.7 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate7601",
+   "net": "D,Y",
+   "bbox": {
+    "left": 939555,
+    "bottom": 16425,
+    "right": 939855,
+    "top": 18935
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.9005,
+     "cumulative_area_um2": 1.3775,
+     "antenna_ratio": 8.663522,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 33.6176,
+     "cumulative_area_um2": 34.9951,
+     "antenna_ratio": 220.094969,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 31.7596,
+     "cumulative_area_um2": 66.7547,
+     "antenna_ratio": 419.840881,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 420 > 400); 'met1' has margin (ratio 220 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate8512",
+   "net": "D,Y",
+   "bbox": {
+    "left": 925295,
+    "bottom": 16425,
+    "right": 925595,
+    "top": 18935
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.9005,
+     "cumulative_area_um2": 1.3775,
+     "antenna_ratio": 8.663522,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 31.7568,
+     "cumulative_area_um2": 33.1343,
+     "antenna_ratio": 208.391824,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 31.9288,
+     "cumulative_area_um2": 65.0631,
+     "antenna_ratio": 409.201887,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 409 > 400); 'met1' has margin (ratio 208 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate25399",
+   "net": "D,DIODE",
+   "bbox": {
+    "left": 1056265,
+    "bottom": 187785,
+    "right": 1056705,
+    "top": 190295
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4722,
+     "cumulative_area_um2": 0.4722,
+     "antenna_ratio": 1.907879,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.3775,
+     "cumulative_area_um2": 18.8497,
+     "antenna_ratio": 76.160404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'D,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 76.2 > 75); 'met1' has margin (ratio 85 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 2.1844,
+     "cumulative_area_um2": 21.0341,
+     "antenna_ratio": 84.986263,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 20.6793,
+     "cumulative_area_um2": 41.7134,
+     "antenna_ratio": 168.53899,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate34931",
+   "net": "C,DIODE",
+   "bbox": {
+    "left": 895955,
+    "bottom": 234025,
+    "right": 896225,
+    "top": 236535
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4161,
+     "cumulative_area_um2": 0.4161,
+     "antenna_ratio": 1.681212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.630025,
+     "cumulative_area_um2": 19.046125,
+     "antenna_ratio": 76.95404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "C,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'C,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 77 > 75); 'met1' has margin (ratio 95.7 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 4.6374,
+     "cumulative_area_um2": 23.683525,
+     "antenna_ratio": 95.69101,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 67.7955,
+     "cumulative_area_um2": 91.479025,
+     "antenna_ratio": 369.612222,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate36517",
+   "net": "C,DIODE",
+   "bbox": {
+    "left": 703675,
+    "bottom": 244905,
+    "right": 703945,
+    "top": 247415
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4161,
+     "cumulative_area_um2": 0.4161,
+     "antenna_ratio": 1.681212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.630025,
+     "cumulative_area_um2": 19.046125,
+     "antenna_ratio": 76.95404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "C,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'C,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 77 > 75); 'met1' has margin (ratio 96.2 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 4.7563,
+     "cumulative_area_um2": 23.802425,
+     "antenna_ratio": 96.171414,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 28.3467,
+     "cumulative_area_um2": 52.149125,
+     "antenna_ratio": 210.703535,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate51167",
+   "net": "B1_N,DIODE",
+   "bbox": {
+    "left": 608520,
+    "bottom": 310185,
+    "right": 608870,
+    "top": 312695
+   },
+   "gate_area_um2": 0.126,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.5005,
+     "cumulative_area_um2": 0.5005,
+     "antenna_ratio": 3.972222,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 15.238375,
+     "cumulative_area_um2": 15.738875,
+     "antenna_ratio": 124.911706,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "B1_N,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'B1_N,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 125 > 75); 'met1' has margin (ratio 147 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 2.8313,
+     "cumulative_area_um2": 18.570175,
+     "antenna_ratio": 147.382341,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 11.4989,
+     "cumulative_area_um2": 30.069075,
+     "antenna_ratio": 238.643452,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate53740",
+   "net": "C,DIODE",
+   "bbox": {
+    "left": 987035,
+    "bottom": 321065,
+    "right": 987305,
+    "top": 323575
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4161,
+     "cumulative_area_um2": 0.4161,
+     "antenna_ratio": 1.681212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.630025,
+     "cumulative_area_um2": 19.046125,
+     "antenna_ratio": 76.95404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "C,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'C,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 77 > 75); 'met1' has margin (ratio 110 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 8.2312,
+     "cumulative_area_um2": 27.277325,
+     "antenna_ratio": 110.211414,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 27.4313,
+     "cumulative_area_um2": 54.708625,
+     "antenna_ratio": 221.044949,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate56945",
+   "net": "A,X",
+   "bbox": {
+    "left": 1135195,
+    "bottom": 312905,
+    "right": 1135635,
+    "top": 315415
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4722,
+     "cumulative_area_um2": 0.4722,
+     "antenna_ratio": 1.907879,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.7426,
+     "cumulative_area_um2": 1.2148,
+     "antenna_ratio": 4.908283,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 1.5928,
+     "cumulative_area_um2": 2.8076,
+     "antenna_ratio": 11.343838,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 96.388,
+     "cumulative_area_um2": 99.1956,
+     "antenna_ratio": 400.790303,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "A,X",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'A,X' exceeds the antenna-ratio limit at 'met2' (ratio 401 > 400); 'met1' has margin (ratio 11.3 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate58863",
+   "net": "C,DIODE",
+   "bbox": {
+    "left": 757035,
+    "bottom": 356425,
+    "right": 757305,
+    "top": 358935
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4161,
+     "cumulative_area_um2": 0.4161,
+     "antenna_ratio": 1.681212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.630025,
+     "cumulative_area_um2": 19.046125,
+     "antenna_ratio": 76.95404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "C,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'C,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 77 > 75); 'met1' has margin (ratio 103 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 6.4354,
+     "cumulative_area_um2": 25.481525,
+     "antenna_ratio": 102.955657,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 9.9955,
+     "cumulative_area_um2": 35.477025,
+     "antenna_ratio": 143.341515,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate60536",
+   "net": "C,DIODE",
+   "bbox": {
+    "left": 745535,
+    "bottom": 356425,
+    "right": 745805,
+    "top": 358935
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4161,
+     "cumulative_area_um2": 0.4161,
+     "antenna_ratio": 1.681212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.630025,
+     "cumulative_area_um2": 19.046125,
+     "antenna_ratio": 76.95404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "C,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'C,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 77 > 75); 'met1' has margin (ratio 147 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 17.3696,
+     "cumulative_area_um2": 36.415725,
+     "antenna_ratio": 147.134242,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 9.3245,
+     "cumulative_area_um2": 45.740225,
+     "antenna_ratio": 184.80899,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate60552",
+   "net": "C,DIODE",
+   "bbox": {
+    "left": 781415,
+    "bottom": 356425,
+    "right": 781685,
+    "top": 358935
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4161,
+     "cumulative_area_um2": 0.4161,
+     "antenna_ratio": 1.681212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.630025,
+     "cumulative_area_um2": 19.046125,
+     "antenna_ratio": 76.95404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "C,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'C,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 77 > 75); 'met1' has margin (ratio 89.1 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 2.994,
+     "cumulative_area_um2": 22.040125,
+     "antenna_ratio": 89.05101,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 10.9879,
+     "cumulative_area_um2": 33.028025,
+     "antenna_ratio": 133.446566,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate78173",
+   "net": "A2,DIODE,X",
+   "bbox": {
+    "left": 605270,
+    "bottom": 440745,
+    "right": 605690,
+    "top": 443255
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4656,
+     "cumulative_area_um2": 0.4656,
+     "antenna_ratio": 1.881212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 17.15235,
+     "cumulative_area_um2": 17.61795,
+     "antenna_ratio": 71.183636,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 5.8612,
+     "cumulative_area_um2": 23.47915,
+     "antenna_ratio": 94.865253,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 102.1076,
+     "cumulative_area_um2": 125.58675,
+     "antenna_ratio": 507.421212,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "A2,DIODE,X",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'A2,DIODE,X' exceeds the antenna-ratio limit at 'met2' (ratio 507 > 400); 'met1' has margin (ratio 94.9 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate86351",
+   "net": "C,DIODE",
+   "bbox": {
+    "left": 747835,
+    "bottom": 476105,
+    "right": 748105,
+    "top": 478615
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4161,
+     "cumulative_area_um2": 0.4161,
+     "antenna_ratio": 1.681212,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.630025,
+     "cumulative_area_um2": 19.046125,
+     "antenna_ratio": 76.95404,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "C,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'C,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 77 > 75); 'met1' has margin (ratio 97.8 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 5.1514,
+     "cumulative_area_um2": 24.197525,
+     "antenna_ratio": 97.767778,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 36.8553,
+     "cumulative_area_um2": 61.052825,
+     "antenna_ratio": 246.678081,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate107497",
+   "net": "D,DIODE",
+   "bbox": {
+    "left": 442985,
+    "bottom": 576745,
+    "right": 443305,
+    "top": 579255
+   },
+   "gate_area_um2": 0.126,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4326,
+     "cumulative_area_um2": 0.4326,
+     "antenna_ratio": 3.433333,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 18.5041,
+     "cumulative_area_um2": 18.9367,
+     "antenna_ratio": 150.29127,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,DIODE",
+      "layer": "li1",
+      "target_layer": "met1",
+      "justification": "net 'D,DIODE' exceeds the antenna-ratio limit at 'li1' (ratio 150 > 75); 'met1' has margin (ratio 313 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'li1'"
+     }
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 20.4759,
+     "cumulative_area_um2": 39.4126,
+     "antenna_ratio": 312.798413,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 9.2199,
+     "cumulative_area_um2": 48.6325,
+     "antenna_ratio": 385.972222,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    }
+   ]
+  },
+  {
+   "gate_id": "gate112817",
+   "net": "B1",
+   "bbox": {
+    "left": 1023605,
+    "bottom": 707305,
+    "right": 1024065,
+    "top": 709815
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4788,
+     "cumulative_area_um2": 0.4788,
+     "antenna_ratio": 1.934545,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.156,
+     "cumulative_area_um2": 0.6348,
+     "antenna_ratio": 2.564848,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 49.2144,
+     "cumulative_area_um2": 49.8492,
+     "antenna_ratio": 201.410909,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 49.8294,
+     "cumulative_area_um2": 99.6786,
+     "antenna_ratio": 402.741818,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "B1",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'B1' exceeds the antenna-ratio limit at 'met2' (ratio 403 > 400); 'met1' has margin (ratio 201 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate150963",
+   "net": "D,Y",
+   "bbox": {
+    "left": 720465,
+    "bottom": 775305,
+    "right": 720905,
+    "top": 777815
+   },
+   "gate_area_um2": 0.2475,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.4722,
+     "cumulative_area_um2": 0.4722,
+     "antenna_ratio": 1.907879,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.73005,
+     "cumulative_area_um2": 1.20225,
+     "antenna_ratio": 4.857576,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 90.7472,
+     "cumulative_area_um2": 91.94945,
+     "antenna_ratio": 371.512929,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 8.06,
+     "cumulative_area_um2": 100.00945,
+     "antenna_ratio": 404.078586,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 404 > 400); 'met1' has margin (ratio 372 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate162450",
+   "net": "B,Y",
+   "bbox": {
+    "left": 1130035,
+    "bottom": 840785,
+    "right": 1130365,
+    "top": 843065
+   },
+   "gate_area_um2": 0.126,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.3996,
+     "cumulative_area_um2": 0.3996,
+     "antenna_ratio": 3.171429,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.93015,
+     "cumulative_area_um2": 1.32975,
+     "antenna_ratio": 10.553571,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 48.4484,
+     "cumulative_area_um2": 49.77815,
+     "antenna_ratio": 395.064683,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 2.6864,
+     "cumulative_area_um2": 52.46455,
+     "antenna_ratio": 416.385317,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "B,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'B,Y' exceeds the antenna-ratio limit at 'met2' (ratio 416 > 400); 'met1' has margin (ratio 395 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate164907",
+   "net": "D,Y",
+   "bbox": {
+    "left": 1217745,
+    "bottom": 852045,
+    "right": 1218165,
+    "top": 853945
+   },
+   "gate_area_um2": 0.126,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.3741,
+     "cumulative_area_um2": 0.3741,
+     "antenna_ratio": 2.969048,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.78455,
+     "cumulative_area_um2": 1.15865,
+     "antenna_ratio": 9.195635,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 17.8682,
+     "cumulative_area_um2": 19.02685,
+     "antenna_ratio": 151.006746,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 38.5024,
+     "cumulative_area_um2": 57.52925,
+     "antenna_ratio": 456.581349,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 457 > 400); 'met1' has margin (ratio 151 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate225252",
+   "net": "D,Y",
+   "bbox": {
+    "left": 1131375,
+    "bottom": 1360105,
+    "right": 1131675,
+    "top": 1362615
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.89155,
+     "cumulative_area_um2": 1.36855,
+     "antenna_ratio": 8.607233,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 39.9248,
+     "cumulative_area_um2": 41.29335,
+     "antenna_ratio": 259.706604,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 29.1948,
+     "cumulative_area_um2": 70.48815,
+     "antenna_ratio": 443.321698,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 443 > 400); 'met1' has margin (ratio 260 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate225490",
+   "net": "D,DIODE,Y",
+   "bbox": {
+    "left": 1059615,
+    "bottom": 1387305,
+    "right": 1059915,
+    "top": 1389815
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 2.45265,
+     "cumulative_area_um2": 2.92965,
+     "antenna_ratio": 18.425472,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 43.8557,
+     "cumulative_area_um2": 46.78535,
+     "antenna_ratio": 294.247484,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 35.1738,
+     "cumulative_area_um2": 81.95915,
+     "antenna_ratio": 515.466352,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,DIODE,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,DIODE,Y' exceeds the antenna-ratio limit at 'met2' (ratio 515 > 400); 'met1' has margin (ratio 294 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate226590",
+   "net": "D,Y",
+   "bbox": {
+    "left": 1113435,
+    "bottom": 1343785,
+    "right": 1113735,
+    "top": 1346295
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.79515,
+     "cumulative_area_um2": 1.27215,
+     "antenna_ratio": 8.000943,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 38.60765,
+     "cumulative_area_um2": 39.8798,
+     "antenna_ratio": 250.816352,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 25.978,
+     "cumulative_area_um2": 65.8578,
+     "antenna_ratio": 414.2,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 414 > 400); 'met1' has margin (ratio 251 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate227436",
+   "net": "A,Y",
+   "bbox": {
+    "left": 689335,
+    "bottom": 1178445,
+    "right": 689605,
+    "top": 1180345
+   },
+   "gate_area_um2": 0.126,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.3246,
+     "cumulative_area_um2": 0.3246,
+     "antenna_ratio": 2.57619,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.7187,
+     "cumulative_area_um2": 1.0433,
+     "antenna_ratio": 8.280159,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 55.3612,
+     "cumulative_area_um2": 56.4045,
+     "antenna_ratio": 447.654762,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "A,Y",
+      "layer": "met1",
+      "target_layer": "li1",
+      "justification": "net 'A,Y' exceeds the antenna-ratio limit at 'met1' (ratio 448 > 400); 'li1' has margin (ratio 8.28 <= 75) -- route more of this net's connection through 'li1' instead of continuing to accumulate area on 'met1'"
+     }
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 1.1264,
+     "cumulative_area_um2": 57.5309,
+     "antenna_ratio": 456.594444,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "diode_insertion",
+      "net": "A,Y",
+      "layer": "met2",
+      "target_layer": null,
+      "justification": "net 'A,Y' exceeds the antenna-ratio limit at 'met2' (ratio 457 > 400); the violation is already present at the preceding stackup level ('met1'), so it carries forward regardless of how routing on 'met2' is redistributed -- insert an antenna diode on this net at 'met2' to bleed off accumulated charge"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate229651",
+   "net": "D,DIODE",
+   "bbox": {
+    "left": 1077095,
+    "bottom": 1351945,
+    "right": 1077395,
+    "top": 1354455
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 1.8676,
+     "cumulative_area_um2": 2.3446,
+     "antenna_ratio": 14.745912,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 48.38845,
+     "cumulative_area_um2": 50.73305,
+     "antenna_ratio": 319.075786,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 27.7865,
+     "cumulative_area_um2": 78.51955,
+     "antenna_ratio": 493.833648,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,DIODE",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,DIODE' exceeds the antenna-ratio limit at 'met2' (ratio 494 > 400); 'met1' has margin (ratio 319 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate231738",
+   "net": "D,Y",
+   "bbox": {
+    "left": 1084455,
+    "bottom": 1381865,
+    "right": 1084755,
+    "top": 1384375
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.79515,
+     "cumulative_area_um2": 1.27215,
+     "antenna_ratio": 8.000943,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 49.6024,
+     "cumulative_area_um2": 50.87455,
+     "antenna_ratio": 319.965723,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 27.8592,
+     "cumulative_area_um2": 78.73375,
+     "antenna_ratio": 495.180818,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 495 > 400); 'met1' has margin (ratio 320 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate234677",
+   "net": "D,Y",
+   "bbox": {
+    "left": 1072035,
+    "bottom": 1379145,
+    "right": 1072335,
+    "top": 1381655
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.79515,
+     "cumulative_area_um2": 1.27215,
+     "antenna_ratio": 8.000943,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 48.5342,
+     "cumulative_area_um2": 49.80635,
+     "antenna_ratio": 313.247484,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 24.924,
+     "cumulative_area_um2": 74.73035,
+     "antenna_ratio": 470.002201,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 470 > 400); 'met1' has margin (ratio 313 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate238191",
+   "net": "A,Y",
+   "bbox": {
+    "left": 695775,
+    "bottom": 1238285,
+    "right": 696045,
+    "top": 1240185
+   },
+   "gate_area_um2": 0.126,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.3246,
+     "cumulative_area_um2": 0.3246,
+     "antenna_ratio": 2.57619,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.7187,
+     "cumulative_area_um2": 1.0433,
+     "antenna_ratio": 8.280159,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 55.2626,
+     "cumulative_area_um2": 56.3059,
+     "antenna_ratio": 446.872222,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "A,Y",
+      "layer": "met1",
+      "target_layer": "li1",
+      "justification": "net 'A,Y' exceeds the antenna-ratio limit at 'met1' (ratio 447 > 400); 'li1' has margin (ratio 8.28 <= 75) -- route more of this net's connection through 'li1' instead of continuing to accumulate area on 'met1'"
+     }
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 2.9652,
+     "cumulative_area_um2": 59.2711,
+     "antenna_ratio": 470.405556,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "diode_insertion",
+      "net": "A,Y",
+      "layer": "met2",
+      "target_layer": null,
+      "justification": "net 'A,Y' exceeds the antenna-ratio limit at 'met2' (ratio 470 > 400); the violation is already present at the preceding stackup level ('met1'), so it carries forward regardless of how routing on 'met2' is redistributed -- insert an antenna diode on this net at 'met2' to bleed off accumulated charge"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate239251",
+   "net": "D,Y",
+   "bbox": {
+    "left": 1070655,
+    "bottom": 1346505,
+    "right": 1070955,
+    "top": 1349015
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.79515,
+     "cumulative_area_um2": 1.27215,
+     "antenna_ratio": 8.000943,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 45.73245,
+     "cumulative_area_um2": 47.0046,
+     "antenna_ratio": 295.626415,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 24.9906,
+     "cumulative_area_um2": 71.9952,
+     "antenna_ratio": 452.8,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 453 > 400); 'met1' has margin (ratio 296 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate246070",
+   "net": "D,X",
+   "bbox": {
+    "left": 1093655,
+    "bottom": 1351945,
+    "right": 1093955,
+    "top": 1354455
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 1.273,
+     "cumulative_area_um2": 1.75,
+     "antenna_ratio": 11.006289,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 47.65685,
+     "cumulative_area_um2": 49.40685,
+     "antenna_ratio": 310.734906,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 26.9836,
+     "cumulative_area_um2": 76.39045,
+     "antenna_ratio": 480.443082,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,X",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,X' exceeds the antenna-ratio limit at 'met2' (ratio 480 > 400); 'met1' has margin (ratio 311 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate254672",
+   "net": "D,DIODE,Y",
+   "bbox": {
+    "left": 1088595,
+    "bottom": 1368265,
+    "right": 1088895,
+    "top": 1370775
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 2.45265,
+     "cumulative_area_um2": 2.92965,
+     "antenna_ratio": 18.425472,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 49.05305,
+     "cumulative_area_um2": 51.9827,
+     "antenna_ratio": 326.93522,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 27.0132,
+     "cumulative_area_um2": 78.9959,
+     "antenna_ratio": 496.82956,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,DIODE,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,DIODE,Y' exceeds the antenna-ratio limit at 'met2' (ratio 497 > 400); 'met1' has margin (ratio 327 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate255150",
+   "net": "A,A1,A2,A3,LO,VGND",
+   "bbox": {
+    "left": 788580,
+    "bottom": 1368265,
+    "right": 793805,
+    "top": 1378935
+   },
+   "gate_area_um2": 2.7225,
+   "antenna_verdict": "unchecked",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    }
+   ],
+   "antenna_exemption": {
+    "reason": "supply_net",
+    "nets": [
+     "VGND",
+     "VSS"
+    ]
+   }
+  },
+  {
+   "gate_id": "gate255668",
+   "net": "D,Y",
+   "bbox": {
+    "left": 1063295,
+    "bottom": 1373705,
+    "right": 1063595,
+    "top": 1376215
+   },
+   "gate_area_um2": 0.159,
+   "antenna_verdict": "violate",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": 0.477,
+     "cumulative_area_um2": 0.477,
+     "antenna_ratio": 3.0,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": 0.79515,
+     "cumulative_area_um2": 1.27215,
+     "antenna_ratio": 8.000943,
+     "antenna_ratio_max": 75.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.li.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": 43.63365,
+     "cumulative_area_um2": 44.9058,
+     "antenna_ratio": 282.426415,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met1.1', 'Max EA/A w/o diode' column",
+     "verdict": "pass",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": 30.0248,
+     "cumulative_area_um2": 74.9306,
+     "antenna_ratio": 471.261635,
+     "antenna_ratio_max": 400.0,
+     "antenna_ratio_source": "https://github.com/google/skywater-pdk/blob/main/docs/rules/antenna/table-Ia-antenna-rules-s8d.csv rule '.met2.1', 'Max EA/A w/o diode' column",
+     "verdict": "violate",
+     "remedy": {
+      "type": "layer_jumping",
+      "net": "D,Y",
+      "layer": "met2",
+      "target_layer": "met1",
+      "justification": "net 'D,Y' exceeds the antenna-ratio limit at 'met2' (ratio 471 > 400); 'met1' has margin (ratio 282 <= 400) -- route more of this net's connection through 'met1' instead of continuing to accumulate area on 'met2'"
+     }
+    }
+   ]
+  },
+  {
+   "gate_id": "gate265495",
+   "net": "A,A1,A2,A3,LO,VGND",
+   "bbox": {
+    "left": 1265335,
+    "bottom": 1493385,
+    "right": 1273480,
+    "top": 1504055
+   },
+   "gate_area_um2": 2.7225,
+   "antenna_verdict": "unchecked",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    }
+   ],
+   "antenna_exemption": {
+    "reason": "supply_net",
+    "nets": [
+     "VGND",
+     "VSS"
+    ]
+   }
+  },
+  {
+   "gate_id": "gate265863",
+   "net": "A,A1,A4,LO,VGND",
+   "bbox": {
+    "left": 1245555,
+    "bottom": 1498825,
+    "right": 1276040,
+    "top": 1569335
+   },
+   "gate_area_um2": 3.8715,
+   "antenna_verdict": "unchecked",
+   "levels": [
+    {
+     "layer": "poly",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "li1",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "met1",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    },
+    {
+     "layer": "met2",
+     "step_area_um2": null,
+     "cumulative_area_um2": null,
+     "antenna_ratio": null,
+     "antenna_ratio_max": null,
+     "antenna_ratio_source": null,
+     "verdict": "unchecked",
+     "remedy": null
+    }
+   ],
+   "antenna_exemption": {
+    "reason": "supply_net",
+    "nets": [
+     "VGND",
+     "VSS"
+    ]
+   }
+  }
+ ]
+}

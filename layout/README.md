@@ -346,8 +346,9 @@ grader's `input_verified` is `null` for item 3 and the hash is checked by
 
 **Not claimed.** The deck has no density rule and the flow inserts no metal
 fill, so density is unchecked, not clean. Antenna is unchecked here too;
-the 73 antenna violations the P&R response reports remain. LVS is #19 and
-power #20.
+the 73 antenna violations the P&R response reports remain
+([`antenna/`](antenna/README.md) lists them and records a trial route that
+leaves 1, not adopted). LVS is #19 and power #20.
 
 ## What the 2026-12-27 batch run showed
 

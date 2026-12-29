@@ -1,0 +1,9 @@
+[INFO GRT-0006] Repairing antennas, iteration 1.
+[INFO GRT-0012] Found 390 antenna violations.
+[WARNING GRT-0243] Unable to repair antennas on net with diodes.
+[INFO GRT-0015] Inserted 757 diodes.
+[INFO GRT-0009] rerouting 390 nets.
+===KLT_ANTENNA_VIOLATIONS_BEGIN===
+[INFO ANT-0002] Found 73 net violations.
+[INFO ANT-0001] Found 92 pin violations.
+===KLT_ANTENNA_VIOLATIONS_END===

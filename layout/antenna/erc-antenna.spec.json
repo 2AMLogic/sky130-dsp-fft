@@ -1,0 +1,73 @@
+{
+  "_comment": "Antenna-only projection of erc/fft256_stream.erc.spec.json: poly to met2, the layers klt erc --pdk sky130 grades; upper metals and the tie checks are left out (item 11 grades ties).",
+  "stackup": [
+    {
+      "name": "poly",
+      "role": "gate",
+      "layer": "66/20",
+      "active_layer": "65/20",
+      "label_layer": "66/5"
+    },
+    {
+      "name": "li1",
+      "layer": "67/20",
+      "label_layer": "67/5"
+    },
+    {
+      "name": "met1",
+      "layer": "68/20",
+      "label_layer": "68/5"
+    },
+    {
+      "name": "met2",
+      "layer": "69/20",
+      "label_layer": "69/5"
+    }
+  ],
+  "vias": [
+    {
+      "name": "licon1",
+      "layer": "66/44",
+      "between": [
+        "poly",
+        "li1"
+      ]
+    },
+    {
+      "name": "mcon",
+      "layer": "67/44",
+      "between": [
+        "li1",
+        "met1"
+      ]
+    },
+    {
+      "name": "via1",
+      "layer": "68/44",
+      "between": [
+        "met1",
+        "met2"
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "name": "VDD",
+      "kind": "supply"
+    },
+    {
+      "name": "VSS",
+      "kind": "supply"
+    },
+    {
+      "name": "VPWR",
+      "kind": "supply",
+      "same_net_as": "VDD"
+    },
+    {
+      "name": "VGND",
+      "kind": "supply",
+      "same_net_as": "VSS"
+    }
+  ]
+}
