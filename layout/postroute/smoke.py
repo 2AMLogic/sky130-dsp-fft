@@ -51,7 +51,7 @@ def classify_errors(log, out, netlist):
     """Account for every line of the vvp transcript. A rejected net delay is
     tolerated if its source is an input port bit or an internal bus bit;
     anything unrecognised is returned in `other`."""
-    safe = (out / "klt_sdf_safe.sdf").read_text().split("\n")
+    safe = None
     inputs = set(re.findall(r"^\s*input \[\d+:\d+\] (\w+);", netlist, re.M))
     blocks = VPI_BLOCK.findall(log)
     from_ports = sum(1 for name, indexed in blocks if indexed == "1" and name in inputs)
@@ -67,6 +67,8 @@ def classify_errors(log, out, netlist):
         if m.group(1) != "klt_sdf_safe":
             continue
         # Line numbers are exact for the first annotated file only.
+        if safe is None:
+            safe = (out / "klt_sdf_safe.sdf").read_text().split("\n")
         src = re.match(r"\s*\(INTERCONNECT (\S+)\.(\w+) ", safe[int(m.group(2)) - 1])
         inst = src and src.group(1).replace("\\", "")
         cell = src and re.search(rf"\\?{re.escape(inst)}\s+\((.*?)\);", netlist, re.S)

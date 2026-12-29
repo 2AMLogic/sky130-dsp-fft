@@ -109,8 +109,8 @@ class SmokeIdentity(Fixture):
         bench = b"module tb_sdf_smoke; endmodule\n"
         (self.tmp / "tb_sdf_smoke.v").write_bytes(bench)
         (run / "tb_sdf_smoke.v").write_bytes(bench)
+        # KLT annotates the snapshot directly when it has no bus-port arcs to split.
         (out / "klt_sdf_snapshot.sdf").write_bytes(self.sdf.read_bytes())
-        (out / "klt_sdf_safe.sdf").write_bytes(self.sdf.read_bytes())
         (run / "request.json").write_text(json.dumps({
             "options": {"sdf": {"file": str(self.sdf)}},
             "testbench": {"plusargs": ["+cycles=16"]},
