@@ -9,6 +9,13 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #347**: chore(loom): resync installed Loom to v0.20.200
+- **PR #346**: chore(loom): resync installed Loom to v0.20.199
+- **PR #345**: timing: record pre-placement repair retry with klt 0.10.14
+- **Issue #343** (closed): Retry pre-placement repair on the 20 ns FFT netlist with klt 0.10.14
+
 ### 2026-12-28
 
 - **PR #338**: feat(erc): klt erc supply spec and report for the routed FFT, cite item 11 (#20)
