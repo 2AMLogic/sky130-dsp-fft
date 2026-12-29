@@ -37,6 +37,7 @@ minutes of detailed routing (below).
 | [`pnr_request.json`](pnr_request.json) | the `klt place-and-route` request |
 | [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds.gz`, the as-built `out/fft256_stream.asbuilt.v` and `out/pnr_response.json`. `run.sh --submit-only` launches and exits at once, keeping the stage directory it prints; `run.sh --attach <stage>` waits for that job and collects it. `--resume` is refused on the batch backend |
 | [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the geometry digests of the two streams; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
+| [`trial/`](trial/README.md) | trial routes of other netlists (`FFT256_PNR_NETLIST` on `run.sh`, [`postroute/trial.py`](postroute/trial.py)); not evidence for any manifest item |
 | [`postroute/`](postroute/postroute.py) | extracted parasitics, three-corner STA, SDF export and the SDF smoke bench ([below](#extracted-parasitics-and-sdf)) |
 | [`drc-request.json`](drc-request.json) | the `klt drc` request for the deck DRC of the committed stream ([below](#deck-drc)) |
 | [`drc.sh`](drc.sh) | runs that request with `klt drc --backend batch` and collects `drc-report.json`; `drc.sh --check` re-hashes the stream and the deck the committed report names |

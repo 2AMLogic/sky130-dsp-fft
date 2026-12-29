@@ -1,0 +1,278 @@
+{
+  "issue": 349,
+  "trial": true,
+  "identity": {
+    "input_netlist_sha256": "82024f939a71046a0aa4fb2cfb21b52583abed156418a323fee0190d24b53a2c",
+    "asbuilt_netlist_sha256": "ad07f02ea1f66385a4f880ecdd0945c44bf2a76a683fb676d357e81b06a0bc25",
+    "routed_def_sha256": "19ecabfcc2edf0f2941e36952d8c210e6cfe60cb074760540333b150b8920d57",
+    "batch_job_id": "klt-par-ba92b7896bbc"
+  },
+  "tools": {
+    "route": {
+      "openroad": "26Q4-1310-g98c6045c72",
+      "runner_klt": "0.10.9",
+      "client_klt": "0.10.16.dev285+gf591fef18ab6"
+    },
+    "extraction_and_sta": {
+      "openroad": "26Q3-1510-g6cb3f2b704",
+      "klt": "0.10.16.dev285+gf591fef18ab6"
+    }
+  },
+  "pdk": {
+    "variant": "sky130A",
+    "revision": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7"
+  },
+  "extraction": {
+    "interconnect_corner": "nom, used at all three Liberty corners",
+    "inputs": {
+      "sky130_fd_sc_hd__nom.tlef": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519",
+      "sky130_fd_sc_hd.lef": "3a3ea4e9d0973402702764d897659e52fe3d413eb48c306cd811de40a75264fa",
+      "rules.openrcx.sky130A.nom.calibre": "0b0678968a3d8665ee1ac882df2b0eb31e3896ac05130b9de6bd67ef2027c757"
+    },
+    "spef_bytes": 111034314,
+    "spef_sha256": "7213f2e5f8072bcfc97d06a7779af6762f7bd283995ad7f2d661595b894e37df"
+  },
+  "constraints": {
+    "clock_port": "clk",
+    "clock_period_ns": 20.0,
+    "propagated": true,
+    "io_delays": null
+  },
+  "coverage": {
+    "linked_design_nets": 66206,
+    "excluded": {
+      "supply": 0,
+      "no_pins": 0,
+      "driver_without_load": 59,
+      "load_without_driver": 0
+    },
+    "eligible": 66147,
+    "annotated": 66147,
+    "unannotated": 0,
+    "unannotated_by_category": {
+      "absent_from_spef": {
+        "count": 0,
+        "examples": []
+      },
+      "zero_capacitance_in_spef": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    "spef_d_nets": 66147,
+    "spef_d_nets_not_in_linked_design": 0,
+    "opensta_unannotated_drivers": 2949,
+    "opensta_partially_unannotated_drivers": 0,
+    "opensta_unannotated_drivers_by_category": {
+      "unconnected": 2890,
+      "net_without_load": 59,
+      "loaded": 0,
+      "not_an_instance_output": 0
+    }
+  },
+  "corners": {
+    "ss_100C_1v60": {
+      "liberty_file": "sky130_fd_sc_hd__ss_100C_1v60.lib",
+      "liberty_sha256": "9b24f0db3967ac67b4cae1f74bb480fd47922d18d0ed577e3c121739b412c361",
+      "rc_basis": "OpenRCX extraction of the routed DEF, nom rules",
+      "worst_setup_slack_ns": -7.2788,
+      "worst_hold_slack_ns": 0.5976,
+      "total_negative_setup_slack_ns": -271.36,
+      "total_negative_hold_slack_ns": 0.0,
+      "estimate_worst_setup_slack_ns": -2.187,
+      "estimate_worst_hold_slack_ns": 0.84398,
+      "sdf_file": "fft256_stream.ss_100C_1v60.sdf",
+      "sdf_bytes": 52881463,
+      "sdf_sha256": "e27f91221ef37988ec9d27cd10d1b74c96f55dec98bfd5aad134b7434e4922f7"
+    },
+    "tt_025C_1v80": {
+      "liberty_file": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+      "liberty_sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135",
+      "rc_basis": "OpenRCX extraction of the routed DEF, nom rules",
+      "worst_setup_slack_ns": 5.9812,
+      "worst_hold_slack_ns": 0.2652,
+      "total_negative_setup_slack_ns": 0.0,
+      "total_negative_hold_slack_ns": 0.0,
+      "estimate_worst_setup_slack_ns": 9.2176,
+      "estimate_worst_hold_slack_ns": 0.40173,
+      "sdf_file": "fft256_stream.tt_025C_1v80.sdf",
+      "sdf_bytes": 52881570,
+      "sdf_sha256": "3865d5e047e1a23710dc4aa5411b84eb727a6df49377c6c74bb1ff6c8358ec98"
+    },
+    "ff_n40C_1v95": {
+      "liberty_file": "sky130_fd_sc_hd__ff_n40C_1v95.lib",
+      "liberty_sha256": "fb61d91c55a7f85b1989e8149d040b13ba5e7f5478f5bf0c3c16c5da30720139",
+      "rc_basis": "OpenRCX extraction of the routed DEF, nom rules",
+      "worst_setup_slack_ns": 11.4861,
+      "worst_hold_slack_ns": 0.1611,
+      "total_negative_setup_slack_ns": 0.0,
+      "total_negative_hold_slack_ns": 0.0,
+      "estimate_worst_setup_slack_ns": 13.4258,
+      "estimate_worst_hold_slack_ns": 0.24261,
+      "sdf_file": "fft256_stream.ff_n40C_1v95.sdf",
+      "sdf_bytes": 52885146,
+      "sdf_sha256": "f73e9cdd460d158489a525cea15c9fd78a3665efcd17c4f4b6e7ee227e5ef30e"
+    }
+  },
+  "paths": {
+    "ss_100C_1v60": {
+      "worst": [
+        {
+          "slack_ns": -7.2788,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_392_/D"
+        },
+        {
+          "slack_ns": -6.6588,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_395_/D"
+        },
+        {
+          "slack_ns": -6.3872,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_390_/D"
+        },
+        {
+          "slack_ns": -5.8141,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_396_/D"
+        },
+        {
+          "slack_ns": -5.6725,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_398_/D"
+        }
+      ],
+      "enable": [
+        {
+          "slack_ns": 0.2392,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/u_ro/_27175_/DE",
+          "endpoints_in_class": 26925
+        }
+      ],
+      "reorder_data": [
+        {
+          "slack_ns": 5.9051,
+          "startpoint": "u_core/u_s7/_1382_/Q",
+          "endpoint": "u_core/u_ro/_26224_/D",
+          "endpoints_in_class": 16384
+        }
+      ],
+      "datapath": [
+        {
+          "slack_ns": -4.0347,
+          "startpoint": "u_core/u_m5/_14143_/Q",
+          "endpoint": "u_core/u_m5/_14058_/D",
+          "endpoints_in_class": 10509
+        }
+      ]
+    },
+    "tt_025C_1v80": {
+      "worst": [
+        {
+          "slack_ns": 5.9812,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_392_/D"
+        },
+        {
+          "slack_ns": 6.3968,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_395_/D"
+        },
+        {
+          "slack_ns": 6.5502,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_396_/D"
+        },
+        {
+          "slack_ns": 6.7343,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_378_/D"
+        },
+        {
+          "slack_ns": 6.7681,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_390_/D"
+        }
+      ],
+      "enable": [
+        {
+          "slack_ns": 9.6494,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/u_ro/_27175_/DE",
+          "endpoints_in_class": 26925
+        }
+      ],
+      "reorder_data": [
+        {
+          "slack_ns": 12.5671,
+          "startpoint": "u_core/u_s7/_1382_/Q",
+          "endpoint": "u_core/u_ro/_26224_/D",
+          "endpoints_in_class": 16384
+        }
+      ],
+      "datapath": [
+        {
+          "slack_ns": 8.0544,
+          "startpoint": "u_core/_406_/Q",
+          "endpoint": "u_core/u_m3/_12840_/D",
+          "endpoints_in_class": 10509
+        }
+      ]
+    },
+    "ff_n40C_1v95": {
+      "worst": [
+        {
+          "slack_ns": 11.4861,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_395_/D"
+        },
+        {
+          "slack_ns": 11.6714,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_390_/D"
+        },
+        {
+          "slack_ns": 11.7359,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_392_/D"
+        },
+        {
+          "slack_ns": 11.8511,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_388_/D"
+        },
+        {
+          "slack_ns": 11.948,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/_378_/D"
+        }
+      ],
+      "enable": [
+        {
+          "slack_ns": 13.2939,
+          "startpoint": "u_core/_407_/Q",
+          "endpoint": "u_core/u_ro/_27175_/DE",
+          "endpoints_in_class": 26925
+        }
+      ],
+      "reorder_data": [
+        {
+          "slack_ns": 15.2471,
+          "startpoint": "u_core/u_s7/_1382_/Q",
+          "endpoint": "u_core/u_ro/_26224_/D",
+          "endpoints_in_class": 16384
+        }
+      ],
+      "datapath": [
+        {
+          "slack_ns": 12.8498,
+          "startpoint": "u_core/u_m5/_13902_/Q",
+          "endpoint": "u_core/u_m5/_13980_/D",
+          "endpoints_in_class": 10509
+        }
+      ]
+    }
+  }
+}
