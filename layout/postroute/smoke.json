@@ -1,0 +1,31 @@
+{
+  "issue": 342,
+  "command": "layout/postroute/smoke.py WORK_DIR --corner tt_025C_1v80 --cycles 16",
+  "corner": "tt_025C_1v80",
+  "sdf_sha256": "7fa9286c0e39f2db06521a7b592918a02238fa3329dbf844b8880a8af2e297e3",
+  "netlist_sha256": "7428a7b04394185afd914097231deda68cd7ef221621d258deaf3d3117b32718",
+  "bench_sha256": "88846d6208ec45066b810312393bad9ebe561ac58072d23f2792c43ef795a9f2",
+  "klt_verdict": "failed: SDF back-annotation did not fully apply",
+  "stimulus": "cycles=16 accepted=16 in_ready=1 out_valid=0 out_re=xxxx out_im=xxxx",
+  "pass_marker_seen": true,
+  "clk_to_ocnt0_ns": 2.712,
+  "sdf_cell_entries": 67188,
+  "sdf_interconnect_entries": 182245,
+  "unmatched_or_other_sdf_errors": 0,
+  "rejected_interconnect_arcs": {
+    "input_port_bit_source": 103,
+    "internal_bus_bit_source": 15,
+    "internal_bus_bits": [
+      "\\u_core/idx4 [3]",
+      "\\u_core/idx6 [1]"
+    ]
+  },
+  "sdf_timingcheck_warning_lines": 26047,
+  "klt_dropped": {
+    "timingcheck": 26047,
+    "zero_delay_internal_bus_net_interconnect": 25307
+  },
+  "klt": "0.10.15.dev615+ga14b44f11295",
+  "icarus": "Icarus Verilog version 13.0 (stable) (v13_0)",
+  "wall_seconds": 1800
+}

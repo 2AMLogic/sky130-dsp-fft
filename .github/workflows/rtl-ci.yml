@@ -37,6 +37,8 @@ jobs:
         run: make -C verification sqnr-ref
       - name: SQNR reference negative control
         run: make -C verification sqnr-ref-negctl
+      - name: Post-route evidence script tests
+        run: python3 -m unittest discover -v -s layout/postroute
       - name: Check committed FFT characterization table
         run: python3 -m sim.characterization --check
       - name: FFT characterization tests

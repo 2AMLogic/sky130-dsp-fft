@@ -37,6 +37,7 @@ minutes of detailed routing (below).
 | [`pnr_request.json`](pnr_request.json) | the `klt place-and-route` request |
 | [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds.gz`, the as-built `out/fft256_stream.asbuilt.v` and `out/pnr_response.json`. `run.sh --submit-only` launches and exits at once, keeping the stage directory it prints; `run.sh --attach <stage>` waits for that job and collects it. `--resume` is refused on the batch backend |
 | [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the geometry digests of the two streams; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
+| [`postroute/`](postroute/postroute.py) | extracted parasitics, three-corner STA, SDF export and the SDF smoke bench ([below](#extracted-parasitics-and-sdf)) |
 | [`drc-request.json`](drc-request.json) | the `klt drc` request for the deck DRC of the committed stream ([below](#deck-drc)) |
 | [`drc.sh`](drc.sh) | runs that request with `klt drc --backend batch` and collects `drc-report.json`; `drc.sh --check` re-hashes the stream and the deck the committed report names |
 | [`drc-rule-categories.txt`](drc-rule-categories.txt) | the 145 rule categories the deck declares on an empty layout (`klt drc --list-rule-categories`), the exact set the run asserts |
@@ -116,6 +117,88 @@ hash equal to the submitter's (`sha256:8e78e144…`). The response of a run
 records its own toolchain under `provenance` and `engine_version`. The
 2026-12-06 local run used klt `0.10.1.dev698+g98f7b7999690`, OpenROAD
 `26Q3-1510-g6cb3f2b704` and KLayout 0.30.13.
+
+## Extracted parasitics and SDF
+
+The committed route carries no DEF, so extraction starts from a rerun of the
+same request whose stream and as-built netlist are shown identical to the
+committed ones.
+
+```sh
+export FFT256_PNR_OUT="$(mktemp -d)/run"    # both commands: layout/out stays as committed
+layout/run.sh --submit-only                 # prints $STAGE
+layout/run.sh --attach "$STAGE"
+layout/postroute/postroute.py "$STAGE" "$WORK"      # SPEF, three STA runs, three SDFs
+layout/postroute/smoke.py "$WORK" --corner tt_025C_1v80 --cycles 16
+```
+
+`$WORK` is any scratch directory. [`postroute.py`](postroute/postroute.py)
+refuses a rerun whose GDS geometry digest or as-built netlist SHA-256 differs
+from the committed one (and first requires the three `layout/out` files to be
+the blobs at `HEAD`), extracts `$STAGE/.klt/place-and-route/fft256_stream.def`
+with OpenRCX, then for each corner links the **committed** as-built netlist,
+reads the SPEF, times it and writes `fft256_stream.<corner>.sdf`. Its record is
+[`postroute/evidence.json`](postroute/evidence.json): identities, input hashes,
+tool versions, coverage, slacks and the SPEF and SDF hashes. It is replaced
+only when coverage is complete. The SPEF (109 MB)
+and the SDFs (51 MB each) stay outside Git. Their `DATE` header line is pinned
+to 1970-01-01, and a second run from the same rerun reproduced all four hashes.
+
+**Basis.** 20 ns `clk`, propagated through the routed clock tree, no I/O
+delays (the request's constraints). Parasitics are the sky130A PDK's
+`rules.openrcx.sky130A.nom.calibre` at the pinned revision: the **nominal**
+interconnect corner is paired with all three Liberty corners, so no min/max RC
+variation is covered. Extraction and STA ran on the host's OpenROAD
+`26Q3-1510`; the route ran on the runner's `26Q4-1310`.
+
+**Coverage.** The linked design has 64,562 nets. 281 drive nothing (a driver
+and no load) and are excluded; none is a supply net (the netlist has none),
+pinless or undriven. All 64,281 eligible nets have a `*D_NET` with nonzero
+capacitance in the SPEF, and the SPEF has no net the design lacks. OpenSTA's
+`report_parasitic_annotation` separately lists 3,468 unannotated driver pins
+and 0 partially annotated ones; each listed pin is an instance output that is
+unconnected or on one of the loadless nets (clock-load cells and unused tie
+outputs among them).
+
+**Timing.** Worst slack in ns, extracted beside the run's
+global-routing estimate:
+
+| Liberty corner | Setup, extracted | Setup, estimate | Hold, extracted | Hold, estimate |
+|---|---|---|---|---|
+| `ss_100C_1v60` | −19.98 (TNS −1,750.15) | −16.62 | +0.488 | +0.844 |
+| `tt_025C_1v80` | −0.28 (TNS −0.28) | +1.46 | +0.210 | +0.402 |
+| `ff_n40C_1v95` | +7.85 | +8.92 | +0.120 | +0.243 |
+
+The extracted parasitics miss 20 ns at `tt_025C_1v80` as well as at the slow
+corner; the estimate met it there. These are measurements of one route with
+nominal RC, not a closure claim, and timing closure is separate work.
+
+**SDF smoke.** [`smoke.py`](postroute/smoke.py) runs
+[`tb_sdf_smoke.v`](postroute/tb_sdf_smoke.v) on the as-built netlist with one
+corner's SDF through `klt functional-verification` (Icarus 13,
+`-gspecify -ginterconnect`) and records
+[`postroute/smoke.json`](postroute/smoke.json). It shows that annotation
+happens (`ocnt[0]` settles 2.712 ns after its clock edge at
+`tt_025C_1v80`, although the cell models' own delays are zero), that 16 samples are accepted and that no instance or pin
+goes unmatched. It compares no data and is not the timed functional suite,
+which with the item 7 citation follows #159.
+
+**`klt` grades this run as failed, and the annotation is partial.** Icarus
+reports `Could not find intermodpath` for 118 net delays: 103 from input port
+bits with more than one load, 15 from two internal bus bits. Those arcs
+simulate with no delay. `klt` also drops 25,307 all-zero internal-bus arcs, and
+Icarus applies no `TIMINGCHECK` entry, so no setup or hold check is exercised.
+`smoke.py` tolerates exactly the rejected class and fails on any other
+diagnostic in the build log or transcript, or if `klt`'s refusal counts a
+different number of diagnostics than those logs hold. It also fails on a `klt`
+report whose status is not a pass, and, because a refusal replaces that report,
+on any `vvp` exit status but 0, which it records itself through a wrapper on
+`klt`'s `PATH`. **The committed `smoke.json` predates the exit-status check**, so
+it does not show that its simulator run exited 0. A timed functional suite has to resolve those arcs first. Icarus
+also looks names up linearly in the flat 68,207-instance scope, so annotation
+takes most of the 30-minute run. `smoke.py` writes the record only from a run it
+launched itself. The committed one was rebuilt from a finished run by an earlier
+`--collect` mode, since removed because it could not show what had been compiled.
 
 ## Committed evidence
 
@@ -281,8 +364,10 @@ cores), `threads: 16`, OpenROAD's own elapsed times from the engine logs.
 | Detailed route, pass 2 | 9 iterations, 48,992 → 12,797 → 10,518 → 1,842 → 89 → 19 → 10 → 10 → 0 violations. 9 min 33 s elapsed, 2 h 02 min CPU. |
 | End of route | `route_drc_violation_count: 0`; 59,937 signal nets, 0 unrouted; 73 antenna net violations (92 pin violations) remain after repair. 375,558 fillers, 51,333 tapcells, 495,098 placed components in all; 31.2% utilized on the 1,982.66 µm die. |
 
-The response's post-route STA sweep on extracted parasitics, against the
-20 ns clock, at the request's `pdk.sweep_corners`:
+The response's post-route STA sweep, against the 20 ns clock, at the
+request's `pdk.sweep_corners`. These are estimates: the sweep times
+`estimate_parasitics -global_routing`, not parasitics extracted from the
+routed wires (those are [below](#extracted-parasitics-and-sdf)):
 
 | Corner | Worst setup slack | Worst hold slack | Max-transition / max-capacitance violations |
 |---|---|---|---|
