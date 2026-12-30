@@ -11,7 +11,7 @@ Maintained by the Guide triage role.
 
 ### 2026-12-30
 
-- **PR #357**: layout: prove equivalence on verified snapshots of the pinned inputs (#351)
+- **PR #357**: Prove register and output equivalence for the routed FFT
 - **Issue #351** (closed): Prove the routed FFT netlist matches the synthesized netlist, module by module
 - **PR #354**: layout: trial-route the pipeline=4 netlist and compare extracted timing (#349)
 - **Issue #349** (closed): Route the pipelined FFT netlist as a trial and compare extracted timing
