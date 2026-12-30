@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-36.json`, generated from
-`item10-inventory-36.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-37.json`, generated from
+`item10-inventory-37.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -54,11 +54,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-36.json \
-    -o manifests/item10-attestation-36.json
+    --inventory manifests/item10-inventory-37.json \
+    -o manifests/item10-attestation-37.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-36.json \
-    --check manifests/item10-attestation-36.json
+    --inventory manifests/item10-inventory-37.json \
+    --check manifests/item10-attestation-37.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit

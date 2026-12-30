@@ -393,29 +393,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-36.json",
+        "file": "manifests/item10-attestation-37.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:e26955e8cc77e39e4463eebaa8730b2b79a167b4ecfe5d411da62e336578ea68",
+        "content_hash": "sha256:b2886ed2f301f7fd5b61cbe102323a6564f791b9cb8daa50b6fff13e691f34e0",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-36.json",
+            "path": "manifests/item10-inventory-37.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:e26955e8cc77e39e4463eebaa8730b2b79a167b4ecfe5d411da62e336578ea68",
+          "content_hash": "sha256:b2886ed2f301f7fd5b61cbe102323a6564f791b9cb8daa50b6fff13e691f34e0",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-36.json",
+          "source": "manifests/item10-inventory-37.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-35.json and manifests/item10-attestation-35.json because verification/README.md documents lint-wrapper against the generated core instead of a port stub (#332)."
+            "description": "Supersedes manifests/item10-inventory-36.json and manifests/item10-attestation-36.json because rtl-ci.yml and verification/README.md add and document the FFT256 standard-cell report check and its regression tests (#339)."
           }
         }
       }

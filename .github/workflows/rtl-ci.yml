@@ -27,6 +27,8 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install -r verification/requirements.txt
+      - name: Check committed FFT256 synth report for standard cells only
+        run: PYTHONPATH=verification .venv/bin/python -m unittest -v test_fft256_no_macros
       - name: Lint
         run: make -C verification lint
       - name: Lint negative control
