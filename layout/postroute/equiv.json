@@ -1,0 +1,484 @@
+{
+  "netlists": {
+    "netlist/fft256_stream.sky130_fd_sc_hd.v": "5a441dc7fa126fbde406230b6f2e489f38d1a288bf9db2a2c649d577dac32185",
+    "layout/out/fft256_stream.asbuilt.v": "7428a7b04394185afd914097231deda68cd7ef221621d258deaf3d3117b32718"
+  },
+  "pdk": {
+    "name": "sky130",
+    "variant": "sky130A",
+    "manager": "ciel",
+    "revision": "f6eeac7dad085ffcc829ccfd721f7b4ce39edcf7",
+    "library": "sky130_fd_sc_hd",
+    "liberty_corner": "tt_025C_1v80",
+    "liberty_file": "sky130_fd_sc_hd__tt_025C_1v80.lib",
+    "liberty_sha256": "8e78e14442062dba34d414fca6490b2f6b96038d4510d1438ca44fee31487135"
+  },
+  "tools": {
+    "klt": "klt 0.10.15",
+    "yosys": "Yosys 0.67+post (git sha1 b8e7da6f40ae8f552c116bf6c359b07c6533e159, Release, GNU /usr/bin/c++ 13.3.0)",
+    "iverilog": "Icarus Verilog version 13.0 (stable) (v13_0)",
+    "python": "3.12.3"
+  },
+  "proof_engine": "yosys-sequential",
+  "proof_command": "klt equiv request.json --timeout-s 120 --format json",
+  "registers": {
+    "gold": 26047,
+    "gate": 26047,
+    "matched": 26047,
+    "unmatched_counts": {
+      "gold": 0,
+      "gate": 0
+    },
+    "unmatched": {
+      "gold": [],
+      "gate": []
+    }
+  },
+  "groups": [
+    {
+      "group": "fft256_stream-00",
+      "points": 8,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:a13c965997b6c4035051e6d09d2d96d14e42f9a9e2c07bb1e4e138fd8bfc7306",
+      "port_map_sha256": "915ef30272c563235d9db8355df450d00659e06848a43c224dd105048e87e745",
+      "registers": 8
+    },
+    {
+      "group": "u_core-00",
+      "points": 75,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:964ba2e52157a724ff05d20ca188ad3d978cffcb95d86c676e4130a5b8257a05",
+      "port_map_sha256": "968893a0dc6ebb5b36d756b9689153d72f763da6ce603081ee1faf5925995097",
+      "registers": 43
+    },
+    {
+      "group": "u_core-u_m1-00",
+      "points": 72,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:6e1607c8806e1948ce8e1dc36f866bee2d6b3686b866e1b04a067ba1abce23b9",
+      "port_map_sha256": "a6b3d4b8158eb7be513e44fe0f9029fe58a2684e0a1aa12b55a349fa1309e113",
+      "registers": 36
+    },
+    {
+      "group": "u_core-u_m3-00",
+      "points": 80,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:3685e39f9907a85b031b9334e032fe7317b84f0eb70365cb22493f0390cf35da",
+      "port_map_sha256": "887edd6477049a3f25c108f0d4db52d8cdc019f51f8a034ba27ab0561a28ad8e",
+      "registers": 40
+    },
+    {
+      "group": "u_core-u_m5-00",
+      "points": 88,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:1919dacf9fb5603e36c8d2a61ab52471813d0f14e003ec9bc638dfcdeebad0be",
+      "port_map_sha256": "277e2c10f02366d58500989b62a90197637348fb298b89240bcf9728b2d69416",
+      "registers": 44
+    },
+    {
+      "group": "u_core-u_ro-00",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:b3f45326a56963af75945234d89af16b4452d1d92061747e1ec4f596f4875b08",
+      "port_map_sha256": "29bc8e7059e9ee07253bf7bcb6d432152e1f07312b9a74c1483ef5bd8308f9f2",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-01",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:d29b2509a3b761d4cd2791bd2610246d37a191ba91855506473ee8dc02548523",
+      "port_map_sha256": "7f02485d0de55ab5e311675c7602bb8b498aecfffd1009b1a1926639e7d4c07a",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-02",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:7a8ccc02f3585cfb548ef0d9c006487c60ed2785d46f1339dac954db53394aa9",
+      "port_map_sha256": "fe955d0521c01d98fdfa8c20862a64aa2d5d4bf5e40cf5b1cc6300b2d16a71f7",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-03",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:56efbf57f3d8393f2b953cd1aed168551d3f066434eae01d44561679efd9aa58",
+      "port_map_sha256": "130dc3fb80922644e18563b4418b2d0efa5075e049c89a07518b27933e7d6488",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-04",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:55b1cbda2741398dad2fd12e3d012cf2dcec117ca88937570f1f621557bbe8c4",
+      "port_map_sha256": "839c9f64be92ed5fe2dd1265348e608faebc76f0faf721438bc180b910d862bd",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-05",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:9b1cd2132a112b709164a557bf886e35b60a85ed2c8a491b229af444a13b697b",
+      "port_map_sha256": "61e510276e2f404da44622c3272415bbb0d0990c2dfaca1c46213a6439f3ba61",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-06",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:6f13fe68a83f90eeef4b08c6b13a192a2986e4c9f089bccd7c8fa8c1884fcaad",
+      "port_map_sha256": "b2992170565153955d18930cb2859f1ff4d3e8b67b4b801add554167d83e4ea7",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-07",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:cca35bff0609e4acea65e20e62d36533281db32afde421f2d9d990af76525d00",
+      "port_map_sha256": "6b02203c18488cbb59b27283fd761d8c90de5725cec54415c4578863d39eb333",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-08",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:bd1bd770a3ab335aff4cba5694dc5d4b11267fe83573f7bd9f1dc30f660f9392",
+      "port_map_sha256": "423369c6f7ade6fe0d526fdb55970fd8605b0a53534d9c0058a5cddd8120112f",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-09",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:adbbee6b945882b2d09fb3e06293e0d390ecf0cc50a010ce02a6e128088eef8f",
+      "port_map_sha256": "b5aa182a6a6ade3f7052c52e8a6632229008ab1b519fcd312557ed822b1abd9f",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-10",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:8bc3429fcc163abbfe5f54bfb76acb5b7391db012e1c67711c25517f63f42604",
+      "port_map_sha256": "8158ed532145caaeab2a101f2f633e4659014d615cffaa78670298d93b273304",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-11",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:c76711dfa92770fa0d0e57ffabf58fcde37b2c69ecd206e59db10df67c046967",
+      "port_map_sha256": "09ed0445cf49c1d18059e9d209b2c35da26bd19a879e928ea555d450cdd204da",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-12",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:13c59b45d23b5b0c0d6b313cb362df9a3df0d0de9ef8c57267893d6c033cf410",
+      "port_map_sha256": "b352b31182316bdbebf8c2e71e79c7455f9209deceb808d8e1822b0e2159f469",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-13",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:59680a8edcecdaa986e726af620faf23ffb7f8d2df3be961c415dfb6497b5765",
+      "port_map_sha256": "acda900f588b5993679bdc1684349a475393262d63c6fe1920b4479cd70c938b",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-14",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:5f8b001a75c5f567f1d195d9c3c20ceaf365fedb1acc7d3eceb599b3b1805b69",
+      "port_map_sha256": "8f89a174e5f0384e2815b8e087ac96bfb58f205f56f272b273dcafc1620c9c45",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_ro-15",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:64cd7a8634bf96601e36ae7535db009902e91ed81c213c95554da85c86e2778c",
+      "port_map_sha256": "267dd05af0d3cdb641b3285de2d46221673ccbc1819b7fb21061f93e1362d8b2",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s0-00",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:ae751b6817063b06b33b2c66dc2f647fb36d24b8c1965be0bf0b4996d34d79dd",
+      "port_map_sha256": "99c472ca44cf2a429add00f298e68f972e6a8f36d26f810a41b261afd1d86384",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s0-01",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:4abc4a0a72fe9737c500e67b0900347a913154210d4eeae5e37429732fef33ea",
+      "port_map_sha256": "a47d10149404f32d67fe584f0a49d8898ba999ac4012c1c31bb2c6736d9bba66",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s0-02",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:f57847085c3becc16a0a72e5474ee9e28523b95d77635fafc5c6c230419c1eb9",
+      "port_map_sha256": "6f128c01d4f800733cb43d1701b355d039f1bd2a73f6a4b099108d31d83edbe3",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s0-03",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:559b7adb7ca4cc79e3e6c46eac024fc9fc81ea6cfaa5c009b1a0c3e9419df85f",
+      "port_map_sha256": "87c3bb751d41a243743901924099e2a873cd055e0785033098255d94801f8195",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s0-04",
+      "points": 580,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:f74233ec628da0227f59609543bbe6df93ed90dbb86a8fa3d499296598c3fd25",
+      "port_map_sha256": "93347bed09fc2d608c374b7122de292a92eae61a6464d1ed07c47ae105429af0",
+      "registers": 290
+    },
+    {
+      "group": "u_core-u_s1-00",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:726d9e2ec6bcc5a57f712715be22fdbef3aed1fdb47bd6f9bdbb3c2d54f8515e",
+      "port_map_sha256": "d9b1a5ba106afabcf4b4edfabf9be78fcdee3057ac8796d99bcb784403f33172",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s1-01",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:345a2ba3a1fc9d32c4d4fe625026fe16790f4c90a807b5cc0f31970e1b5950b7",
+      "port_map_sha256": "3e0e37f21e099715336bb1e490afb62d94a79ae17efad88c22fa25f65542820e",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s1-02",
+      "points": 584,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:4bc0c2be3ef82587427badd2da86e442d110f50aec286dfb7e42b46c800ebec7",
+      "port_map_sha256": "d7270a21911f0f887a1229b2866b7575a555f068444c54729d19303c967b0c2c",
+      "registers": 292
+    },
+    {
+      "group": "u_core-u_s2-00",
+      "points": 2048,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:43f0fd44acebb5345a5540a099d5cd283316e4c07b9ba836331aa052031b7470",
+      "port_map_sha256": "91fadc8f7f8e5162ab831a1a74ff3d973c4d95c2a22c45edab1daf334d238833",
+      "registers": 1024
+    },
+    {
+      "group": "u_core-u_s2-01",
+      "points": 460,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:742e5e1cf34eefab182dcb87d8c8504c469ad93c43a43ceb652f4e155c51215c",
+      "port_map_sha256": "636a2a81d5c2011838f06eb222712535536255e5110f007615d352620cddd31f",
+      "registers": 230
+    },
+    {
+      "group": "u_core-u_s3-00",
+      "points": 1360,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:7d15312a7203e67fcd3b2c86fae85877baea258687d6f6927828aa1571e72153",
+      "port_map_sha256": "2b399b5f47a1955095b1681985c04d3fd5637ae27cad319ff5d24e08725ed62b",
+      "registers": 680
+    },
+    {
+      "group": "u_core-u_s4-00",
+      "points": 756,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:11db277ab2cf726d0806fe36dcc6fec7f4b98ebd72682c518fd4f173f842c893",
+      "port_map_sha256": "01f5e26b28d48a561e78a564018365a7a9c7113b9dac122c9065ae22d5a1a363",
+      "registers": 378
+    },
+    {
+      "group": "u_core-u_s5-00",
+      "points": 440,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:07b2df79808e63abf41a8446efc09afc245fdb3cfbbae2ebb998c66e6cf851e9",
+      "port_map_sha256": "e3f23a0c3f25c58b8fec791ee469e6cb6b773482e0f4d26cbab674c49390c613",
+      "registers": 220
+    },
+    {
+      "group": "u_core-u_s6-00",
+      "points": 276,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:02675ea2984e4f9dd5c3d8fbcbf3bc758b9dc24eff591772f7402707cad87776",
+      "port_map_sha256": "18ae3597eab414a6f2348de08e00b6ba991be6f1a5f6de8fe2ac92b4b5e5bc1f",
+      "registers": 138
+    },
+    {
+      "group": "u_core-u_s7-00",
+      "points": 192,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:bc1f46c394cfae16c5bcdfab198bcbc7a73a216dd73e13df12a5a71f3d0dedc6",
+      "port_map_sha256": "7ee31be395c0337ccfa3464f30a5fc52f2e990eb2894e95594ed45992cef5f16",
+      "registers": 96
+    },
+    {
+      "group": "output-in_ready",
+      "points": 1,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:351f87e3ec0fe68eb3dad069c7a715b002c5a78d0efce9e88d73e485303f3260",
+      "port_map_sha256": "688471119fb17c59deda5298f86f795dd20dc5a6bb58283c5760664ea2cd2b26"
+    },
+    {
+      "group": "output-out_first",
+      "points": 1,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:42171465b0fb25b9864934b2035dc5535fc7d71fb69a17d6c35f2e182c2044b3",
+      "port_map_sha256": "eb1558a0995df1442fbadde47d36618a3000a2883c7d5b17b17733bf92fd6c50"
+    },
+    {
+      "group": "output-out_im",
+      "points": 16,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:4e7f5e032a1b6b58c0fa995bb036015a9c1822a9227451308ec53ea6f62c129f",
+      "port_map_sha256": "c8b9632a8a3e57c4d30a99a68c3d60b8c9467557182e0bfe4591886309401206"
+    },
+    {
+      "group": "output-out_last",
+      "points": 1,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:a5cb175b971021a075a92e64686d7bc3f203ba38bd1695cf08ee04b3bccda1b5",
+      "port_map_sha256": "bb6d129f3513dfc5db32e7ae2b009175d46f5aa5ab4ab7c17fb0f76df1fb291f"
+    },
+    {
+      "group": "output-out_re",
+      "points": 16,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:4e7f5e032a1b6b58c0fa995bb036015a9c1822a9227451308ec53ea6f62c129f",
+      "port_map_sha256": "205ef85a7629fddc970162d7dfa2a1aacca751d3caa3b40590120ab499381e47"
+    },
+    {
+      "group": "output-out_valid",
+      "points": 1,
+      "status": "equivalent",
+      "klt_input_hash": "sha256:2b1248e4f896d25508470c77fcae1a6b4632d3e5c641b39f7f02f0d9303a9d41",
+      "port_map_sha256": "a251c83b94762a4d7003c891688273f1ef7677e08342573cc303e40316a81344"
+    }
+  ],
+  "coverage": {
+    "pin_bits_proven": {
+      "D": 26047,
+      "DE": 26028
+    },
+    "pin_bits_total": {
+      "D": 26047,
+      "DE": 26028
+    },
+    "registers_proven": 26047,
+    "registers_total": 26047,
+    "output_bits_proven": 36,
+    "output_bits_total": 36
+  },
+  "clock": {
+    "paths_to_clk": [
+      {
+        "gold_buf4": 0,
+        "gate_buf4": 7,
+        "registers": 26047
+      }
+    ],
+    "unproven_matched": []
+  },
+  "register_inventory_sha256": "26de9cbcbf97b47ea1ad8a1109314b4b72978121b681f8d7b01e1423fb537395",
+  "negative_control": {
+    "group": "output-out_valid-mutant",
+    "points": 1,
+    "status": "counterexample",
+    "klt_input_hash": "sha256:5101d721282712a6ad90309a8f0b025fa50d4f5be2a472105343485a90e59b67",
+    "port_map_sha256": "a251c83b94762a4d7003c891688273f1ef7677e08342573cc303e40316a81344",
+    "diagnostics": [
+      {
+        "severity": "info",
+        "code": "equiv_transition_not_proven",
+        "message": "register-transition check not proven: found a state and input where compared bits differ: out.o[0] -- not a mismatch verdict by itself; the bounded counterexample search (stage 2) decides"
+      }
+    ],
+    "counterexample": {
+      "cycles": [
+        {
+          "time": 1,
+          "inputs": {
+            "i": {
+              "bin": "01",
+              "width": 2,
+              "value": 1
+            }
+          },
+          "gold_outputs": {
+            "o": {
+              "bin": "0",
+              "width": 1,
+              "value": 0
+            }
+          },
+          "gate_outputs": {
+            "o": {
+              "bin": "1",
+              "width": 1,
+              "value": 1
+            }
+          },
+          "diverging_outputs": [
+            "o"
+          ]
+        }
+      ],
+      "diverging_outputs": [
+        "o"
+      ],
+      "first_diverging_cycle": 1,
+      "confirmed_by_simulation": true,
+      "simulation": {
+        "engine": "icarus",
+        "engine_version": "13.0",
+        "four_state": true,
+        "cycles": [
+          {
+            "time": 1,
+            "gold_outputs": {
+              "o": "0"
+            },
+            "gate_outputs": {
+              "o": "1"
+            },
+            "diverging_outputs": [
+              "o"
+            ]
+          }
+        ],
+        "diverging_outputs": [
+          "o"
+        ],
+        "iverilog_binary": "/usr/local/bin/iverilog",
+        "vvp_binary": "/usr/local/bin/vvp"
+      },
+      "simulation_cross_check": null
+    },
+    "ports": {
+      "i": [
+        "Q core_valid",
+        "input in_valid"
+      ],
+      "o": [
+        "out_valid"
+      ]
+    },
+    "original_group": "output-out_valid",
+    "replace": [
+      "sky130_fd_sc_hd__and2_1 _28_ (",
+      "sky130_fd_sc_hd__or2_1 _28_ ("
+    ],
+    "mutant_sha256": "1f597046a305e9118326493f12ddeb4ca949fc22d17fd879af5b8cb0a4725024"
+  }
+}

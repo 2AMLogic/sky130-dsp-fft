@@ -39,6 +39,7 @@ minutes of detailed routing (below).
 | [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the geometry digests of the two streams; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
 | [`trial/`](trial/README.md) | trial routes of other netlists (`FFT256_PNR_NETLIST` on `run.sh`, [`postroute/trial.py`](postroute/trial.py)); not evidence for any manifest item |
 | [`postroute/`](postroute/postroute.py) | extracted parasitics, three-corner STA, SDF export and the SDF smoke bench ([below](#extracted-parasitics-and-sdf)) |
+| [`postroute/equiv.py`](postroute/equiv.py) | register and output equivalence of the synthesis input and the as-built netlist ([proof and replay](#synthesized-to-routed-logic-equivalence)) |
 | [`drc-request.json`](drc-request.json) | the `klt drc` request for the deck DRC of the committed stream ([below](#deck-drc)) |
 | [`drc.sh`](drc.sh) | runs that request with `klt drc --backend batch` and collects `drc-report.json`; `drc.sh --check` re-hashes the stream and the deck the committed report names |
 | [`drc-rule-categories.txt`](drc-rule-categories.txt) | the 145 rule categories the deck declares on an empty layout (`klt drc --list-rule-categories`), the exact set the run asserts |
@@ -46,10 +47,10 @@ minutes of detailed routing (below).
 | [`drc-uncovered-layers.py`](drc-uncovered-layers.py) | lists the drawn layer/datatype pairs the deck never reads |
 | [`drc-report.json`](drc-report.json) | the committed `klt drc` report, cited for item 3 |
 
-Only `out/fft256_stream.gds.gz`, `out/fft256_stream.asbuilt.v`,
-`out/pnr_response.json` and `drc-report.json` are evidence; the checkpoints,
-generated Tcl, metrics, reports and engine logs a run writes beside them are
-gitignored scratch (`.gitignore`).
+The place-and-route and deck DRC runs retain `out/fft256_stream.gds.gz`,
+`out/fft256_stream.asbuilt.v`, `out/pnr_response.json` and `drc-report.json`
+as evidence. The checkpoints, generated Tcl, metrics, reports and engine logs
+a run writes beside them are gitignored scratch (`.gitignore`).
 
 The stream is committed gzip-compressed: as written it is 139,486,064 bytes,
 past GitHub's 100 MB per-file limit, and `run.sh` rewrites it with `gzip -n`
@@ -118,6 +119,78 @@ hash equal to the submitter's (`sha256:8e78e144…`). The response of a run
 records its own toolchain under `provenance` and `engine_version`. The
 2026-12-06 local run used klt `0.10.1.dev698+g98f7b7999690`, OpenROAD
 `26Q3-1510-g6cb3f2b704` and KLayout 0.30.13.
+
+## Synthesized-to-routed logic equivalence
+
+All 42 proof groups returned `equivalent` for the synthesis input named by
+`pnr_request.json` and the committed `out/fft256_stream.asbuilt.v`. Given
+the same primary inputs and matching register values at a clock edge, the two
+netlists produce the same outputs and the same next register values. The
+proof uses the zero-delay Boolean cell functions at `tt_025C_1v80`.
+[Group verdicts, netlist hashes and tool versions](postroute/equiv.json)
+
+| Obligation | Proven | Total |
+|---|---:|---:|
+| Matched registers with all input pins and clock accounted for | 26,047 | 26,047 |
+| Data inputs (`D`) | 26,047 | 26,047 |
+| Enable inputs (`DE`) | 26,028 | 26,028 |
+| Register clocks reaching the top-level `clk` with the same polarity | 26,047 | 26,047 |
+| Top-level output bits | 36 | 36 |
+
+Yosys flattens the synthesized hierarchy with `/` as the separator. Port
+connections and wire assignments give aliases of the same wire bit a common
+ID *within* each netlist. The script pairs two Q bits only when their names
+or aliases identify each other uniquely and their Liberty cell types match.
+For example, the synthesized `u_core/u_s1/o_im[13]` and `u_core/s1_im[13]`
+share a bit ID. The latter name identifies a routed Q. All 26,047 pairs
+matched, with zero unmatched on either side. The inventory gives both
+instances, their Q names, their input pins, the proof group and the clock
+buffer count. [Register inventory (gzipped TSV)](postroute/equiv-registers.tsv.gz)
+
+Each matched Q and each primary input bit becomes one shared, unconstrained
+input to the two cones. The script follows every other signal back through
+its driving gates. The antenna diodes have input-only Liberty pins.
+The 36 register groups each cover up to 1,024 registers
+from one synthesized instance, sorted by their common Q name. Six more
+groups cover the output ports. For each group, KLT compares a vector of zeros
+with the bitwise XOR of the two endpoint vectors. Its `yosys-sequential`
+engine simplifies common logic across the two combinational cones before
+proving each difference bit zero. A register earns coverage only when the
+whole group proves and its clock trace reaches `clk` on both sides. Every
+synthesized clock pin connects directly, and every routed clock path traverses
+seven `sky130_fd_sc_hd__buf_4` cells whose Liberty function is `X = A`.
+
+The negative control replaces `and2_1` with `or2_1` at instance `_28_` in a
+copy of the full routed netlist and re-extracts the `output-out_valid` group.
+KLT returned `counterexample`. With `core_valid=1` and `in_valid=0`, the
+original AND drives `out_valid=0` and the changed OR drives it high. Icarus
+confirmed the difference.
+
+Run from the repository root with Yosys and Icarus on PATH and the pinned
+sky130A revision under `PDK_ROOT` (default `~/.ciel`). Give each run a new
+work directory. The script runs one proof at a time with a 120-second limit
+per KLT proof stage. It first copies both netlists and the Liberty file into
+`inputs/` in that directory and checks the copies against the pinned SHA-256
+values. The flattening, the proofs and the mutant read only those copies.
+
+```sh
+uv venv .klt/equiv-tools
+uv pip install --python .klt/equiv-tools/bin/python klayout-tools==0.10.15
+export PATH="$PWD/.klt/equiv-tools/bin:$PATH"
+python3 layout/postroute/equiv.py .klt/route-equiv
+gzip -dc layout/postroute/equiv-registers.tsv.gz | cmp - .klt/route-equiv/registers.tsv
+```
+
+The work directory contains the Yosys flatten scripts, `registers.tsv` and
+`evidence.json`. Each group directory contains the two extracted cones, the
+comparison circuit, the KLT request and its full report. Array index `j` in
+`ports.json` identifies the signal on input `i[j]` or the endpoint on output
+`o[j]`. To replay the recorded counterexample after generating the requests,
+run the following command. KLT exits 3 when it finds the difference.
+
+```sh
+(cd .klt/route-equiv/output-out_valid-mutant && klt equiv request.json --timeout-s 120 --format json)
+```
 
 ## Extracted parasitics and SDF
 
