@@ -168,7 +168,9 @@ confirmed the difference.
 Run from the repository root with Yosys and Icarus on PATH and the pinned
 sky130A revision under `PDK_ROOT` (default `~/.ciel`). Give each run a new
 work directory. The script runs one proof at a time with a 120-second limit
-per KLT proof stage.
+per KLT proof stage. It first copies both netlists and the Liberty file into
+`inputs/` in that directory and checks the copies against the pinned SHA-256
+values. The flattening, the proofs and the mutant read only those copies.
 
 ```sh
 uv venv .klt/equiv-tools

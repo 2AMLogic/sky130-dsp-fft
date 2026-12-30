@@ -1,5 +1,6 @@
 """Guard the register correspondence and partial-coverage accounting on small cones."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -70,3 +71,57 @@ class RegisterCuts(unittest.TestCase):
                 self.assertEqual(record["coverage"]["pin_bits_proven"], {"D": pins, "DE": pins})
                 self.assertEqual(record["coverage"]["output_bits_proven"], 1)
                 self.assertEqual(record["clock"]["unproven_matched"], ["q"] if clock_cell == "inv_1" else [])
+
+
+class InputSnapshot(unittest.TestCase):
+    def test_sources_replaced_after_staging_do_not_reach_the_proof(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            synth, routed, liberty = root / "synth.v", root / "routed.v", root / "base/libs.ref/lib/lib/cells.lib"
+            liberty.parent.mkdir(parents=True)
+            originals = {synth: "synth\n", routed: "sky130_fd_sc_hd__and2_1 _28_ (\n", liberty: "library\n"}
+            for path, text in originals.items():
+                path.write_text(text)
+            digests = {path: equiv.sha256(path) for path in originals}
+            read = {}
+
+            def flatten(work, side, source, lib):
+                read[side] = source.read_text(), lib.read_text()
+                for path in originals:  # The checkout changes while the proof is running.
+                    path.write_text("replaced\n")
+                gold = design(10, [["q"]])
+                return gold if side == "gold" else design(20, [["q"]])
+
+            def prove(work, group, *args):
+                mutant = group.endswith("-mutant")
+                return {"group": group, "status": "counterexample" if mutant else "equivalent",
+                        "port_map_sha256": "ports", "klt_input_hash": group,
+                        "counterexample": {"confirmed_by_simulation": mutant}}
+
+            def prove_groups(*args):
+                return {"groups": [prove(None, equiv.CONTROL_GROUP)],
+                        "coverage": dict.fromkeys(("registers_proven", "registers_total",
+                                                   "output_bits_proven", "output_bits_total"), 1)}
+
+            pin = {"library": "lib", "liberty_file": "cells.lib"}
+            work = root / "work"
+            work.mkdir()
+            with patch.multiple(equiv, ROOT=root, SYNTH=synth, ASBUILT=routed,
+                                PINNED={synth: digests[synth], routed: digests[routed]},
+                                LIB_HASH=digests[liberty], pdk=lambda: (pin, root / "base"),
+                                output=lambda cmd: "version", flatten=flatten, prove=prove,
+                                prove_groups=prove_groups), patch("builtins.print"):
+                equiv.run(work)
+
+            library = originals[liberty]
+            self.assertEqual(read, {"gold": (originals[synth], library), "gate": (originals[routed], library),
+                                    "mutant": ("sky130_fd_sc_hd__or2_1 _28_ (\n", library)})
+            record = json.loads((work / "evidence.json").read_text())
+            self.assertEqual(record["netlists"], {"synth.v": digests[synth], "routed.v": digests[routed]})
+
+    def test_staged_bytes_must_match_the_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "netlist.v"
+            source.write_text("changed\n")
+            with self.assertRaisesRegex(ValueError, "pinned input"):
+                equiv.stage(Path(tmp), {"synth.v": (source, "0" * 64)})

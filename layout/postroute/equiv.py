@@ -4,6 +4,7 @@
 import argparse
 import json
 import platform
+import shutil
 import subprocess
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -127,6 +128,24 @@ class Design:
             lines.append(f"{cell.kind} g{i} ({pins});")
         lines.extend(f"assign o[{i}] = {signal(b)};" for i, b in enumerate(roots))
         path.write_text("\n".join([*lines, "endmodule", ""]))
+
+
+def stage(work, sources):
+    """Copy the pinned files into the run and verify the bytes the proof will read.
+
+    `sources` maps a staged name to (checkout path, SHA-256). Nothing reads the
+    checkout path after this, so a later change there cannot detach the evidence
+    hashes from the logic that was proven.
+    """
+    directory = work / "inputs"
+    directory.mkdir()
+    staged = {}
+    for name, (source, digest) in sources.items():
+        staged[name] = directory / name
+        shutil.copyfile(source, staged[name])
+        if sha256(staged[name]) != digest:
+            raise ValueError(f"SHA-256 differs from the pinned input: {source}")
+    return staged
 
 
 def flatten(work, side, source, liberty):
@@ -296,9 +315,9 @@ def prove_groups(work, gold, gate, pairs, liberty):
             "register_inventory_sha256": sha256(inventory)}
 
 
-def negative_control(work, gold, pairs, unmatched, liberty):
+def negative_control(work, routed, gold, pairs, unmatched, liberty):
     # Re-elaborate a one-gate edit in the complete as-built file before cutting.
-    original = ASBUILT.read_text()
+    original = routed.read_text()
     before = "sky130_fd_sc_hd__and2_1 _28_ ("
     after = "sky130_fd_sc_hd__or2_1 _28_ ("
     if original.count(before) != 1:
@@ -318,12 +337,12 @@ def negative_control(work, gold, pairs, unmatched, liberty):
 def run(work):
     pin, base = pdk()
     liberty = (base / "libs.ref" / pin["library"] / "lib" / pin["liberty_file"]).resolve()
-    for path, digest in {**PINNED, liberty: LIB_HASH}.items():
-        if sha256(path) != digest:
-            raise ValueError(f"SHA-256 differs from the pinned input: {path}")
+    staged = stage(work, {"synth.v": (SYNTH, PINNED[SYNTH]), "asbuilt.v": (ASBUILT, PINNED[ASBUILT]),
+                          "cells.lib": (liberty, LIB_HASH)})
+    liberty = staged["cells.lib"]
 
-    gold = flatten(work, "gold", SYNTH, liberty)
-    gate = flatten(work, "gate", ASBUILT, liberty)
+    gold = flatten(work, "gold", staged["synth.v"], liberty)
+    gate = flatten(work, "gate", staged["asbuilt.v"], liberty)
     pairs, unmatched = match(gold, gate)
     record = {
         "netlists": {str(p.relative_to(ROOT)): h for p, h in PINNED.items()},
@@ -337,7 +356,7 @@ def run(work):
                       "unmatched_counts": {s: len(v) for s, v in unmatched.items()}, "unmatched": unmatched},
     }
     record.update(prove_groups(work, gold, gate, pairs, liberty))
-    control = negative_control(work, gold, pairs, unmatched, liberty)
+    control = negative_control(work, staged["asbuilt.v"], gold, pairs, unmatched, liberty)
     record["negative_control"] = control
     write_json(work / "evidence.json", record)
     baseline = next(r for r in record["groups"] if r["group"] == CONTROL_GROUP)
