@@ -41,8 +41,10 @@ make smoke-fft256 smoke-fft256-negctl   # read-only regen check, Icarus vs model
 | `gen-unit` | `rtl/gen/tests/test_gen.py`: the generator's unit tests — regen byte-determinism, committed `rtl/generated` vs fresh regen from `rtl/params/fft256.params`, SPDX headers, parameter variations and invalid-parameter rejection. Pure Python; the Icarus/Yosys acceptance class skips, with a reason, when a tool is absent. It also compares the emission at `pipeline` 0 to 3 with hashes recorded at `c892f98` (`rtl/gen/tests/baseline_c892f98.json`) and, with Icarus, checks every `pipeline=4` stage control against the counter decode on every clock from the first reset edge, including with `en` low; mutants with a wrong reset value must mismatch (issue #321) |
 | `gen-unit-negctl` | Checks a clean copy of `rtl/`, appends the byte `0xff` to its generated `fft256.v`, and runs the smoke entry point and generator test on the copy. Both must identify `rtl/generated/fft256.v` as differing from a fresh regen. The smoke must preserve the edited bytes and exit before simulation or record writing. |
 
-`smoke-fft256` is manual (not in CI). Records in `measurements/` are append-only
-evidence; add a new record, never overwrite one.
+`smoke-fft256` is the manual evidence writer. RTL CI calls its
+`check_no_macros()` function on `synth/fft256.synth.report.json`. The report must
+list zero macro instances and every cell type must start with `sky130_fd_sc_hd__`.
+Records in `measurements/` are append-only evidence.
 
 ## klt functional-verification evidence (issue #159)
 

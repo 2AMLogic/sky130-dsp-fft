@@ -393,29 +393,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-35.json",
+        "file": "manifests/item10-attestation-36.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:307cb19e61134cacc01b9cb7656ae61bc2a1118cb3ce0629f595589fe6c7ee49",
+        "content_hash": "sha256:7daead940f636228d8913b8a75c39f93f4de8f701659e009a7772106bb132906",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-35.json",
+            "path": "manifests/item10-inventory-36.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:307cb19e61134cacc01b9cb7656ae61bc2a1118cb3ce0629f595589fe6c7ee49",
+          "content_hash": "sha256:7daead940f636228d8913b8a75c39f93f4de8f701659e009a7772106bb132906",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-35.json",
+          "source": "manifests/item10-inventory-36.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-34.json and manifests/item10-attestation-34.json because rtl-ci.yml now runs the layout/postroute evidence script tests (#342)."
+            "description": "Supersedes manifests/item10-inventory-35.json and manifests/item10-attestation-35.json because rtl-ci.yml now checks the committed FFT256 synthesis report for standard cells only and verification/README.md documents that check (#339)."
           }
         }
       }
