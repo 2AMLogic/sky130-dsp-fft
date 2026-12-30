@@ -5,11 +5,10 @@
   "tier": null,
   "t1_item_count": 11,
   "build_t1_item_count": 11,
-  "t1_met_count": 5,
+  "t1_met_count": 7,
   "unmet_reason_counts": {
     "no_evidence": 3,
-    "not_applicable_spec_unratified": 1,
-    "unverifiable_provenance": 2
+    "not_applicable_spec_unratified": 1
   },
   "source_doc": "manifests/design-evidence-tiers.md",
   "source_doc_content_hash": "sha256:a26b90262320d0fbd32b3f549a02b6300832706041797a559d8bf6bdb62efdc7",
@@ -353,10 +352,35 @@
       "partition": null,
       "text": "every claimed measurement's testbench committed, with a documented cold-start invocation a third party can run; pinned PDK revision.",
       "notes": [],
-      "status": "unmet",
-      "reason": "unverifiable_provenance",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": {
+        "file": "manifests/item9-attestation-19.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:239a5a50fb5ac448b535ae989551b1e051c3f79c9158fb888c69f9d8952e0548",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 9,
+          "path": {
+            "path": "manifests/item9-inventory-19.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:239a5a50fb5ac448b535ae989551b1e051c3f79c9158fb888c69f9d8952e0548",
+          "input_verified": true,
+          "summary": "T1 item 9 (Testbenches shipped): 30/30 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item9-inventory-19.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 1,
+            "check_count": 30,
+            "passed_count": 30
+          }
+        }
+      }
     },
     {
       "tier": "T1",
@@ -365,10 +389,36 @@
       "partition": null,
       "text": "a README stating what the block is, its spec table, and how to reproduce every result; a license; CI that at minimum keeps the harness and evidence formats valid.",
       "notes": [],
-      "status": "unmet",
-      "reason": "unverifiable_provenance",
+      "status": "met",
+      "reason": null,
       "graded_by_build": true,
-      "citation": null
+      "citation": {
+        "file": "manifests/item10-attestation-36.json",
+        "command": null,
+        "kind": "generic",
+        "check_status": "pass",
+        "content_hash": "sha256:e26955e8cc77e39e4463eebaa8730b2b79a167b4ecfe5d411da62e336578ea68",
+        "input_verified": true,
+        "exit_status": 0,
+        "artifact_binding": {
+          "t1_item": 10,
+          "path": {
+            "path": "manifests/item10-inventory-36.json",
+            "scope": "repo"
+          },
+          "content_hash": "sha256:e26955e8cc77e39e4463eebaa8730b2b79a167b4ecfe5d411da62e336578ea68",
+          "input_verified": true,
+          "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item10-inventory-36.json",
+          "attestation": {
+            "producer": "klt signoff --attest",
+            "inventory_schema_version": 1,
+            "check_count": 14,
+            "passed_count": 14,
+            "description": "Supersedes manifests/item10-inventory-35.json and manifests/item10-attestation-35.json because verification/README.md documents lint-wrapper against the generated core instead of a port stub (#332)."
+          }
+        }
+      }
     },
     {
       "tier": "T1",
