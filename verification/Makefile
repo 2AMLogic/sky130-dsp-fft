@@ -96,10 +96,12 @@ smoke-fft256-negctl:
 	@./negctl.sh "perturbed DUT" "the smoke" "$(SMOKE_NEGCTL_EXPECT)" sim_build/smoke_negctl.out -- \
 	  env PERTURB=1000 $(PYPATH) $(PYTHON) test_fft256_smoke.py
 
-# Hand-written streaming wrapper (rtl/wrapper): lint it against a port-only stub
-# of the generated core (the bit-exact bench is fft-bench).
+# Hand-written streaming wrapper (rtl/wrapper): lint it against the committed
+# generated core, so port drift at the instance fails here (the bit-exact bench
+# is fft-bench). The core's waivers are the rtl/generated-scoped ones; the
+# wrapper keeps every -Wall check.
 lint-wrapper:
-	$(VERILATOR) --lint-only -Wall -Wno-DECLFILENAME --top-module fft256_stream ../rtl/wrapper/fft256_stream.sv stubs/fft256_stub.sv
+	$(VERILATOR) --lint-only -Wall -Wno-DECLFILENAME --top-module fft256_stream lint_waivers.vlt ../rtl/wrapper/fft256_stream.sv ../rtl/generated/*.v
 
 # cocotb bench of the streaming wrapper over the generated core: bit-exact vs
 # the model on the sim/vectors.py sets, handshake/back-pressure/reset tests.

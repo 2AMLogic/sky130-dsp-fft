@@ -25,12 +25,12 @@
       "content_hash": "sha256:d886470a15d2c0b5a92dba3dc6060663a90b11dcc581291dc65443bce777e1bf"
     },
     "9": {
-      "file": "manifests/item9-attestation-18.json",
-      "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf"
+      "file": "manifests/item9-attestation-19.json",
+      "content_hash": "sha256:239a5a50fb5ac448b535ae989551b1e051c3f79c9158fb888c69f9d8952e0548"
     },
     "10": {
-      "file": "manifests/item10-attestation-35.json",
-      "content_hash": "sha256:307cb19e61134cacc01b9cb7656ae61bc2a1118cb3ce0629f595589fe6c7ee49"
+      "file": "manifests/item10-attestation-36.json",
+      "content_hash": "sha256:e26955e8cc77e39e4463eebaa8730b2b79a167b4ecfe5d411da62e336578ea68"
     },
     "11": [
       {
