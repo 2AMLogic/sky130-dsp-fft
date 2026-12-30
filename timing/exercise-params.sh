@@ -6,7 +6,8 @@
 # (KLT_SYNTH_VERSION overrides; KLT_SYNTH_CORNER maps in another liberty
 # corner), compared by cell count, flops and area with the two committed
 # reports, and its netlist is probed by timing/probe-paths.sh at the three
-# signoff corners. Nothing is kept; the scratch directory is removed.
+# signoff corners. The scratch directory is removed; nothing is kept unless
+# KEEP_NETLIST=FILE names where to copy the mapped netlist (issue #349).
 #
 #   timing/exercise-params.sh PARAMS_FILE [LABEL]
 #
@@ -53,6 +54,9 @@ PY
 $klt synthesize "$stage/synth.json" --format json >"$stage/synth.report.json"
 netlist=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['netlist_path']['path'])" "$stage/synth.report.json")
 cp "$netlist" "$stage/netlist.v"
+if [ -n "${KEEP_NETLIST:-}" ]; then
+    cp "$stage/netlist.v" "$KEEP_NETLIST"
+fi
 
 python3 - "$stage/synth.report.json" synth/fft256.synth.report.json synth/fft256.clk20ns.synth.report.json "$label" <<'PY'
 import json, sys

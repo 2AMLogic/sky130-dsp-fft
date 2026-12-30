@@ -18,7 +18,13 @@ digest() {
         | python3 -c 'import json, sys; print(json.load(sys.stdin)["geometry_digest"])'
 }
 
-FFT256_PNR_OUT="$SCRATCH/run" "$ROOT/layout/run.sh" "$@"
+# Attach reuses an already submitted job, so check that stage's input too.
+if [[ "${1:-}" == --attach && -n "${2:-}" ]] &&
+        ! cmp -s "$2/netlist.v" "$ROOT/netlist/fft256_stream.sky130_fd_sc_hd.v"; then
+    echo "error: verification requires a stage with the committed input netlist" >&2
+    exit 2
+fi
+FFT256_PNR_NETLIST='' FFT256_PNR_OUT="$SCRATCH/run" "$ROOT/layout/run.sh" "$@"
 
 if [[ "${1:-}" == --submit-only ]]; then
     echo "once that job ends, collect and compare it with: layout/verify.sh --attach STAGE_DIR"
