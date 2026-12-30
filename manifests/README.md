@@ -31,8 +31,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-35.json`, generated from
-`item10-inventory-35.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-36.json`, generated from
+`item10-inventory-36.json` (generate, then re-grade; run `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -54,11 +54,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-35.json \
-    -o manifests/item10-attestation-35.json
+    --inventory manifests/item10-inventory-36.json \
+    -o manifests/item10-attestation-36.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-35.json \
-    --check manifests/item10-attestation-35.json
+    --inventory manifests/item10-inventory-36.json \
+    --check manifests/item10-attestation-36.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit
@@ -230,8 +230,8 @@ uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
     --check manifests/item1-attestation-9.json
 ```
 
-Item 9 is cited from `item9-attestation-18.json`, generated from
-`item9-inventory-18.json` (the cocotb streaming-FFT bench and its negative
+Item 9 is cited from `item9-attestation-19.json`, generated from
+`item9-inventory-19.json` (the cocotb streaming-FFT bench and its negative
 control, the `pipeline=2` and `pipeline=3` parameter files exercised by that
 bench, plus the model, reference, amplitude-sweep, schedule-sweep and
 per-size model benches, the shared schedule definitions, the tests of the
@@ -251,9 +251,9 @@ this envelope was generated with (see the pin note in "Regenerate"):
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-18.json \
-    -o manifests/item9-attestation-18.json
+    --inventory manifests/item9-inventory-19.json \
+    -o manifests/item9-attestation-19.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-18.json \
-    --check manifests/item9-attestation-18.json
+    --inventory manifests/item9-inventory-19.json \
+    --check manifests/item9-attestation-19.json
 ```
