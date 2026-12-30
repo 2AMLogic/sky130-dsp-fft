@@ -9,8 +9,20 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-30
+
+- **PR #357**: layout: prove equivalence on verified snapshots of the pinned inputs (#351)
+- **Issue #351** (closed): Prove the routed FFT netlist matches the synthesized netlist, module by module
+- **PR #354**: layout: trial-route the pipeline=4 netlist and compare extracted timing (#349)
+- **Issue #349** (closed): Route the pipelined FFT netlist as a trial and compare extracted timing
+
 ### 2026-12-29
 
+- **PR #356**: layout: list the 73 antenna violations; a four-pass repair trial leaves 1 (not adopted)
+- **Issue #350** (closed): Clear the remaining 73 antenna violations in the FFT route
+- **PR #352**: chore(loom): resync installed Loom to v0.20.203
+- **PR #344**: layout: extracted parasitics, three-corner timing and SDF from the FFT route
+- **Issue #342** (closed): Produce parasitics, three-corner timing and SDF from the FFT route (first step of item 7)
 - **PR #347**: chore(loom): resync installed Loom to v0.20.200
 - **PR #346**: chore(loom): resync installed Loom to v0.20.199
 - **PR #345**: timing: record pre-placement repair retry with klt 0.10.14
