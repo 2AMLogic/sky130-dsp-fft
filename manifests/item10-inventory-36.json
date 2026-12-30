@@ -2,7 +2,7 @@
  "schema_version": 1,
  "kind": "t1-attestation-inventory",
  "t1_item": 10,
- "description": "Supersedes manifests/item10-inventory-35.json and manifests/item10-attestation-35.json because rtl-ci.yml now checks the committed FFT256 synthesis report for standard cells only and verification/README.md documents that check (#339).",
+ "description": "Supersedes manifests/item10-inventory-35.json and manifests/item10-attestation-35.json because verification/README.md documents lint-wrapper against the generated core instead of a port stub (#332).",
  "hygiene": [
   "README.md",
   "LICENSE",

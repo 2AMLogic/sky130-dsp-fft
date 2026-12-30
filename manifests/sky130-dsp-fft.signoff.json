@@ -356,23 +356,23 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item9-attestation-18.json",
+        "file": "manifests/item9-attestation-19.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf",
+        "content_hash": "sha256:239a5a50fb5ac448b535ae989551b1e051c3f79c9158fb888c69f9d8952e0548",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 9,
           "path": {
-            "path": "manifests/item9-inventory-18.json",
+            "path": "manifests/item9-inventory-19.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:e5e8198aa1c969b430b63a32f8657ef31f099d8242829aaaf19f3f691cb28fcf",
+          "content_hash": "sha256:239a5a50fb5ac448b535ae989551b1e051c3f79c9158fb888c69f9d8952e0548",
           "input_verified": true,
           "summary": "T1 item 9 (Testbenches shipped): 30/30 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item9-inventory-18.json",
+          "source": "manifests/item9-inventory-19.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
@@ -393,29 +393,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-36.json",
+        "file": "manifests/item10-attestation-37.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:7daead940f636228d8913b8a75c39f93f4de8f701659e009a7772106bb132906",
+        "content_hash": "sha256:b2886ed2f301f7fd5b61cbe102323a6564f791b9cb8daa50b6fff13e691f34e0",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-36.json",
+            "path": "manifests/item10-inventory-37.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:7daead940f636228d8913b8a75c39f93f4de8f701659e009a7772106bb132906",
+          "content_hash": "sha256:b2886ed2f301f7fd5b61cbe102323a6564f791b9cb8daa50b6fff13e691f34e0",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-36.json",
+          "source": "manifests/item10-inventory-37.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-35.json and manifests/item10-attestation-35.json because rtl-ci.yml now checks the committed FFT256 synthesis report for standard cells only and verification/README.md documents that check (#339)."
+            "description": "Supersedes manifests/item10-inventory-36.json and manifests/item10-attestation-36.json because rtl-ci.yml and verification/README.md add and document the FFT256 standard-cell report check and its regression tests (#339)."
           }
         }
       }

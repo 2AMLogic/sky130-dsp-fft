@@ -30,7 +30,7 @@ make smoke-fft256 smoke-fft256-negctl   # read-only regen check, Icarus vs model
 | `fxp-model` | `sim/test_fixedpoint_model.py`: bit-accurate fixed-point FFT model (impulse, DC, tone, convergent ties, overflow reporting, determinism; pure Python + numpy) |
 | `fxp-model-negctl` | same tests with a flooring rounder, run through `negctl.sh`; succeeds only if they **fail with** `convergent tie rounding wrong` (`FXP_NEGCTL_EXPECT`) |
 | `sqnr-ref-negctl` | same tests with a wrong reference (I/Q swapped), run through `negctl.sh`; succeeds only if they **fail with** `Reference FFT differs from numpy.fft.fft` (`SQNR_NEGCTL_EXPECT`) |
-| `lint-wrapper` | `verilator --lint-only -Wall` on `rtl/wrapper/fft256_stream.sv` against a port-only stub of the generated core (`stubs/fft256_stub.sv`) |
+| `lint-wrapper` | `verilator --lint-only -Wall` on `rtl/wrapper/fft256_stream.sv` with the generated core (`rtl/generated/*.v`); the only waivers are the `rtl/generated`-scoped ones in [`lint_waivers.vlt`](lint_waivers.vlt) |
 | `fft-bench` | `test_fft256_stream.py` runs seven cocotb tests at each of four pipeline settings on the `fft256_stream` wrapper in Icarus. On the committed `pipeline=1` RTL, the bench loads `sim/fixedpoint_model.py` from `rtl/params/fft256.params` and asserts the first valid output after exactly 523 accepted inputs. On fresh RTL from `rtl/params/fft256.pipeline2.params`, `rtl/params/fft256.pipeline3.params` and `rtl/params/fft256.pipeline4.params`, it loads the corresponding model and asserts 529, 532 and 532 accepted inputs, respectively. Each run compares every output component bit-exactly on all 100 frames of each `sim/vectors.py` set back to back and on `FFT_BENCH_FRAMES` frames per set (default 4) under stalls. It checks random and long-burst `in_valid`/`out_ready` stalls, reset during fill and mid-output frame, the wrapper equations `in_ready = out_ready \| ~core_valid` and `out_valid = core_valid & in_valid` on every cycle, `out_first`/`out_last` positions, one input per output after fill, and zero model overflow on every set. A mismatch reports the count and first differing frame/bin |
 | `fft-bench-negctl` | same bench with one captured output bit flipped (`FFT_BENCH_PERTURB`, on the short `both_stalls_random` test only), run through `negctl.sh`; succeeds only if it **fails with** `stream output differs from bit-accurate model` (`FFT_BENCH_NEGCTL_EXPECT`), writes no record |
 | `fv-reports` | `klt functional-verification` evidence for the same bench (`fv_rtl.request.json`, `fv_gatelevel.request.json`, `fv_negctl.request.json` → `reports/`): the RTL leg runs all seven tests on the wrapper + generated core; the gate-level leg runs the same tests on the committed netlist `netlist/fft256_stream.sky130_fd_sc_hd.v` with the `sky130_fd_sc_hd` Verilog cell models from the pinned PDK revision (`toolchain.json`), zero-delay (`FUNCTIONAL` define, no SDF block, so `environment.sdf` is `null`); the negative-control leg is the RTL leg with `FFT_BENCH_PERTURB=1000` (via `request.env`), asserted to fail with the mismatch text. Manual, not in CI — see [`reports/README` section](#klt-functional-verification-evidence-issue-159) |
@@ -42,9 +42,12 @@ make smoke-fft256 smoke-fft256-negctl   # read-only regen check, Icarus vs model
 | `gen-unit-negctl` | Checks a clean copy of `rtl/`, appends the byte `0xff` to its generated `fft256.v`, and runs the smoke entry point and generator test on the copy. Both must identify `rtl/generated/fft256.v` as differing from a fresh regen. The smoke must preserve the edited bytes and exit before simulation or record writing. |
 
 `smoke-fft256` is the manual evidence writer. RTL CI calls its
-`check_no_macros()` function on `synth/fft256.synth.report.json`. The report must
-list zero macro instances and every cell type must start with `sky130_fd_sc_hd__`.
-Records in `measurements/` are append-only evidence.
+`check_no_macros()` function on `synth/fft256.synth.report.json` and tests that
+a nonzero macro count or a cell type outside `sky130_fd_sc_hd__` fails the
+check. Run the same tests from the repository root with
+`PYTHONPATH=verification .venv/bin/python -m unittest -v test_fft256_no_macros`.
+Records in `measurements/` are append-only evidence. Add a new record and keep
+earlier records intact.
 
 ## klt functional-verification evidence (issue #159)
 
