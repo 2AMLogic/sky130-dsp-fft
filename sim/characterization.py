@@ -1,7 +1,7 @@
 """Read-only generator for the reproducible FFT characterization evidence table.
 
-Connects `spec/fft-rows.json` to the committed accuracy, overflow, synthesis
-and pre-route STA evidence records without rewriting any source file or
+Connects `spec/fft-rows.json` to the committed accuracy, overflow, synthesis,
+timing and physical verification records without rewriting any source file or
 launching RTL, synthesis or physical runs.
 
 CLI (from the repository root):
@@ -13,6 +13,7 @@ CLI (from the repository root):
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import math
@@ -34,6 +35,12 @@ DEFAULT_OUTPUT = Path("measurements") / "fft-characterization.md"
 SCHEDULE_SWEEP_SOURCE = "measurements/schedule-sweep.json"
 CANDIDATE_SOURCE = "measurements/fft256-candidate.json"
 RTL_EXACT_SOURCE = "measurements/rtl-exact.json"
+POSTROUTE_STA_SOURCE = "layout/postroute/evidence.json"
+PNR_SOURCE = "layout/out/pnr_response.json"
+DRC_SOURCE = "layout/drc-report.json"
+LVS_SOURCE = "lvs/fft256_stream.lvs.report.json.gz"
+ERC_SOURCE = "erc/fft256_stream.erc.report.json.gz"
+SDF_SMOKE_SOURCE = "layout/postroute/smoke.json"
 # The spec's non-target sample widths, each recorded at the 256-point size.
 OTHER_WIDTHS: tuple[tuple[int, str], ...] = ((12, "fallback"), (18, "stretch"))
 SPEC_VECTOR_SETS: tuple[str, ...] = ("random50", "random70", "tone50", "tone90")
@@ -329,6 +336,32 @@ class StaCornerEntry:
 
 
 @dataclass(frozen=True)
+class PostRouteEvidence:
+    """Physical measurements for the selected fft256_stream implementation."""
+
+    setup_hold_ns: dict[str, tuple[float | None, float | None]]
+    constraints: dict[str, Any]
+    extraction_engine: str
+    interconnect_corner: str
+    route_stage: str
+    die_area_um2: float | None
+    core_area_um2: float | None
+    utilization_pct: float | None
+    route_drc_count: int | None
+    antenna_count: int | None
+    macro_count: int | None
+    drc_status: str
+    drc_count: int | None
+    lvs_status: str
+    power_connectivity: str
+    body_verification: str
+    erc_status: str
+    antenna_status: str
+    smoke_corner: str
+    smoke_verdict: str
+
+
+@dataclass(frozen=True)
 class MissingSource:
     path: str
     role: str
@@ -356,6 +389,7 @@ class CharacterizationReport:
     overflow_range_entries: list[OverflowRangeEntry]
     synth_entries: list[SynthEntry]
     sta_entries: list[StaCornerEntry]
+    postroute: PostRouteEvidence
     missing_sources: list[MissingSource]
     rejections: list[RejectedRecord]
 
@@ -642,7 +676,9 @@ def _load_json_optional(
     if not path.is_file():
         missing_sources.append(MissingSource(rel_path, role))
         return None
-    return json.loads(path.read_text(encoding="utf-8"))
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as stream:
+        return json.load(stream)
 
 
 def _iter_checked_records(
@@ -1688,7 +1724,7 @@ def _ingest_synth_reports(
                 sequential_area_um2=_parse_float(data.get("sequential_area_um2")),
                 macro_count=_parse_int(data.get("macro_instance_count")),
                 leakage_power_nw=_parse_float(data.get("leakage_power_nw")),
-                notes=f"pre-route Yosys {data.get('engine_version', '')} single-corner estimate; no post-route area",
+                notes=f"pre-route Yosys {data.get('engine_version', '')} single-corner estimate",
             )
         )
 
@@ -1758,6 +1794,56 @@ def _ingest_sta_reports(
                     unconstrained_endpoints=_parse_int(endpoints.get("count")),
                 )
             )
+
+
+def _read_postroute(
+    root: Path, missing_sources: list[MissingSource]
+) -> PostRouteEvidence:
+    def load(path: str, role: str) -> dict[str, Any]:
+        return _load_json_optional(root, path, role, missing_sources) or {}
+
+    sta = load(POSTROUTE_STA_SOURCE, "extracted post-route STA")
+    pnr = load(PNR_SOURCE, "routed dimensions and router checks")
+    drc = load(DRC_SOURCE, "layout deck DRC")
+    lvs = load(LVS_SOURCE, "layout vs schematic and power connectivity")
+    erc = load(ERC_SOURCE, "electrical rule and antenna coverage")
+    smoke = load(SDF_SMOKE_SOURCE, "SDF back-annotation smoke verdict")
+
+    # A placement or global-route response also has area and timing fields.
+    # Only the completed route supplies geometry here. Slack comes from STA.
+    routed = pnr if pnr.get("stage_reached") == "route" else {}
+    macros = routed.get("macros")
+    extraction = sta.get("extraction") or {}
+    return PostRouteEvidence(
+        setup_hold_ns={
+            corner: (
+                _parse_float(values.get("worst_setup_slack_ns")),
+                _parse_float(values.get("worst_hold_slack_ns")),
+            )
+            for corner, values in (sta.get("corners") or {}).items()
+        },
+        constraints=sta.get("constraints") or {},
+        extraction_engine=extraction.get("engine") or "missing",
+        interconnect_corner=extraction.get("interconnect_corner") or "missing",
+        route_stage=pnr.get("stage_reached") or "missing",
+        die_area_um2=_parse_float(routed.get("die_area_um2")),
+        core_area_um2=_parse_float(routed.get("core_area_um2")),
+        utilization_pct=_parse_float(routed.get("utilization_pct")),
+        route_drc_count=_parse_int(routed.get("route_drc_violation_count")),
+        antenna_count=_parse_int(routed.get("antenna_violation_count")),
+        macro_count=len(macros) if isinstance(macros, list) else None,
+        drc_status=drc.get("status") or "missing",
+        drc_count=_parse_int(drc.get("violation_count")),
+        lvs_status=lvs.get("status") or "missing",
+        power_connectivity=(lvs.get("power_connectivity") or {}).get("status")
+        or "missing",
+        body_verification=(lvs.get("body_verification") or {}).get("status")
+        or "missing",
+        erc_status=erc.get("erc_status") or "missing",
+        antenna_status=erc.get("status") or "missing",
+        smoke_corner=smoke.get("corner") or "missing",
+        smoke_verdict=smoke.get("klt_verdict") or "missing",
+    )
 
 
 def _ingest_rtl_exact(
@@ -1977,6 +2063,7 @@ def build_characterization(root: Path | str = REPO_ROOT) -> CharacterizationRepo
         overflow_range_entries=overflow_range_entries,
         synth_entries=synth_entries,
         sta_entries=sta_entries,
+        postroute=_read_postroute(root_path, missing_sources),
         missing_sources=missing_sources,
         rejections=rejections,
     )
@@ -2026,6 +2113,26 @@ def _power_coverage(report: CharacterizationReport) -> str:
     return f"{leakage}; {sta}; post-route: missing"
 
 
+def _number(value: float | None) -> str:
+    return "missing" if value is None else str(value).removesuffix(".0")
+
+
+def _routed_area(post: PostRouteEvidence) -> str:
+    return f"die {_number(post.die_area_um2)} / core {_number(post.core_area_um2)} um^2"
+
+
+def _postroute_setup_summary(post: PostRouteEvidence) -> str:
+    outcomes = [
+        f"`{corner}` {'misses' if setup < 0 else 'meets'} setup"
+        for corner, (setup, _) in post.setup_hold_ns.items()
+        if setup is not None
+    ]
+    if not outcomes:
+        return f"Extracted setup slack missing (`{POSTROUTE_STA_SOURCE}`)."
+    period = _number(post.constraints.get("clock_period_ns"))
+    return f"At {period} ns in extracted STA, {', '.join(outcomes)} (`{POSTROUTE_STA_SOURCE}`)."
+
+
 def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]:
     model_sizes = sorted({e.config.size for e in report.model_entries if e.config.size})
     rtl_pass_sizes = sorted(
@@ -2053,6 +2160,12 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
     synth_reports = [
         e for e in report.synth_entries if e.source_path.startswith("synth/")
     ]
+    post = report.postroute
+    route_scope = (
+        "P&R: selected 256-pt, 16/16-bit schedule only"
+        if post.route_stage == "route"
+        else f"P&R stage: {post.route_stage}"
+    ) + f" (`{PNR_SOURCE}`)"
 
     if row_id == "fft-size":
         ms = ", ".join(str(s) for s in model_sizes) or "missing"
@@ -2061,10 +2174,9 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
         missing_rtl = [s for s in (64, 256, 1024) if s not in rtl_pass_sizes]
         gap = (
             f"missing model sizes: {missing_model or 'none'}; "
-            f"missing bit-exact RTL sizes: {missing_rtl or 'none'}; "
-            "no physical/post-route evidence for any size"
+            f"missing bit-exact RTL sizes: {missing_rtl or 'none'}"
         )
-        return f"model ({ms}); rtl pass ({rs}); post-route: missing", gap
+        return f"model ({ms}); rtl pass ({rs}); {route_scope}", gap
 
     if row_id == "input-output-width":
         mw = ", ".join(f"{w}b" for w in model_widths) or "missing"
@@ -2075,8 +2187,7 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
                 "12/18-bit model and RTL records exist at 256 points only (evidence configurations)"
             ]
         )
-        gap += "; no post-route evidence at any width"
-        return f"model ({mw}); rtl pass ({rw}); post-route: missing", gap
+        return f"model ({mw}); rtl pass ({rw}); {route_scope}", gap
 
     if row_id == "internal-growth-and-scaling":
         n_mcfg = len({e.config for e in report.model_entries})
@@ -2086,7 +2197,7 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
             or "no failed RTL entries loaded"
         )
         return (
-            f"model ({n_mcfg} configs); rtl ({n_rcfg} configs, {len(rtl_fails)} failing); post-route: missing",
+            f"model ({n_mcfg} configs); rtl ({n_rcfg} configs, {len(rtl_fails)} failing); {route_scope}",
             f"0006 selects 256-pt `17..24`, tw=16 only; 64/1024 schedules are placeholders; {fail_txt}",
         )
 
@@ -2133,7 +2244,7 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
                 + (f" vs >= {thresholds[width]:.0f} dB" if width in thresholds else "")
             )
         return (
-            f"model ({len(report.model_entries)} records, corner=N/A); rtl: bit-exact proxy only; post-route: missing",
+            f"model ({len(report.model_entries)} records, corner=N/A); rtl: bit-exact proxy only; post-route SQNR: missing",
             f"Provisional thresholds (spec `{report.spec_status}`): {sel_txt}; below threshold: {fail_txt}; {'; '.join(width_txt)}",
         )
 
@@ -2151,14 +2262,14 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
         else:
             sweep_txt = "amplitude sweep MISSING"
         return (
-            f"model fixed-sets ({len(report.model_entries)} records); {sweep_txt}; post-route: missing",
-            "64/1024 and non-finalist 256-pt schedules lack amplitude-sweep records; no post-route evidence",
+            f"model fixed-sets ({len(report.model_entries)} records); {sweep_txt}; post-route overflow: missing",
+            "64/1024 and non-finalist 256-pt schedules lack amplitude-sweep records",
         )
 
     if row_id == "clock":
         return (
-            f"pre-route STA ({'present' if report.sta_entries else 'missing'}); post-route STA: missing",
-            f"{_clock_summary(report)} Across the corner set, post-route Fmax is missing (#17-20).",
+            f"pre-route STA ({'present' if report.sta_entries else 'missing'}). {_postroute_setup_summary(post)}",
+            f"{_clock_summary(report)} Post-route Fmax is unmeasured.",
         )
 
     if row_id == "area-budget":
@@ -2170,8 +2281,8 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
         else:
             syn_txt = "pre-route synth reports missing"
         return (
-            f"pre-route synth ({len(synth_reports)} standalone reports); post-route area: missing",
-            f"Spec area budget unset; {syn_txt}; post-route routed core/die area missing (#17-20)",
+            f"pre-route synth ({len(synth_reports)} standalone reports). Routed {_routed_area(post)} (`{PNR_SOURCE}`)",
+            f"Spec area budget unset; {syn_txt}",
         )
 
     if row_id == "storage":
@@ -2183,14 +2294,23 @@ def _row_summary(report: CharacterizationReport, row_id: str) -> tuple[str, str]
         else:
             macros = "pre-route synth reports missing"
         return (
-            f"pre-route synth ({'present' if synth_reports else 'missing'}); post-route: missing",
-            f"{macros}; no post-route layout exists (#17-20)",
+            (
+                f"pre-route synth ({'present' if synth_reports else 'missing'}). Routed macro count "
+                f"{_number(post.macro_count)} (`{PNR_SOURCE}`)"
+            ),
+            macros,
         )
 
     if row_id == "signoff":
         return (
-            "post-route DRC/LVS: missing",
-            "No routed GDS/OASIS layout exists; DRC, LVS and power delivery unmeasured (#17-20)",
+            (
+                f"Deck DRC {post.drc_status} (`{DRC_SOURCE}`), LVS {post.lvs_status} (`{LVS_SOURCE}`), "
+                f"ERC connectivity {post.erc_status} (`{ERC_SOURCE}`)"
+            ),
+            (
+                f"Router antenna net violations: {_number(post.antenna_count)} (`{PNR_SOURCE}`). "
+                "See §6.1 for deck coverage, body verification and antenna status."
+            ),
         )
 
     return "missing", "unmapped row"
@@ -2208,6 +2328,80 @@ def _clean_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _postroute_section(post: PostRouteEvidence) -> list[str]:
+    timing_note = "Extracted STA corner records are missing"
+    if post.setup_hold_ns:
+        constraints = post.constraints
+        period = _number(constraints.get("clock_period_ns"))
+        propagated = str(constraints.get("propagated", "missing")).lower()
+        io_delays = constraints.get("io_delays", "missing")
+        io_text = "unspecified" if io_delays is None else str(io_delays)
+        timing_note = (
+            f"Clock period {period} ns, propagated clock `{propagated}`, I/O delays {io_text}. "
+            f"The record uses {post.extraction_engine} with interconnect corner `{post.interconnect_corner}` "
+            f"and covers {len(post.setup_hold_ns)} Liberty corners"
+        )
+    lines = [
+        "### 6.1 Post-route evidence for the selected implementation",
+        "",
+        (
+            f"These rows apply only to `fft256_stream` with {SELECTED_256_CONFIG.summary()} "
+            "(`spec/decisions/0006-growth-schedule.md`, `layout/README.md`)."
+        ),
+        "",
+        (
+            f"**Extracted STA.** {timing_note} (`{POSTROUTE_STA_SOURCE}`). "
+            "The spec requests all 16 shipped corners (`spec/fft-rows.json`)."
+        ),
+        "",
+        "| Liberty corner | Worst setup slack (ns) | Worst hold slack (ns) |",
+        "|---|---:|---:|",
+    ]
+    for corner in dict.fromkeys((*SIGNOFF_CORNERS, *post.setup_hold_ns)):
+        setup, hold = post.setup_hold_ns.get(corner, (None, None))
+        setup_text = "missing" if setup is None else f"{setup:+}"
+        hold_text = "missing" if hold is None else f"{hold:+}"
+        lines.append(f"| `{corner}` | {setup_text} | {hold_text} |")
+    lines.extend(
+        [
+            "",
+            "| Metric | Recorded result | Scope and source |",
+            "|---|---|---|",
+            (
+                f"| Routed area | {_routed_area(post)} | Utilization (%) {_number(post.utilization_pct)} "
+                f"(`{PNR_SOURCE}`). |"
+            ),
+            (
+                f"| Router checks | {_number(post.route_drc_count)} route DRC violations, "
+                f"{_number(post.antenna_count)} antenna net violations | Detailed route (`{PNR_SOURCE}`). |"
+            ),
+            (
+                f"| Deck DRC | {post.drc_status} | Violation count `{_number(post.drc_count)}`. "
+                "FEOL off, antenna and density unchecked "
+                f"(`{DRC_SOURCE}`, `layout/README.md` under Deck DRC). |"
+            ),
+            (
+                f"| LVS | {post.lvs_status} | Power connectivity `{post.power_connectivity}`, "
+                f"body verification `{post.body_verification}` (`{LVS_SOURCE}`). |"
+            ),
+            (
+                f"| ERC | Connectivity `{post.erc_status}` | Top-level status (antenna) `{post.antenna_status}` "
+                f"(`{ERC_SOURCE}`). |"
+            ),
+            (
+                f"| SDF smoke | {_clean_cell(post.smoke_verdict)} | `{post.smoke_corner}` "
+                f"(`{SDF_SMOKE_SOURCE}`). A passing SDF-annotated functional comparison is missing. |"
+            ),
+            (
+                "| Extracted Fmax (MHz) | missing | The P&R flow estimates timing at global route "
+                "(`layout/README.md`). |"
+            ),
+            "| Post-route / activity-driven power (mW) | missing | See §§6.2–6.3 for pre-route power coverage. |",
+        ]
+    )
+    return lines
+
+
 def render_markdown(root: Path | str = REPO_ROOT) -> str:
     report = build_characterization(root)
     lines: list[str] = []
@@ -2217,12 +2411,11 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     lines.append(
         "> **Status**: Provisional working evidence table derived strictly from committed "
         f"records (`spec/fft-rows.json` status: `{report.spec_status}`, not ratified). "
-        "All figures below are **simulated** (fixed-point model, Icarus RTL, pre-route Yosys "
-        "synthesis, or pre-route OpenSTA) — never measured on silicon. This table does not cite "
+        "All figures are pre-silicon results from simulation, synthesis, layout and verification tools. This table does not cite "
         "T1 item 8 in `manifests/sky130-dsp-fft.json` "
         f"(currently `{'cited' if report.manifest_item8_cited else 'uncited'}`), does not "
         "rewrite any source record, and launches no RTL, synthesis or physical run. "
-        "`#159` owns new functional runs, `#17-20` own routing and physical evidence, and `#5` remains the T1 tracker."
+        "`#159` owns new functional runs and `#5` remains the T1 tracker."
     )
     lines.append("")
     lines.append("## Clean-checkout reproduction")
@@ -2458,14 +2651,13 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             "missing | missing/missing | `missing` | missing | `unknown` | `missing` | none | "
             "missing (no usable committed RTL record in `measurements/`; `#159` owns new functional runs) |"
         )
-    for sz, width, sched, tw, label, stage, note in (
+    for sz, width, sched, tw, label, note in (
         (
             "64",
             "16/16",
             "17,18,19,20,21,22",
             "16",
             "placeholder (64-pt)",
-            "rtl",
             "missing (no committed RTL record in `measurements/`)",
         ),
         (
@@ -2474,28 +2666,23 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
             "17,18,19,20,21,22,23,24,25,26",
             "16",
             "placeholder (1024-pt)",
-            "rtl",
             "missing (no committed RTL record in `measurements/`)",
         ),
-        (
-            "256",
-            "16/16",
-            "17,18,19,20,21,22,23,24",
-            "16",
-            "post-route SDF gate-level",
-            "post-route",
-            "missing (no routed layout or SDF exists; `#17-20`)",
-        ),
     ):
-        if stage == "rtl" and any(
+        if any(
             str(e.config.size) == sz and e.config.format_widths() == width
             for e in report.rtl_entries
         ):
             continue
         lines.append(
-            f"| {sz} | {width} | `{sched}` | {tw} | {_clean_cell(label)} | `{stage}` | `N/A` | "
+            f"| {sz} | {width} | `{sched}` | {tw} | {_clean_cell(label)} | `rtl` | `N/A` | "
             f"missing | missing/missing | `missing` | missing | `unknown` | `missing` | none | {_clean_cell(note)} |"
         )
+    lines.append("")
+    lines.append(
+        f"The selected implementation's SDF smoke verdict at `{report.postroute.smoke_corner}` "
+        f"is **{report.postroute.smoke_verdict}** (`{SDF_SMOKE_SOURCE}`)."
+    )
     lines.append("")
 
     lines.append(
@@ -2551,36 +2738,9 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         )
     lines.append("")
 
-    lines.append("## 6. Physical, timing, area and power context vs post-route gaps")
+    lines.append("## 6. Physical verification, timing, area and power")
     lines.append("")
-    lines.append(
-        "Pre-route synthesis and pre-route STA results are cited strictly as **pre-route context** "
-        "with their own stage and corner. Post-route Fmax, post-route area, and post-route/activity-driven "
-        "power remain **unmeasured (`missing`)** across all corners."
-    )
-    lines.append("")
-
-    lines.append("### 6.1 Unmeasured post-route Fmax, area, power and signoff rows")
-    lines.append("")
-    lines.append(
-        "| Metric | Design stage | Corner set | Value | Units | Status & owner |"
-    )
-    lines.append("|---|---|---|---|---|---|")
-    lines.append(
-        "| Fmax (post-route, extracted SPEF) | `post-route` | 3 binding signoff (`ss_100C_1v60`, `tt_025C_1v80`, `ff_n40C_1v95`) + 16 shipped | missing | `MHz` / `ns` | unmeasured — no routed layout/SPEF exists (`#17-20`) |"
-    )
-    lines.append(
-        "| Area (post-route routed core/die) | `post-route` | layout (corner-independent) | missing | `um^2` | unmeasured — no routed layout exists (`#17-20`); spec `area-budget` unset |"
-    )
-    lines.append(
-        "| Power (post-route / activity-driven) | `post-route` | 3 binding signoff + 16 shipped | missing | `mW` / `nW` | unmeasured (`#17-20`) |"
-    )
-    lines.append(
-        "| Functional re-simulation (SDF-annotated) | `post-route` | signoff corners | missing | `pass/fail` | unmeasured — no post-route netlist/SDF exists (`#17-20`); RTL/zero-delay gate FV owned by `#159` |"
-    )
-    lines.append(
-        "| DRC / LVS / Power delivery | `post-route` | layout | missing | `clean/match` | unmeasured — no layout exists (`#17-20`) |"
-    )
+    lines.extend(_postroute_section(report.postroute))
     lines.append("")
 
     lines.append("### 6.2 Pre-route synthesis area and leakage context")
@@ -2711,9 +2871,7 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         )
         lines.append("")
     if not (report.missing_sources or report.rejections or missing_sweep_names):
-        lines.append(
-            "None: all expected committed source records are present and configuration-authenticated."
-        )
+        lines.append("All expected committed source records are present.")
     else:
         if report.missing_sources:
             lines.append("### Missing sources")
@@ -2786,14 +2944,13 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         "`klt functional-verification` RTL and zero-delay gate-level reports."
     )
     lines.append(
-        f"3. **Current Fmax, area, and power evidence across corners**. {_clock_summary(report)} "
-        "The remaining gaps are post-route STA with extracted SPEF, post-route core/die area, "
-        "post-route SDF functional verification, and post-route/activity-driven power across the corner set (`#17-20`)."
+        f"3. **Post-route timing and power**. {_postroute_setup_summary(report.postroute)} "
+        "Post-route Fmax, activity-driven power and a passing SDF-annotated functional comparison remain missing."
     )
     lines.append(
         "4. **Manifest citation and signoff verdict**: `manifests/sky130-dsp-fft.json` item 8 is currently "
         f"`{'cited' if report.manifest_item8_cited else 'uncited'}`; the item 8 generic evidence envelope and "
-        "refreshed `manifests/sky130-dsp-fft.signoff.json` await spec ratification plus `#159` and `#17-20`."
+        "refreshed `manifests/sky130-dsp-fft.signoff.json` await spec ratification and the remaining functional and physical evidence."
     )
     lines.append("")
 
