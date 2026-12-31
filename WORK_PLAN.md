@@ -4,7 +4,7 @@ Prioritized roadmap from current GitHub label state.
 Maintained by the Guide triage role; the region between the markers is generated.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T05:19:09Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T10:46:33Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -62,10 +62,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#332**: Lint the FFT wrapper against the generated core and remove the port stub *(hermit)* *(held)*
-- **#339**: Retire the manual smoke-fft256 flow and run its no-macro check in CI instead *(hermit)* *(held)*
-- **#353**: Share STA report staging and cleanup across both timing commands *(hermit)*
-- **#358**: Share parameter validation across the model-size, overflow and RTL evidence readers *(hermit)*
+- **#365**: Count overflow during the streaming FFT bench’s existing model run *(hermit)*
 
 ## Epics
 
@@ -84,6 +81,6 @@ _None._
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 2 |
-| Architect / Hermit proposals | 4 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

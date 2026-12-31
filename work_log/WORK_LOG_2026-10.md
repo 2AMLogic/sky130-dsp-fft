@@ -2,6 +2,25 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-31
+
+- **PR #41**: fix(package): wire check/test/lint npm scripts to verification Makefile
+- **Issue #36** (closed): package.json check/test/lint scripts are always-green stubs; wire to verification Makefile
+
+### 2026-10-30
+
+- **PR #43**: refactor(sim): reuse the generator's parameter parser in the fixed-point model
+- **Issue #39** (closed): Consolidate duplicate parameter-file parsers: sim/fixedpoint_model.py vs rtl/gen/params.py
+- **Issue #27** (closed): Apache-2.0 FFT generator of our own: survey recent pipelined-FFT work, then generator + bit-accurate model
+- **PR #38**: feat(verification): smoke generated fft256 vs model and map in Yosys
+- **Issue #30** (closed): Smoke evidence: 256-point FFT through Icarus and Yosys sky130_fd_sc_hd (part of #27)
+- **PR #34**: feat(sim): bit-accurate fixed-point radix-2^2 SDF FFT model
+- **Issue #31** (closed): Bit-accurate fixed-point FFT model from generator parameters (part of #27)
+- **PR #35**: feat(rtl): add radix-2^2 SDF FFT generator, params and committed RTL
+- **Issue #29** (closed): Own Apache-2.0 FFT generator emitting Verilog (part of #27)
+- **PR #32**: docs(spec): add 0004 FFT architecture survey choosing radix-2^2 SDF
+- **Issue #28** (closed): Survey: recent pipelined-FFT work and architecture decision record (part of #27)
+
 ### 2026-10-27
 
 - **PR #23**: feat(sim): add seeded SQNR vector sets and double-precision reference

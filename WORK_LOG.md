@@ -9,8 +9,23 @@ Maintained by the Guide triage role.
 
 ## Entries
 
+### 2026-12-31
+
+- **PR #368**: Report committed post-route evidence in FFT characterization
+- **Issue #367** (closed): Make the characterization table read the committed route, DRC, LVS, ERC and post-route STA evidence
+- **PR #366**: refactor: share the OpenROAD antenna report reader
+- **Issue #362** (closed): Share OpenROAD antenna report parsing across the violation list and ERC comparison
+- **PR #364**: characterization: share parameter validation across the model-size, overflow and RTL readers
+- **Issue #358** (closed): Share parameter validation across the model-size, overflow and RTL evidence readers
+- **PR #363**: refactor(timing): share STA report staging across both runners
+- **Issue #353** (closed): Share STA report staging and cleanup across both timing commands
+
 ### 2026-12-30
 
+- **PR #361**: test: run the FFT256 no-macro check in RTL CI
+- **Issue #339** (closed): Retire the manual smoke-fft256 flow and run its no-macro check in CI instead
+- **PR #360**: Lint the FFT wrapper against the generated core and remove the port stub
+- **Issue #332** (closed): Lint the FFT wrapper against the generated core and remove the port stub
 - **PR #357**: Prove register and output equivalence for the routed FFT
 - **Issue #351** (closed): Prove the routed FFT netlist matches the synthesized netlist, module by module
 - **PR #354**: layout: trial-route the pipeline=4 netlist and compare extracted timing (#349)
@@ -30,6 +45,7 @@ Maintained by the Guide triage role.
 
 ### 2026-12-28
 
+- **PR #341**: chore(loom): resync installed Loom to v0.20.196
 - **PR #338**: feat(erc): klt erc supply spec and report for the routed FFT, cite item 11 (#20)
 - **PR #336**: feat(lvs): match the routed FFT against its as-built netlist and cite item 4 (#19)
 - **Issue #20** (closed): T1 item 11 (power delivery): klt erc supply spec and PDN evidence for the routed FFT
@@ -330,23 +346,4 @@ Maintained by the Guide triage role.
 ### 2026-11-01
 
 - **PR #46**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-31
-
-- **PR #41**: fix(package): wire check/test/lint npm scripts to verification Makefile
-- **Issue #36** (closed): package.json check/test/lint scripts are always-green stubs; wire to verification Makefile
-
-### 2026-10-30
-
-- **PR #43**: refactor(sim): reuse the generator's parameter parser in the fixed-point model
-- **Issue #39** (closed): Consolidate duplicate parameter-file parsers: sim/fixedpoint_model.py vs rtl/gen/params.py
-- **Issue #27** (closed): Apache-2.0 FFT generator of our own: survey recent pipelined-FFT work, then generator + bit-accurate model
-- **PR #38**: feat(verification): smoke generated fft256 vs model and map in Yosys
-- **Issue #30** (closed): Smoke evidence: 256-point FFT through Icarus and Yosys sky130_fd_sc_hd (part of #27)
-- **PR #34**: feat(sim): bit-accurate fixed-point radix-2^2 SDF FFT model
-- **Issue #31** (closed): Bit-accurate fixed-point FFT model from generator parameters (part of #27)
-- **PR #35**: feat(rtl): add radix-2^2 SDF FFT generator, params and committed RTL
-- **Issue #29** (closed): Own Apache-2.0 FFT generator emitting Verilog (part of #27)
-- **PR #32**: docs(spec): add 0004 FFT architecture survey choosing radix-2^2 SDF
-- **Issue #28** (closed): Survey: recent pipelined-FFT work and architecture decision record (part of #27)
 
