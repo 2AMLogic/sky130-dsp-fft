@@ -1,5 +1,5 @@
 #!/bin/sh
-# Pre-route STA evidence for the committed gate-level netlist (issue #158).
+# Pre-route STA evidence for the baseline and clock-constrained netlists.
 #
 # Tool versions used for the committed reports (recorded beside the command):
 #   klayout-tools 0.9.2 (published release, run via uvx; verilog-mode
@@ -12,15 +12,21 @@
 #     standard roots (provenance.pdk in each report records what ran)
 #
 # Run from anywhere; the script cds to the repository root because klt sta
-# resolves its scratch dir under the cwd (klayout-tools#5753). Reproduces
-# both committed reports in one documented command:
+# resolves its scratch dir under the cwd (klayout-tools#5753).
 #
-#   ./timing/run-sta.sh
+#   ./timing/run-sta.sh           # baseline signoff and all-corner reports
+#   ./timing/run-sta.sh --clk20ns # clock-constrained all-corner report
 #
 # Freshness of these reports is by re-run until klt sta grows --check/--rerun
 # (klayout-tools#5841).
 set -eu
 cd "$(dirname "$0")/.."
+
+if [ "${1:-}" = --clk20ns ]; then
+    set -- fft256.clk20ns.sta
+else
+    set -- fft256.sta fft256.sta.all-corners
+fi
 
 tmpdir=$(mktemp -d timing/.run-sta.XXXXXX)
 cleanup() {
@@ -31,14 +37,12 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-signoff_tmp="$tmpdir/fft256.sta.report.json"
-all_corners_tmp="$tmpdir/fft256.sta.all-corners.report.json"
+for stem in "$@"; do
+    uvx --from "klayout-tools==0.9.2" klt sta "timing/$stem.request.json" \
+        --format json > "$tmpdir/$stem.report.json"
+done
 
-uvx --from "klayout-tools==0.9.2" klt sta timing/fft256.sta.request.json \
-    --format json > "$signoff_tmp"
-
-uvx --from "klayout-tools==0.9.2" klt sta timing/fft256.sta.all-corners.request.json \
-    --format json > "$all_corners_tmp"
-
-mv -f "$signoff_tmp" timing/fft256.sta.report.json
-mv -f "$all_corners_tmp" timing/fft256.sta.all-corners.report.json
+# Publish only after every request has succeeded.
+for stem in "$@"; do
+    mv -f "$tmpdir/$stem.report.json" "timing/$stem.report.json"
+done
