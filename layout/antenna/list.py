@@ -26,17 +26,33 @@ def parse(path):
         yield from parse_lines(report)
 
 
-def parse_lines(report):
-    """Yield one dict per violated limit in an iterable of report lines."""
+def parse_lines(report, *, side_area_nets=None):
+    """Yield violated limits, or all partial side-area limits on the given nets.
+
+    Select nets by their unescaped names. Rows retain the report's spelling.
+    """
+    violations_only = side_area_nets is None
+    # The violation list checks decimal limits. The comparison accepts any float.
+    limit_field = r"[\d.]+" if violations_only else r"\S+"
+    required = re.compile(rf"Required ratio:\s+({limit_field})\s+\(([^)]+)\)")
     net = instance = master = pin = layer = None
     ratio = None
+    skip_net = not violations_only
     for line in report:
         text = line.strip()
         if text.startswith("Net: "):
             net = text[5:]
+            skip_net = not violations_only and net.replace("\\", "") not in side_area_nets
             instance = master = pin = layer = None
+        elif skip_net:
+            continue
         elif text.startswith("Pin:"):
-            name, master = text[4:].split()[:2]
+            fields = text[4:].split()
+            if not violations_only and len(fields) == 1:
+                # A pin name alone is sufficient for the comparison key.
+                name, master = fields[0], ""
+            else:
+                name, master = fields[:2]
             instance, pin = name.rsplit("/", 1)
             master = master.strip("()")
             layer = None
@@ -44,10 +60,17 @@ def parse_lines(report):
             layer = text.split()[1]
         elif "area ratio:" in text:
             ratio = float(text.split(":")[1])
-        elif text.startswith("Required ratio:") and text.endswith("(VIOLATED)"):
-            match = re.match(r"Required ratio:\s+([\d.]+)\s+\(([^)]+)\)", text)
-            if not match or None in (net, instance, layer, ratio):
+        elif text.startswith("Required ratio:"):
+            if violations_only:
+                if not text.endswith("(VIOLATED)"):
+                    continue
+            elif "(Side area)" not in text:
+                continue
+            match = required.match(text)
+            if violations_only and (not match or None in (net, instance, layer, ratio)):
                 sys.exit(f"error: cannot parse violation: {text!r}")
+            if not match:
+                raise ValueError(f"cannot parse side-area limit: {text!r}")
             yield {
                 "net": net,
                 "instance": instance,
