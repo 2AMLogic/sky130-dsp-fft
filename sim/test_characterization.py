@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import gzip
 import hashlib
 import io
 import json
@@ -39,6 +40,12 @@ SOURCE_FILES = (
     "timing/fft256.clk20ns.sta.report.json",
     "synth/fft256.synth.report.json",
     "synth/fft256.clk20ns.synth.report.json",
+    ch.POSTROUTE_STA_SOURCE,
+    ch.PNR_SOURCE,
+    ch.DRC_SOURCE,
+    ch.LVS_SOURCE,
+    ch.ERC_SOURCE,
+    ch.SDF_SMOKE_SOURCE,
 )
 
 SELECTED_256 = ch.ConfigKey(
@@ -573,7 +580,127 @@ class CharacterizationTests(unittest.TestCase):
         self.assertNotIn("36 unconstrained", md)
         self.assertNotIn("engine_default", md)
         self.assertIn("No pre-route STA corner records available.", md)
-        self.assertIn("post-route Fmax is missing", md)
+        self.assertIn("| Extracted Fmax (MHz) | missing |", md)
+
+    def test_postroute_table_marks_each_absent_source_missing(self):
+        cases = (
+            (ch.POSTROUTE_STA_SOURCE, "| `ss_100C_1v60` | missing | missing |"),
+            (ch.PNR_SOURCE, "| Routed area | die missing / core missing"),
+            (ch.DRC_SOURCE, "| Deck DRC | missing | Violation count `missing`"),
+            (ch.LVS_SOURCE, "| LVS | missing | Power connectivity `missing`"),
+            (
+                ch.ERC_SOURCE,
+                "| ERC | Connectivity `missing` | Top-level status (antenna) `missing`",
+            ),
+            (ch.SDF_SMOKE_SOURCE, "| SDF smoke | missing |"),
+        )
+        for source, missing_row in cases:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as d:
+                tmp = Path(d)
+                _copy_repo_sources(tmp)
+                (tmp / source).unlink()
+                md = ch.render_markdown(tmp)
+                section = md.split("### 6.1 ")[1].split("### 6.2 ")[0]
+                self.assertIn(missing_row, section)
+                missing = md.split("### Missing sources")[1].split("## 8.")[0]
+                paths = [
+                    row.split("`")[1]
+                    for row in missing.splitlines()
+                    if row.startswith("| `")
+                ]
+                self.assertEqual(paths, [source])
+
+    def test_postroute_table_follows_records_and_keeps_checks_scoped(self):
+        # Deliberately disagree with the global-route estimates and exercise
+        # zero slack, zero violations and a missing extracted hold field.
+        sources = {
+            ch.POSTROUTE_STA_SOURCE: {
+                "constraints": {
+                    "clock_period_ns": 23,
+                    "propagated": False,
+                    "io_delays": None,
+                },
+                "extraction": {
+                    "engine": "test extractor",
+                    "interconnect_corner": "test RC",
+                },
+                "corners": {
+                    "ss_100C_1v60": {
+                        "worst_setup_slack_ns": 0,
+                        "worst_hold_slack_ns": -0.125,
+                    },
+                    "tt_025C_1v80": {
+                        "worst_setup_slack_ns": -1.2345,
+                        "estimate_worst_hold_slack_ns": 98765,
+                    },
+                    "ff_n40C_1v95": {
+                        "worst_setup_slack_ns": 4,
+                        "worst_hold_slack_ns": 0.25,
+                    },
+                },
+            },
+            ch.PNR_SOURCE: {
+                "stage_reached": "route",
+                "die_area_um2": 1234.5,
+                "core_area_um2": 1001,
+                "utilization_pct": 12.34,
+                "route_drc_violation_count": 3,
+                "antenna_violation_count": 0,
+                "macros": [],
+                "fmax_mhz": 98765,
+                "worst_slack_ns": 98765,
+            },
+            ch.DRC_SOURCE: {"status": "violations", "violation_count": 7},
+            ch.LVS_SOURCE: {
+                "status": "mismatch",
+                "power_connectivity": {"status": "mismatch"},
+                "body_verification": {"status": "checked"},
+            },
+            ch.ERC_SOURCE: {"erc_status": "violations", "status": "clean"},
+            ch.SDF_SMOKE_SOURCE: {
+                "corner": "ff_n40C_1v95",
+                "klt_verdict": "test smoke verdict",
+            },
+        }
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            for source, record in sources.items():
+                path = tmp / source
+                opener = gzip.open if path.suffix == ".gz" else open
+                with opener(path, "wt", encoding="utf-8") as stream:
+                    json.dump(record, stream)
+            md = ch.render_markdown(tmp)
+
+        section = md.split("### 6.1 ")[1].split("### 6.2 ")[0]
+        for expected in (
+            "Clock period 23 ns",
+            "propagated clock `false`",
+            "test extractor",
+            "test RC",
+            "| `ss_100C_1v60` | +0.0 | -0.125 |",
+            "| `tt_025C_1v80` | -1.2345 | missing |",
+            "| `ff_n40C_1v95` | +4.0 | +0.25 |",
+            "die 1234.5 / core 1001 um^2",
+            "Utilization (%) 12.34",
+            "3 route DRC violations, 0 antenna net violations",
+            "| Deck DRC | violations | Violation count `7`",
+            "FEOL off, antenna and density unchecked",
+            "| LVS | mismatch | Power connectivity `mismatch`, body verification `checked`",
+            "| ERC | Connectivity `violations` | Top-level status (antenna) `clean`",
+            "| SDF smoke | test smoke verdict | `ff_n40C_1v95`",
+            "| Extracted Fmax (MHz) | missing",
+            "| Post-route / activity-driven power (mW) | missing",
+            *sources.keys(),
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, section)
+        self.assertNotIn("98765", md)
+        summary = md.split("## 2. ")[0]
+        self.assertIn(
+            "`ss_100C_1v60` meets setup, `tt_025C_1v80` misses setup", summary
+        )
+        self.assertIn("selected 256-pt, 16/16-bit schedule only", summary)
 
     def test_timing_and_power_summaries_follow_recorded_values(self):
         with tempfile.TemporaryDirectory() as d:
