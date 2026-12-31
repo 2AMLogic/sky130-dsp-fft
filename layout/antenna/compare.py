@@ -17,6 +17,8 @@ import json
 import re
 import sys
 
+import list as report_list
+
 # Output pin names of sky130_fd_sc_hd cells. A gate's labels include its
 # driver's output, but only an input pin of the located instance has the gate.
 OUTPUT_PINS = {"X", "Y", "Z", "Q", "Q_N", "SUM", "COUT", "COUT_N", "GCLK", "HI", "LO"}
@@ -49,23 +51,17 @@ def read_def(path):
 
 def router_side_ratios(path, nets):
     """Return {(net, instance, pin, layer): (ratio, limit)} for the partial side area."""
-    found, net, instance, pin, layer, ratio = {}, None, None, None, None, None
     with open(path) as report:
-        for line in report:
-            text = line.strip()
-            if text.startswith("Net: "):
-                net, instance = text[5:].replace("\\", ""), None
-            elif net not in nets:
-                continue
-            elif text.startswith("Pin:"):
-                instance, pin = text.split()[1].replace("\\", "").rsplit("/", 1)
-            elif text.startswith("Layer:"):
-                layer = text.split()[1]
-            elif "area ratio:" in text:
-                ratio = float(text.split(":")[1])
-            elif text.startswith("Required ratio:") and "(Side area)" in text:
-                found[(net, instance, pin, layer)] = (ratio, float(text.split()[2]))
-    return found
+        return {
+            (
+                row["net"].replace("\\", ""),
+                row["instance"].replace("\\", ""),
+                row["pin"].replace("\\", ""),
+                row["layer"],
+            ): (row["ratio"], row["limit"])
+            for row in report_list.parse_lines(report, side_area_nets=nets)
+            if row["instance"] is not None
+        }
 
 
 def main():

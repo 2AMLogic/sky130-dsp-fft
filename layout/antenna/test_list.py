@@ -13,8 +13,8 @@ CHECK = Path(__file__).with_name("check.sh")
 PASSES = Path(__file__).with_name("passes.py")
 
 REPORT = """\
-Net: u/a[1]
-  Pin:   u/_1_/D (sky130_fd_sc_hd__dfxtp_1)
+Net: u/a\\[1\\]
+  Pin:   u/_1_\\[0\\]/D\\[0\\] (sky130_fd_sc_hd__dfxtp_1)
     Layer: met2
       Partial area ratio:  186.29
       Required ratio:    0.00 (Gate area) 
@@ -33,9 +33,14 @@ Net: ok
 """
 
 DEF = """\
-NETS 1 ;
-    - u/a\\[1\\] ( u/_1_ D ) ( ANTENNA_7 DIODE ) ( u/_3_ Q )
+COMPONENTS 2 ;
+    - u/_1_\\[0\\] sky130_fd_sc_hd__dfxtp_1 + PLACED ( 0 0 ) N ;
+    - u/_2_ sky130_fd_sc_hd__inv_1 + PLACED ( 100 0 ) N ;
+END COMPONENTS
+NETS 2 ;
+    - u/a\\[1\\] ( u/_1_\\[0\\] D[0] ) ( ANTENNA_7 DIODE ) ( u/_3_ Q )
       + ROUTED met1 ( 1 2 ) ( 3 * ) ;
+    - ok ( u/_2_ A ) ;
 END NETS
 """
 
@@ -59,7 +64,7 @@ class ListTest(unittest.TestCase):
         self.assertEqual(lines[0], "# nets=1 pins=1 rows=1")
         self.assertEqual(
             lines[2].split("\t"),
-            ["u/a[1]", "u/_1_", "sky130_fd_sc_hd__dfxtp_1", "D", "met2",
+            [r"u/a\[1\]", r"u/_1_\[0\]", "sky130_fd_sc_hd__dfxtp_1", r"D\[0\]", "met2",
              "partial_side_area", "928.91", "400.0", "1"],
         )
 
@@ -97,31 +102,43 @@ class PassesTest(unittest.TestCase):
 
 
 class CompareTest(unittest.TestCase):
-    """Two input pins of one instance on one net, with different router ratios."""
-
     def run_compare(self, label, order):
         design = (
             "COMPONENTS 1 ;\n    - U sky130_fd_sc_hd__and2_1 + PLACED ( 0 0 ) N ;\nEND COMPONENTS\n"
             "NETS 1 ;\n    - n ( U A1 ) ( U A2 ) ( D X ) ;\nEND NETS\n"
         )
         ratio = {"A1": 500, "A2": 100}
+        # The comparison also accepts pin-only lines and floating-point limits.
         report = "Net: n\n" + "".join(
-            f"  Pin:   U/{pin} (and2)\n    Layer: met1\n      Partial area ratio: {ratio[pin]}\n"
-            "      Required ratio: 400 (Side area)\n"
+            f"  Pin:   U/{pin}\n    Layer: met1\n      Partial area ratio: {ratio[pin]}\n"
+            "      Required ratio: 4e2 (Side area)\n"
             for pin in order
         )
-        level = {"layer": "met1", "verdict": "violate", "antenna_ratio": 450, "antenna_ratio_max": 400}
-        gate = {"gate_id": "g", "net": label, "antenna_verdict": "violate",
-                "bbox": {"left": 1, "bottom": 1}, "levels": [level]}
+        return self.compare_rows(design, report, [self.gate(label)])[0]
+
+    def gate(self, label, x=1, layer="met1"):
+        level = {"layer": layer, "verdict": "violate", "antenna_ratio": 450, "antenna_ratio_max": 400}
+        return {"gate_id": label, "net": label, "antenna_verdict": "violate",
+                "bbox": {"left": x, "bottom": 1}, "levels": [level]}
+
+    def compare_rows(self, design, report, gates):
         with tempfile.TemporaryDirectory() as tmp:
             paths = [Path(tmp, name) for name in ("s.json", "d.def", "r.rpt")]
-            for path, text in zip(paths, (json.dumps({"gates_not_passing": [gate]}), design, report)):
+            for path, text in zip(paths, (json.dumps({"gates_not_passing": gates}), design, report)):
                 path.write_text(text)
             result = subprocess.run(
                 [sys.executable, str(COMPARE), *map(str, paths)], capture_output=True, text=True
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout.splitlines()[1].split("\t")
+        return [line.split("\t") for line in result.stdout.splitlines()[1:]]
+
+    def test_selected_nets_include_passing_and_violating_side_ratios(self):
+        report = "Net: ignored\n  Partial area ratio: unreadable\n" + REPORT
+        rows = self.compare_rows(DEF, report, [self.gate("D[0]", layer="met2"), self.gate("A", x=101)])
+        self.assertEqual([row[1:5] + row[7:] for row in rows], [
+            ["u/_1_[0]", "u/a[1]", "D[0]", "met2", "928.91", "400.0"],
+            ["u/_2_", "ok", "A", "met1", "1.0", "400.0"],
+        ])
 
     def test_ratio_follows_the_labelled_pin_in_either_order(self):
         for order in (("A1", "A2"), ("A2", "A1")):
