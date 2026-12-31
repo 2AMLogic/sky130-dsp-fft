@@ -19,6 +19,7 @@ import math
 import re
 import sys
 from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
@@ -644,6 +645,58 @@ def _load_json_optional(
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _iter_checked_records(
+    root: Path,
+    hash_map: dict[tuple[str, str], str],
+    auth_cache: dict[tuple[str, str], ParamAuth],
+    rel: str,
+    data: dict[str, Any],
+    observe: Callable[[dict[str, Any], ConfigKey], ConfigKey],
+    rejections: list[RejectedRecord],
+) -> Iterator[tuple[dict[str, Any], str, str, ParamAuth, ConfigKey]]:
+    """Yield the flat records whose parameter file and configuration check out.
+
+    Each item is (record, locator, date, authentication, configuration).
+    ``observe`` builds the configuration a record claims, given the
+    authenticated one. Records that fail either check go to ``rejections``.
+    """
+    for idx, rec in enumerate(data.get("records", [])):
+        date_utc = rec.get("date_utc", "unknown")
+        locator = f"records[{idx}] ({date_utc})"
+        source_id = f"{rel}#{locator}"
+        param_file = rec.get("parameter_file", "")
+        param_sha = rec.get("parameter_file_sha256", "")
+        auth = authenticate_param_file(
+            root, param_file, param_sha, hash_map, auth_cache
+        )
+        if auth.params is None:
+            rejections.append(
+                RejectedRecord(
+                    source_id,
+                    f"parameter file `{param_file}`",
+                    f"sha256 `{_short_sha(param_sha)}`",
+                    auth.note,
+                )
+            )
+            continue
+        expected_cfg = _config_from_params(auth.params)
+        observed_cfg = observe(rec, expected_cfg)
+        err = check_config_match(observed_cfg, expected_cfg, source_id)
+        if err is not None:
+            rejections.append(
+                RejectedRecord(
+                    source_id, expected_cfg.summary(), observed_cfg.summary(), err
+                )
+            )
+            continue
+        yield rec, locator, date_utc, auth, expected_cfg
+
+
+def _recorded_stage_widths(rec: dict[str, Any]) -> tuple[int, ...] | None:
+    raw = rec.get("stage_widths")
+    return tuple(int(w) for w in raw) if isinstance(raw, list) else None
+
+
 def _make_model_entry(
     *,
     config: ConfigKey,
@@ -718,47 +771,20 @@ def _ingest_model_sizes(
     )
     if data is None:
         return
-    for idx, rec in enumerate(data.get("records", [])):
-        date_utc = rec.get("date_utc", "unknown")
-        locator = f"records[{idx}] ({date_utc})"
-        source_id = f"{rel}#{locator}"
-        param_file = rec.get("parameter_file", "")
-        param_sha = rec.get("parameter_file_sha256", "")
-        auth = authenticate_param_file(
-            root, param_file, param_sha, hash_map, auth_cache
-        )
-        if auth.params is None:
-            rejections.append(
-                RejectedRecord(
-                    source_id,
-                    f"parameter file `{param_file}`",
-                    f"sha256 `{_short_sha(param_sha)}`",
-                    auth.note,
-                )
-            )
-            continue
-        expected_cfg = _config_from_params(auth.params)
-        obs_sw = rec.get("stage_widths")
-        observed_cfg = ConfigKey(
+
+    def observe(rec: dict[str, Any], expected: ConfigKey) -> ConfigKey:
+        return ConfigKey(
             size=_parse_int(rec.get("size")),
             # Records older than the width fields carry neither.
-            input_width=_parse_int(rec.get("input_width", expected_cfg.input_width)),
-            output_width=_parse_int(
-                rec.get("output_width", expected_cfg.output_width)
-            ),
-            stage_widths=tuple(int(w) for w in obs_sw)
-            if isinstance(obs_sw, list)
-            else None,
+            input_width=_parse_int(rec.get("input_width", expected.input_width)),
+            output_width=_parse_int(rec.get("output_width", expected.output_width)),
+            stage_widths=_recorded_stage_widths(rec),
             twiddle_width=_parse_int(rec.get("twiddle_width")),
         )
-        err = check_config_match(observed_cfg, expected_cfg, source_id)
-        if err is not None:
-            rejections.append(
-                RejectedRecord(
-                    source_id, expected_cfg.summary(), observed_cfg.summary(), err
-                )
-            )
-            continue
+
+    for rec, locator, date_utc, auth, expected_cfg in _iter_checked_records(
+        root, hash_map, auth_cache, rel, data, observe, rejections
+    ):
         label = "placeholder (1 bit/stage)"
         note = "placeholder 1 bit/stage schedule (not selected by 0006)"
         if expected_cfg.output_width != 16:
@@ -774,8 +800,8 @@ def _ingest_model_sizes(
                 locator=locator,
                 date_utc=date_utc,
                 design_revision="unknown",
-                recorded_param_file=param_file,
-                recorded_param_sha256=param_sha,
+                recorded_param_file=auth.path,
+                recorded_param_sha256=auth.recorded_sha256,
                 param_auth_status=auth.status,
                 raw_sets=rec.get("sets"),
                 decimals=4,
@@ -1544,45 +1570,14 @@ def _ingest_overflow_range(
     )
     if data is None:
         return
-    for idx, rec in enumerate(data.get("records", [])):
-        date_utc = rec.get("date_utc", "unknown")
-        locator = f"records[{idx}] ({date_utc})"
-        source_id = f"{rel}#{locator}"
-        param_file = rec.get("parameter_file", "")
-        param_sha = rec.get("parameter_file_sha256", "")
-        auth = authenticate_param_file(
-            root, param_file, param_sha, hash_map, auth_cache
-        )
-        if auth.params is None:
-            rejections.append(
-                RejectedRecord(
-                    source_id,
-                    f"parameter file `{param_file}`",
-                    f"sha256 `{_short_sha(param_sha)}`",
-                    auth.note,
-                )
-            )
-            continue
-        expected_cfg = _config_from_params(auth.params)
-        obs_sw = rec.get("stage_widths")
-        obs_cfg = ConfigKey(
-            size=expected_cfg.size,
-            input_width=expected_cfg.input_width,
-            output_width=expected_cfg.output_width,
-            stage_widths=tuple(int(w) for w in obs_sw)
-            if isinstance(obs_sw, list)
-            else None,
-            twiddle_width=expected_cfg.twiddle_width,
-        )
-        err = check_config_match(obs_cfg, expected_cfg, source_id)
-        if err is not None:
-            rejections.append(
-                RejectedRecord(
-                    source_id, expected_cfg.summary(), obs_cfg.summary(), err
-                )
-            )
-            continue
 
+    def observe(rec: dict[str, Any], expected: ConfigKey) -> ConfigKey:
+        # A sweep records only its stage widths; the rest is the parameter file's.
+        return replace(expected, stage_widths=_recorded_stage_widths(rec))
+
+    for rec, locator, date_utc, auth, expected_cfg in _iter_checked_records(
+        root, hash_map, auth_cache, rel, data, observe, rejections
+    ):
         swp = rec.get("sweep") or {}
         sweep_desc = (
             f"{swp.get('fraction_lo', '?')}..{swp.get('fraction_hi', '?')} "
@@ -1610,8 +1605,8 @@ def _ingest_overflow_range(
                 locator=locator,
                 date_utc=date_utc,
                 design_revision="unknown",
-                recorded_param_file=param_file,
-                recorded_param_sha256=param_sha,
+                recorded_param_file=auth.path,
+                recorded_param_sha256=auth.recorded_sha256,
                 param_auth_status=auth.status,
                 sweep_desc=sweep_desc,
                 random_max_no_overflow=_parse_float(
@@ -1782,44 +1777,19 @@ def _ingest_rtl_exact(
     )
     if data is None:
         return
-    for idx, rec in enumerate(data.get("records", [])):
-        date_utc = rec.get("date_utc", "unknown")
-        locator = f"records[{idx}] ({date_utc})"
-        source_id = f"{rel}#{locator}"
-        param_file = rec.get("parameter_file", "")
-        param_sha = rec.get("parameter_file_sha256", "")
-        auth = authenticate_param_file(
-            root, param_file, param_sha, hash_map, auth_cache
-        )
-        if auth.params is None:
-            rejections.append(
-                RejectedRecord(
-                    source_id,
-                    f"parameter file `{param_file}`",
-                    f"sha256 `{_short_sha(param_sha)}`",
-                    auth.note,
-                )
-            )
-            continue
-        expected_cfg = _config_from_params(auth.params)
-        obs_sw = rec.get("stage_widths")
-        observed_cfg = ConfigKey(
+
+    def observe(rec: dict[str, Any], _expected: ConfigKey) -> ConfigKey:
+        return ConfigKey(
             size=_parse_int(rec.get("size")),
             input_width=_parse_int(rec.get("input_width")),
             output_width=_parse_int(rec.get("output_width")),
-            stage_widths=tuple(int(w) for w in obs_sw)
-            if isinstance(obs_sw, list)
-            else None,
+            stage_widths=_recorded_stage_widths(rec),
             twiddle_width=_parse_int(rec.get("twiddle_width")),
         )
-        err = check_config_match(observed_cfg, expected_cfg, source_id)
-        if err is not None:
-            rejections.append(
-                RejectedRecord(
-                    source_id, expected_cfg.summary(), observed_cfg.summary(), err
-                )
-            )
-            continue
+
+    for rec, locator, date_utc, auth, expected_cfg in _iter_checked_records(
+        root, hash_map, auth_cache, rel, data, observe, rejections
+    ):
         stimulus = rec.get("stimulus") or {}
         sets = ", ".join(
             f"`{name}` ({d.get('frames')} frames, "
@@ -1845,8 +1815,8 @@ def _ingest_rtl_exact(
                 locator=locator,
                 date_utc=date_utc,
                 design_revision=_format_revision(rec.get("generator")),
-                recorded_param_file=param_file,
-                recorded_param_sha256=param_sha,
+                recorded_param_file=auth.path,
+                recorded_param_sha256=auth.recorded_sha256,
                 param_auth_status=auth.status,
                 input_set_desc=(
                     f"{sets or 'missing'}, stimulus sha256 "
