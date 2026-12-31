@@ -987,6 +987,32 @@ class CharacterizationTests(unittest.TestCase):
         for width in ("12/12-bit fallback (>= 40 dB)", "18/18-bit stretch (>= 70 dB)"):
             self.assertIn(f"{width} has no bit-exact RTL record", md)
 
+    def test_absent_widths_pass_for_model_records_but_not_for_rtl(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _copy_repo_sources(tmp)
+            for rel in ("measurements/model-sizes.json", "measurements/rtl-exact.json"):
+                source = tmp / rel
+                data = json.loads(source.read_text(encoding="utf-8"))
+                data["records"][0].pop("input_width", None)
+                data["records"][0].pop("output_width", None)
+                source.write_text(json.dumps(data), encoding="utf-8")
+            report = ch.build_characterization(tmp)
+
+        self.assertEqual(len(report.rejections), 1, report.rejections)
+        self.assertIn(
+            "measurements/rtl-exact.json#records[0]", report.rejections[0].source
+        )
+        self.assertIn("input_width None", report.rejections[0].reason)
+        self.assertIn("output_width None", report.rejections[0].reason)
+        self.assertTrue(
+            any(
+                e.source_path == "measurements/model-sizes.json"
+                and "records[0]" in e.locator
+                for e in report.model_entries
+            )
+        )
+
     def test_removed_records_do_not_leak_hardcoded_numbers(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
