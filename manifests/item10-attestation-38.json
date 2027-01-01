@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 10,
+  "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
+  "source": "manifests/item10-inventory-38.json",
+  "attestation": {
+    "producer": "klt signoff --attest",
+    "inventory_schema_version": 1,
+    "hash_algorithm": "sha256-raw-bytes",
+    "check_count": 14,
+    "passed_count": 14,
+    "checks": [
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/rtl-ci.yml",
+        "passed": true,
+        "content_hash": "sha256:478a77bde671d40c1a98e3764aef8a953626a44dc992d45193b9cb9e30c66967"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": ".github/workflows/signoff.yml",
+        "passed": true,
+        "content_hash": "sha256:9df3743b6f2c88bda7c67ef8caedaca2bd15de760af3dcceb61a52450a4a69a0"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "LICENSE",
+        "passed": true,
+        "content_hash": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "README.md",
+        "passed": true,
+        "content_hash": "sha256:640b0586cb138989607fad3d6d99921d78028e585e96d06a1fd03aaf066182a0"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "measurements/fft256-smoke.json",
+        "passed": true,
+        "content_hash": "sha256:932226dddaa4397e1b0f167604231d094ce769a42894e7759aa56503a3c4455b"
+      },
+      {
+        "check": "present",
+        "role": "hygiene",
+        "path": "verification/README.md",
+        "passed": true,
+        "content_hash": "sha256:a8c428bcae6dd7abbe905b8d9723d589c2d60d533815028255ba3aae4c7e1d1d"
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "lint",
+        "argv": [
+          "make",
+          "-C",
+          "verification",
+          "lint"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "lint-negctl",
+        "argv": [
+          "make",
+          "-C",
+          "verification",
+          "lint-negctl"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "lint-wrapper",
+        "argv": [
+          "make",
+          "-C",
+          "verification",
+          "lint-wrapper"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "fft-bench",
+        "argv": [
+          "make",
+          "-C",
+          "verification",
+          "fft-bench"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "fft-bench-negctl",
+        "argv": [
+          "make",
+          "-C",
+          "verification",
+          "fft-bench-negctl"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "gen-exact",
+        "argv": [
+          "make",
+          "-C",
+          "verification",
+          "gen-exact"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "gen-exact-negctl",
+        "argv": [
+          "make",
+          "-C",
+          "verification",
+          "gen-exact-negctl"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true,
+        "local_only": true
+      },
+      {
+        "check": "command",
+        "role": "audit",
+        "name": "synth-record-json",
+        "argv": [
+          "python3",
+          "-c",
+          "import json; json.load(open('measurements/fft256-smoke.json'))"
+        ],
+        "cwd": ".",
+        "exit_status": 0,
+        "passed": true
+      }
+    ],
+    "description": "Supersedes manifests/item10-inventory-37.json and manifests/item10-attestation-37.json because verification/README.md describes the gen-unit emission baseline and enable-distribution checks of issue #374, and measurements/fft256-smoke.json gains the smoke record of the RTL generated after that change."
+  },
+  "provenance": {
+    "klt_version": "0.10.0",
+    "klt_git_commit": "9152898a2cde84ba0ec2d95b1053ba3274053108",
+    "klt_reinstall_spec": "klayout-tools==0.10.0",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "path": {
+        "path": "manifests/item10-inventory-38.json",
+        "scope": "repo"
+      },
+      "content_hash": "sha256:05141c99e1cb2a67264722bb24921cc29c4588759e49fdca755b634395694be3"
+    }
+  }
+}

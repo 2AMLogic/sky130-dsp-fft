@@ -1,0 +1,218 @@
+{
+ "fft1024.params pipeline=0 stall=1": {
+  "fft_enreg.v": "02c692ca35514a10bd44c191c4cf781489a670516178f19230a6b4fa4a8c1f2f",
+  "fft_sdf_stage.v": "e5d06d3fd7b8cea6e5c67ed62ce8d1e32b80da7288a08c77f334c892f0f3f7e9"
+ },
+ "fft1024.params pipeline=1 stall=1": {
+  "fft_cmul.v": "d3eaefcfc337f3005522764124d92b7ad4827461d8dbf62cb52815b46115c7db",
+  "fft_enreg.v": "12b69e2ade59483fb9bffde834ae06966d6433bfb042cc881363dac204f1f7a2",
+  "fft_sdf_stage.v": "2cc99b300d0f3003ab42e57db879b86677763a3fc2d5a6a769402c4c391b97ae"
+ },
+ "fft1024.params pipeline=2 stall=1": {
+  "fft_cmul.v": "c2ad8eade145f684edf9a318915db96ff51d6b411f8caf8da55c4c3f6f909f27",
+  "fft_enreg.v": "5dd4da904203779bb61a923800965e8817f843d9a422cac363c35f3e56638a11",
+  "fft_sdf_stage.v": "8bbc496c85a6524a038e5de6bd8195f237e080ebeda985256e5122ddee296c63"
+ },
+ "fft1024.params pipeline=3 stall=1": {
+  "fft_cmul.v": "ad4c16b2e24c93ea2d846a0b9e29c192693e0bda6baf161f260854ae8b8924b3",
+  "fft_enreg.v": "df558d798ef00ddc7b769c13412fcc080c7a6ab8f8efa1a4bcb7246e3138fabe",
+  "fft_sdf_stage.v": "1a094d5cf088d5c4ebd744eeb40e9c2a885f4f4e9341a5eae9087325788b4505"
+ },
+ "fft1024.params pipeline=4 stall=1": {
+  "fft_cmul.v": "c86cc473f5e36ab00eb8ce41087f8828bb2c416b76ea5d599aa76bf86d2b3a8a",
+  "fft_enreg.v": "12efbbfc7734fa14cd7f915ebdf5a45cb45f0aac04b6f057549a411bb9e779e7",
+  "fft_sdf_stage.v": "b27ff0500bead54031a54cb3ddd4dfe6acba71c324a3b9c1ec04c0b8ee6257fc"
+ },
+ "fft256.candidate.params pipeline=0 stall=1": {
+  "fft_enreg.v": "4ffd63ef67498cb5600c5b166511355cd217f0227d3427dcdafa3286fc80ef8d",
+  "fft_sdf_stage.v": "76e869e0fa080719ab7f19c72fcb0995d5148895276bf89c287a79709f42615c"
+ },
+ "fft256.candidate.params pipeline=1 stall=1": {
+  "fft_cmul.v": "800fb802532743657e05a5d967602b1f1204fae4d4078672d7a6257bc3b91975",
+  "fft_enreg.v": "16081f878104dcebdf272b62fd0785c8752b82b6050a32b33146b3812989c808",
+  "fft_sdf_stage.v": "1c057b56f3972129d7905594dc432e984b1450896ccda4643067160ecc3410e8"
+ },
+ "fft256.candidate.params pipeline=2 stall=1": {
+  "fft_cmul.v": "b31fe426e76f15092f27e9b729c6d276a61ab779f6317b2e4001a5894217f5bc",
+  "fft_enreg.v": "d905b000289d5c004e79220abdd8f38f2ea6071d87c3e5d39c6faa973e6b31e7",
+  "fft_sdf_stage.v": "811ea8966ef75410d0d76ab7ac491ba02fb3aec29a78fd8e38f3df65797a8cba"
+ },
+ "fft256.candidate.params pipeline=3 stall=1": {
+  "fft_cmul.v": "8b0c464aa27f727363936244a0a9f47cae149f6d1e50eb9b15d0e48e6622965e",
+  "fft_enreg.v": "1efe38f183e0f1d8b5c3469b8e9312b5f039db927ca846ae17d910f937afa6ca",
+  "fft_sdf_stage.v": "ab91c7bd2898a0ca42b7a94b3bad65505865d8c8d1d6b0278a9e8377537db4e5"
+ },
+ "fft256.candidate.params pipeline=4 stall=1": {
+  "fft_cmul.v": "03a981c6eaaf4b22f2145b6601dc2d31b39d71a1d6b5ec3d351dfe3c1d7eb17b",
+  "fft_enreg.v": "4ec991656b7e543142baa0c5c7406c92aa77fa4c8ba1cfcaf4304277b2e47128",
+  "fft_sdf_stage.v": "ede86981c1c43e95eff24a1a9ed42bb664c6acf25b1ade03265aec1081f19fe9"
+ },
+ "fft256.params pipeline=0 stall=1": {
+  "fft_enreg.v": "741e2250b069e15cb5fd69fd692d339b1f94c3cc65d1c5ebb228bd6d85c1b1af",
+  "fft_sdf_stage.v": "49592543795e8d73cb2c6e3800572a5b23d472f38282fcf5a99a12c17c995b77"
+ },
+ "fft256.params pipeline=1 stall=1": {
+  "fft_cmul.v": "c00eeba7632553c783d1982806edcac851f4120f9a96d13adc7549659d74cd7a",
+  "fft_enreg.v": "61359266ee412b38311251f80274c7d8053cd4147b0bd923873693477c34d2b1",
+  "fft_sdf_stage.v": "c99d5f7e7bcbc472545cd524b0447ff8b8a0d261192c7f92188fbc1f35cd5b3e"
+ },
+ "fft256.params pipeline=2 stall=1": {
+  "fft_cmul.v": "2358f9f01e80d37e2930eac9e4b58592fc567152671174d6a0170cd5cf582a2a",
+  "fft_enreg.v": "9bbb5b2ac6e27612b52adbc381722a15e278301a2523f44aa2adb2e4563f6b59",
+  "fft_sdf_stage.v": "03582a03e90270b4c6fdf7731d0db65e280aac077f3168ae9b63b971db7ea4f6"
+ },
+ "fft256.params pipeline=3 stall=1": {
+  "fft_cmul.v": "0bb456ede2fbfe3d76708446844dc3f44dd264f05234f7398192a06a1e8960a4",
+  "fft_enreg.v": "f54561d5049aad09005c03aac9748b487f59cc6c6f7d65ed2c201d86b01f48b8",
+  "fft_sdf_stage.v": "777c89b19bf88eaf669ba8d5a0bb6fdec7f78e4f64b5ffb776108a2d3f75f9f4"
+ },
+ "fft256.params pipeline=4 stall=1": {
+  "fft_cmul.v": "6dbd5798c2ab353461ac9aa7d756b0869866c5016e8a9c5511b075f8f5b5462b",
+  "fft_enreg.v": "5ac2065cd41ceabd0e0a4c369b632e66d4ebf7197f5b529f7ca05576e1c59c3a",
+  "fft_sdf_stage.v": "a050e76aee712588a54c000f278cfa540a94351017cf0535bc430bfe7f6d71c7"
+ },
+ "fft256.pipeline2.params pipeline=0 stall=1": {
+  "fft_enreg.v": "f1f900caeef3ca774bf87753bffee3ebad5203157800d73598d127f704517055",
+  "fft_sdf_stage.v": "0cc864fad23985e09b5d958090c7a9949f87ddd52a684e474ad18fde13f8d8c7"
+ },
+ "fft256.pipeline2.params pipeline=1 stall=1": {
+  "fft_cmul.v": "6a437f5fa96e398c8e44f5a8c8425a305f43fc691566eb306d38c9295106a5a9",
+  "fft_enreg.v": "ed1074d8cb5dc085c1cb495a38bf8cacc5f62435727f154c17099b7b85417fb3",
+  "fft_sdf_stage.v": "151792a0b86b5b40bd8f66739080dc09af04eed391feb812178d4b11fc3df6ad"
+ },
+ "fft256.pipeline2.params pipeline=2 stall=1": {
+  "fft_cmul.v": "cf4cda31a99f891a4b19c4cc09c29faa77617683a6b4789bd9a55ceb123949f7",
+  "fft_enreg.v": "0f46ebcebcb15ff7468521ee9ae96b0b331d72191ff311e20442d9ae261d7e53",
+  "fft_sdf_stage.v": "cc85169c5ffe6bdb9c9a1c737bab647fe32a0cb37af99fb8fec60b0940076905"
+ },
+ "fft256.pipeline2.params pipeline=3 stall=1": {
+  "fft_cmul.v": "972e523cdcd21e9aac45af13e4593c1f2457b0484ea177978a8cb1381c8b5ebb",
+  "fft_enreg.v": "0adfd16dce9734130c1faa369fb69200f884661fe390b6713124340c9bb63e66",
+  "fft_sdf_stage.v": "458b0331230a9289fb3b5b44fc6c73770ae4084bf65e3273ef518e4e78496e10"
+ },
+ "fft256.pipeline2.params pipeline=4 stall=1": {
+  "fft_cmul.v": "0f5e39f203d63a119b83136e6ffdc200a7a71d29b36890c8c132f945d733ebfe",
+  "fft_enreg.v": "9e32085ed5ca73dd8151b862421041f817fea6c9f5f3a7d568630abde83afef3",
+  "fft_sdf_stage.v": "b04a957313c38628971e402ab033522fbd88f233245aa37735521b714abf543f"
+ },
+ "fft256.pipeline3.params pipeline=0 stall=1": {
+  "fft_enreg.v": "d45981c765ed0a916cc751507d715a3aa7d4272acb0420c31ce3d319278f4451",
+  "fft_sdf_stage.v": "0c978f04e187d3bf18f1f9d1d9c0687db9fe968d1f6d6d382c0c8898cb5c48ea"
+ },
+ "fft256.pipeline3.params pipeline=1 stall=1": {
+  "fft_cmul.v": "e6252c11ed5cb22aff0faf90c6e22e54abca94caabb8d6d9edfcd19034f56dec",
+  "fft_enreg.v": "899394516415434ba7e7de0c0f48c4d96ba98ff8789463b8c2eba6ddb6c10772",
+  "fft_sdf_stage.v": "115fa736169361e007e8eecab0a5e7163a77948eb963fe32d435b9e74913a5f2"
+ },
+ "fft256.pipeline3.params pipeline=2 stall=1": {
+  "fft_cmul.v": "3cdeec8cde3275f0568ea514f45af9e44c836f9d834736689230e47bc12dd41f",
+  "fft_enreg.v": "f677b6f0c6f045d68123236e35f9531c20a7f444a8c8d1046e46e480914cb6d1",
+  "fft_sdf_stage.v": "a5daddd0cf1c4666b362a17c328e62825d116172330afcea45cedbf26558a45e"
+ },
+ "fft256.pipeline3.params pipeline=3 stall=1": {
+  "fft_cmul.v": "83324fabea4808275efe16d38da9c66fefbbed30867f0fbe89f6587848b3a70f",
+  "fft_enreg.v": "e75d6e3a3b76dd0cd1b7ed13c9f61afcfea3619452d513dc5401a7514d0d4649",
+  "fft_sdf_stage.v": "3c7dee3a43b789413f22058eefe668ccb685f3e89c2c5d9c7868f7c5f3b30285"
+ },
+ "fft256.pipeline3.params pipeline=4 stall=1": {
+  "fft_cmul.v": "07035fd0b4fe563cb4f6f80df6df4a3e9cbeceb727932786137d42ebb5535459",
+  "fft_enreg.v": "d3c1e80a406bb2faf0d29d66427bdbb8a766a0387cdd5daed858747d12ce9cec",
+  "fft_sdf_stage.v": "a62043af93fe559cfb9fd965aa45f64b324cb687d42399c9b08593dea9171341"
+ },
+ "fft256.pipeline4.params pipeline=0 stall=1": {
+  "fft_enreg.v": "6aa75e75bf69f9987cf950f0d3e752d75b43505ac2ed661f8a1fa6f42e738e3d",
+  "fft_sdf_stage.v": "6491781469f3a07b4e345aa055a6f89e33e6ef2067ab73abe9c6301e4daa398a"
+ },
+ "fft256.pipeline4.params pipeline=1 stall=1": {
+  "fft_cmul.v": "c142b5d22b896906a8fbd40dcdaa20a45b25d5098e5d2626a4e1292472e80650",
+  "fft_enreg.v": "5b2dd7327cd944836e07293981b32421f88fab3d52c5c4cb1a936fcdd1a55271",
+  "fft_sdf_stage.v": "90356973e23e55c34e403c0b673f4d149bd2cbbe15fc7aa20ee94854873406cc"
+ },
+ "fft256.pipeline4.params pipeline=2 stall=1": {
+  "fft_cmul.v": "3e5d8847187affc644a0efe4ea023542215679281a573484164b5cf0177a42b3",
+  "fft_enreg.v": "9bea282701f878a1c171a40ae750c9ed58407c6609ddaa1535b265c5bc9bfd7a",
+  "fft_sdf_stage.v": "63b0c4ad6e3984e7d1ba2115cfabc69c1d6508418c62f0e4a5e10cd873c2c330"
+ },
+ "fft256.pipeline4.params pipeline=3 stall=1": {
+  "fft_cmul.v": "f20f3dc2431f7adc73b6993ca97b32eb584ab7801f3f4f6c73b0a35a9b3db850",
+  "fft_enreg.v": "9f8baa3db8de3b4a97043c5d1ca61531bdfe3ef483dabbb5efd0de70d51d0c72",
+  "fft_sdf_stage.v": "cc40e3cefd78be6191de0912350278480e37835d4c391bf1b367ebcced55723a"
+ },
+ "fft256.pipeline4.params pipeline=4 stall=1": {
+  "fft_cmul.v": "a87b59b408689b7feca47f192161590b281536bbe65bf412f7afbf9ac00e0a91",
+  "fft_enreg.v": "22ffb041ce7d97ced113226fdfe5a69a04cb5ea2c4c55957820b5781b8889450",
+  "fft_sdf_stage.v": "63b8e34a803185cf7c5395afdc2220db0cd8164abe5756b6a01e1d05ef391916"
+ },
+ "fft256.w12.params pipeline=0 stall=1": {
+  "fft_enreg.v": "424b86025d64b9bda4a7dd24ab5f3b2ee84cb5eea0c65bc4424f4caccc724386",
+  "fft_sdf_stage.v": "4aa30fe78d53197bbaa5eb9af134fb215c9706527e42b0d1449cc550980142e2"
+ },
+ "fft256.w12.params pipeline=1 stall=1": {
+  "fft_cmul.v": "d83068b654af244d2e8b77388661cedde01aab46ab194fc0c3138106692f9c99",
+  "fft_enreg.v": "bfa8bad8f184328155bfa38bfd7ce36d18e7835cc03d90d64e110dc793b85f57",
+  "fft_sdf_stage.v": "41ec910cb332b7463401c339db116c5d10e2e80ae805280678acfb291aeae767"
+ },
+ "fft256.w12.params pipeline=2 stall=1": {
+  "fft_cmul.v": "9c6d83533c0e49b3391ca3ce2ec07cbe016824cc341101feef72c0125074760a",
+  "fft_enreg.v": "8e9336352517bb9ea9e2f7a42f16bfd443af4ac1e07a35921ef59777965b1b9f",
+  "fft_sdf_stage.v": "a235e5bbc5a2ba92340fd31d668fafe10dbb3f8ab8bca93776007888b986fefc"
+ },
+ "fft256.w12.params pipeline=3 stall=1": {
+  "fft_cmul.v": "e455103ecf361f1e9a695a4f4f9a5c2495a768dacbc2e334f7243c634fe76545",
+  "fft_enreg.v": "4e43571f78d75fa136dfeff4725696d6271ad5278aac0cce78c8973e691b6d9d",
+  "fft_sdf_stage.v": "91cdab4febf4f55c07c963c5aad851d0eb9027bf92da0604161185416e5b6ff7"
+ },
+ "fft256.w12.params pipeline=4 stall=1": {
+  "fft_cmul.v": "2604ff181a19676a4d582e884c2069b8fd82ce9c1b1e8bd6752a625a124e8264",
+  "fft_enreg.v": "0200a3505a0af2a295ff1b1e2137a8fbc0b94354f2d6d47869e297e61b5eb9d5",
+  "fft_sdf_stage.v": "a3230f428231ae7c833a391ea003d839155a6ec9cc2330ead9b42d48bfa541c3"
+ },
+ "fft256.w18.params pipeline=0 stall=1": {
+  "fft_enreg.v": "d77a5159552f1922a378229ebf910b8d5ab497e1efda36866e7c1d0b55dfd804",
+  "fft_sdf_stage.v": "564ac028c12ce3c0c6dc8dff7c2203ac87acf337b3ccc4cbdaaa4946a6120d42"
+ },
+ "fft256.w18.params pipeline=1 stall=1": {
+  "fft_cmul.v": "3a2f035e04f3b27c619b0628a1325bc100c1d3628b6782ce16d25fc2f2ae0d5d",
+  "fft_enreg.v": "6047689e3ba8963b744501882047645dbd48175a211bc2b3738e28fea248fef9",
+  "fft_sdf_stage.v": "f13d87d7f547c4efe8303934b17a903d0115608a15c565ced3f4833415c357c0"
+ },
+ "fft256.w18.params pipeline=2 stall=1": {
+  "fft_cmul.v": "496fd73c5ba882b751da98a884fcdbb306d40405a6e37c18702f56f0946da84a",
+  "fft_enreg.v": "f91f7973724b2d81ce51717598ff47593f9f2341717d17812a888fc11ffb78a0",
+  "fft_sdf_stage.v": "90de0794b3ce529dc29e78080107c3f5456435b145b155fb191cbefae86f5b55"
+ },
+ "fft256.w18.params pipeline=3 stall=1": {
+  "fft_cmul.v": "494f99e7ca32e77fee54408f79bcc8ff56483466b6a8527a422d873c1691b772",
+  "fft_enreg.v": "b12a347f0060458fca9e478bce1ced346ff9499885b1051b5cb67436432d8225",
+  "fft_sdf_stage.v": "763ae5b68a91d331742ea0d7320e923320681246c290c70999b7ac227011944c"
+ },
+ "fft256.w18.params pipeline=4 stall=1": {
+  "fft_cmul.v": "7bfd77be49d68ad0f5cdbf20daa8e2099e3f1ed711f83f57dd6d711c51a51485",
+  "fft_enreg.v": "5d1ba7cf1bfae2fc5ea3395ba883877d343f8c99af94c9e80e03e135537ad74e",
+  "fft_sdf_stage.v": "6fc2b05ed414cf7569e77745dffb589b2afb0cf57d43afdf14138022716479e0"
+ },
+ "fft64.params pipeline=0 stall=1": {
+  "fft_enreg.v": "929215f8f25bfd7c4a640fbe78854349422437ca1eb436ec5a8da980cf3c0296",
+  "fft_sdf_stage.v": "a76643a3de869b74fd7727110e15806e556591ac44f996fb553611d48da81824"
+ },
+ "fft64.params pipeline=1 stall=1": {
+  "fft_cmul.v": "3ac049237d1b3600a8f709b1cd8ca18ac73f3115d947838bedab7d6a5d963e27",
+  "fft_enreg.v": "afa9e61effefb88a4148fb96b544055c106c01184e63550d56139c6572b6c715",
+  "fft_sdf_stage.v": "07fbf8314669b52276db087ef3c37d0533f0f76e70417ba615b029d776698d77"
+ },
+ "fft64.params pipeline=2 stall=1": {
+  "fft_cmul.v": "5431fbbfba7d6e9279a4f4a6f65fe350f5afb97863b02e959eeed4239473d657",
+  "fft_enreg.v": "50e5c4f19f91df5b48a6405b84e585026a5189cf3f8f8b02d4f446a1e382931c",
+  "fft_sdf_stage.v": "14f813d42e2483d74edb665c6d228d13bcf717bfca8d0c353a388f28c2617776"
+ },
+ "fft64.params pipeline=3 stall=1": {
+  "fft_cmul.v": "a23f0bbdef192cba8c098efadb36eb2210e93bc363c6a1c8c7a11ea8b1919ace",
+  "fft_enreg.v": "94b456bdf7cd246fdcbb5a8b67fa00dd3ee4d9dacfbe0098a26730c72baa4d36",
+  "fft_sdf_stage.v": "5063c6ff618e6617bce5edd665f30d4b7914d9491c29ac750255517c7d1f2dc6"
+ },
+ "fft64.params pipeline=4 stall=1": {
+  "fft_cmul.v": "dacddb0f0704e45cfc090c993b9b5b26f879d66f486f0607c2cc5749e96f38d8",
+  "fft_enreg.v": "795d22c51ca9809a4066821a38a711419535bc2d60cdaf4a0814eae4bfc8d24c",
+  "fft_sdf_stage.v": "4edd64f16d702d3a68d2051a0e1d202cfcb56e153777cf0b03a0a03ac3975f6a"
+ }
+}

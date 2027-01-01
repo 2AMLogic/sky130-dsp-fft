@@ -5,6 +5,7 @@
     "../rtl/wrapper/fft256_stream.sv",
     "../rtl/generated/fft256.v",
     "../rtl/generated/fft_cmul.v",
+    "../rtl/generated/fft_enreg.v",
     "../rtl/generated/fft_reorder.v",
     "../rtl/generated/fft_rnd.v",
     "../rtl/generated/fft_sdf_stage.v",

@@ -19,6 +19,17 @@ class TestFFT256NoMacros(unittest.TestCase):
     def test_committed_report_uses_only_standard_cells(self):
         check_no_macros()
 
+    def test_every_committed_report_uses_only_standard_cells(self):
+        # check_no_macros() reads the report of the netlist the route was
+        # built from; the other mappings, the successors of issue #374
+        # among them, get the same check here
+        reports = sorted(Path(__file__).resolve().parents[1].glob("synth/fft256*.synth.report.json"))
+        self.assertIn("fft256.en32.synth.report.json", [p.name for p in reports])
+        self.assertIn("fft256.en32.clk20ns.synth.report.json", [p.name for p in reports])
+        for report in reports:
+            with self.subTest(report=report.name):
+                check_no_macros(report)
+
     def test_rejects_nonzero_macro_count(self):
         self.assert_rejected(
             {

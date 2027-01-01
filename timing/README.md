@@ -13,6 +13,13 @@ the ruled growth schedule (`stage_widths=17..24`, `twiddle_width=16`; decision
   `timing/fft256.clk20ns.sta.report.json` is one 16-corner request; the three
   signoff rows are read from it.
 
+**Both netlists, and every section from here to "Pre-placement repair retry",
+describe the RTL before issue #374.** That issue changed the generated core
+(the stall enable is distributed through a bounded inverter tree) and is
+measured in the [last section](#enable-distribution-in-the-generated-core-issue-374),
+on successor netlists. The earlier sections are kept as recorded; no
+`klt sta` report exists for the successors.
+
 Neither record is timing closure: the 50 MHz target is missed at every
 signoff corner on both netlists. Freshness of the reports is by re-run until
 `klt sta` grows `--check`/`--rerun` (klayout-tools#5841).
@@ -27,6 +34,7 @@ under the cwd, klayout-tools#5753):
 ./timing/run-sta-clk20ns.sh         # successor: its one report (about 4 minutes)
 python3 timing/compare-sta.py       # before/after tables from the two all-corner reports
 timing/probe-paths.sh               # worst setup path per register-input class; max-capacitance violators
+python3 timing/enable_fanout.py     # direct sink pins per enable driver of a mapped netlist (issue #374)
 timing/exercise-4mult.sh            # the complex_mult=4mult experiment: generate, synthesize, probe
 timing/exercise-params.sh rtl/params/fft256.pipeline2.params   # the pipeline=2 experiment (issue #286)
 PROBE_BLOCKS=1 timing/exercise-params.sh rtl/params/fft256.pipeline3.params
@@ -288,8 +296,10 @@ A measured miss with this disposition completes the #165 iteration. The
 first two limiters are not reachable through a generator parameter or a
 wrapper change; the third is, partially:
 
-- **Enable net and reorder broadcast** are netlist buffering problems, not
-  RTL structure. `stall=0` deletes the enable port (and back-pressure)
+- **Enable net and reorder broadcast** (the enable net's part of this
+  disposition is superseded by issue #374, in the last section: the generator
+  can replicate a net inside the core, and now does) are netlist buffering
+  problems, not RTL structure. `stall=0` deletes the enable port (and back-pressure)
   rather than splitting its load, `pipeline` does not touch either net, and
   a wrapper cannot replicate a net inside the generated core. The buffering
   exists downstream in the flow: on the baseline netlist, placement with
@@ -667,3 +677,205 @@ in `equiv_induct` at 240 s. So stage 1 grows much faster than the design, while
 the transition proof closes this simple case. On the full design it did not
 close in the time it had; the reduced case has no datapath logic and does not
 show why. The scaling is filed as klayout-tools#11818.
+
+## Enable distribution in the generated core (issue #374)
+
+**Result: on the mapped default design no enable driver has more than 32
+sink pins (9,620 before), and the `enable` class meets 20 ns at all three
+signoff corners.** The design still misses 50 MHz: `reorder_data` and
+`datapath` miss at `ss_100C_1v60` as they did, and neither is this change's
+subject.
+
+Every number in this section is **pre-route with an ideal 20 ns clock**: pin
+capacitance only, no wire load, no placement or routing parasitics, no I/O
+delays. A positive slack here is not a closure claim.
+
+### The change
+
+With a stall port the generator places the stage and multiplier registers
+behind `fft_enreg.v`. `en` reaches each of those flops through a branch
+inverter and a group inverter, each a kept module instance. Each inverter
+drives at most 32 pins. The root also meets that bound in the default
+FFT256 mapping (`rtl/README.md`). The wrapper, port list, top module,
+reorder buffer and latency are unchanged. The default design uses the
+tree because `rtl/params/fft256.params` already specifies `stall=1`.
+
+### Mapping, before and after
+
+Both columns come from the same command, klayout-tools **0.9.0** (`uvx`),
+Yosys **0.67+post** (`b8e7da6f`) and the pinned sky130A PDK
+(`f6eeac7d…`), mapped at `tt_025C_1v80` under the 20 ns target of
+`synth/fft256.clk20ns.synth.json`. klt 0.9.0 has no pre-placement repair
+stage, and the request carries no `preplacement_repair` object, so repair is
+off. "Before" ran on the tree at `505aad8`, "after" on this change:
+
+```
+KEEP_NETLIST=$PWD/.klt/out/<name>.v timing/exercise-params.sh rtl/params/fft256.params
+```
+
+The request differs in one line: `sources` gains `fft_enreg.v`. (The script
+now lists the generated files it finds, in name order, which is the
+request's order.)
+
+| | before (`505aad8`) | after |
+|---|---|---|
+| netlist SHA-256 | `e667b574910429cf82c2449d684e8aa78a6761c8da44af1e6f428e3029ccc304` | `b24bd38deb170f20e0882629451273489bf77f17489164620563fa4c49a47095` |
+| instances | 60715 | 61085 (+370) |
+| flops (`edfxtp_1` + `dfxtp_1`) | 26028 + 19 | 26028 + 19 |
+| mapped cell area | 1074427.9616 µm² | 1075572.8096 µm² (+1144.8480, +0.107 %) |
+| sequential area | 781969.9712 µm² | 781969.9712 µm² |
+| cell types | 79 | 76 |
+| ABC `stime` critical path | 14894.51 ps | 14894.51 ps |
+
+The "before" run reproduces the committed `clk20ns` netlist byte for byte.
+The "after" netlist is committed as
+`netlist/fft256_stream.en32.clk20ns.sky130_fd_sc_hd.v`; `klt synthesize` on
+the request itself gives the same bytes (`synth/fft256.en32.clk20ns.synth.report.json`).
+
+The 370 added instances are the tree's 330 `inv_1` cells (18 branch and 312
+group inverters, 330 × 3.7536 = 1238.6880 µm²) and a net 40 from ABC mapping
+the stage and multiplier modules again; that remapped logic is 93.8400 µm²
+smaller than it was. No flop is added, removed or changed in type.
+
+The request without a clock target, `synth/fft256.synth.json`, was mapped
+the same way for the second committed pair: 61085 instances, 26028 + 19
+flops, 1079671.7408 µm² (+1104.8096, +0.102 % on the committed baseline's
+1078566.9312), 142 cell types, netlist `964f17739d8e2a134210621a8e928b6f9356f7b8543e78e09538243ef139dcbf`
+(`netlist/fft256_stream.en32.sky130_fd_sc_hd.v`). Its "before" is the
+committed baseline report; that mapping was not repeated here.
+
+### Direct sink pins per enable driver
+
+```
+python3 timing/enable_fanout.py <netlist> --bound 32
+```
+
+The script reads the netlist in Yosys against the pinned `tt_025C_1v80`
+Liberty. For measurement it clears `keep_hierarchy` on modules and instances
+and flattens the design, including whiteboxes, without optimizing. For each
+**enable driver** it counts the cell input pins on its net across the whole
+hierarchy. A hierarchy port is never a sink.
+
+An enable driver is a cell output or top-level input that the stall inputs
+`in_valid` and `out_ready` reach through combinational cells and that reaches
+a `DE` pin through combinational cells. This includes the two inputs, the gate
+that forms `en`, every inverter behind it and every write-decode gate it feeds.
+
+The checker counts `DE` pins from the library pinout, including tied, open
+and omitted connections. `--bound` exits 1 if a driver exceeds the bound, the
+stall inputs miss any `DE` pin, or there are no `DE` pins to measure.
+`python3 -m unittest discover -s timing` runs the regressions without a PDK.
+The flattening tests use Yosys when available.
+
+| | before (`e667b574…`) | after (`b24bd38d…`) |
+|---|---|---|
+| distinct `DE` pins | 26028 | 26028 |
+| `DE` pins the stall inputs reach | 26028 | 26028 |
+| enable drivers | 583 | 913 |
+| **largest fanout, and its driver** | **9620**, `_37_/X` | **32**, `u_core._264_/Y` |
+| sinks of `_37_/X`, the `and2_1` that forms `en` | 9612 `DE`, 6 `nand3_1`, 2 `clkbuf_1` | 18 `inv_1`, 6 `nand3_1`, 2 `clkbuf_1` (26) |
+| largest fanout over every driver into a `DE` pin, address registers included | 9620 | 32 |
+
+**The bound is 32 sink pins per enable driver, and the new maximum meets
+it.** It is the fanout the design already had everywhere else on these
+paths: a reorder-buffer word enable drives the 32 flops of its word, and
+`u_core._264_/Y` the 32 output-register flops. 802 of the 913 drivers sit at
+exactly 32. The two committed unconstrained netlists count the same way:
+9620 on `5a441dc7…`, 32 on `964f1773…`.
+
+The `DE` total does not move because the flops do not: the same 9,612 stage
+and multiplier flops are `edfxtp_1` cells whose `DE` pin was on `_37_/X` and
+is now on a group inverter. The 16,384 reorder flops and the 32
+output-register flops were reached through the write decode and `_264_`
+before and are reached the same way now. The 330 new drivers are the
+replacement drivers: 18 branch inverters on `_37_/X` (5, 3, 2, 1, 1, 1, 1, 1
+for the eight stages and one per multiplier) and 312 group inverters.
+
+The count is taken on the mapped netlist, so a replica that synthesis merged
+would not be in it: the 330 inverters are 330 cells. A generator test
+(`gen-unit`) makes the same count before mapping, on the elaborated design,
+where each inverter must drive at most 32 flops or inverters. Both counts
+need Yosys, which the CI runner does not install: there `gen-unit` checks
+the emitted text and the Icarus comparison, and skips the elaborated count
+with a reason. The mapped count is a local check.
+
+### Setup slack by class, before and after
+
+`timing/probe-paths.sh <netlist>` on the two 20 ns mappings above, OpenROAD
+`26Q3-1510-g6cb3f2b704`. Worst setup slack in ns at `ss_100C_1v60` /
+`tt_025C_1v80` / `ff_n40C_1v95`:
+
+| class | endpoints before | after | before | after |
+|---|---|---|---|---|
+| `enable` | 26028 | 26028 | −427.967 / −240.616 / −153.379 | +6.605 / +12.987 / +15.451 |
+| `reorder_data` | 16384 | 16384 | −13.810 / +0.662 / +8.207 | −13.810 / +0.662 / +8.207 |
+| `datapath` | 9612 | 9612 | −17.532 / +1.853 / +9.510 | −17.963 / +1.602 / +9.445 |
+| worst path through `_37_/X` (`PROBE_THROUGH=_37_/X`) | | | −427.967 / −240.616 / −153.379 | +13.459 / +16.591 / +17.792 |
+| max-capacitance violators | | | 547 / 546 / 34 | 548 / 545 / 33 |
+
+**No path is missing and none changed class.** The probe's filters did not
+need a change: `enable` is every `DE` pin of a register, wherever it sits;
+`reorder_data` and `datapath` match instances under `u_core/u_ro`,
+`u_core/u_m*` and `u_core/u_s*`, and a flop that moved into an `fft_enreg`
+instance (`u_core/u_s0/u_sr_re/…`, `u_core/u_m1/g_oreg.u_o_im/…`) is still
+under its stage or multiplier. The three endpoint counts are the control's.
+The probe gained one optional report, `PROBE_THROUGH`, because the class's
+worst path is no longer the one through the enable gate; on the control it
+returns the `enable` row exactly.
+
+What the classes show now:
+
+- **`enable`.** The worst path no longer touches `en`. It runs from the
+  sample counter through the reorder buffer's write-address decode
+  (`u_core/_329_/Q` → `u_core/u_ro/_29720_/DE`). The worst path through the
+  enable gate ends in the same decode (`u_core/_311_/Q` →
+  `u_core/u_ro/_19864_/DE`) with 13.459 ns to spare at the slow corner.
+  `_37_/X` is off the max-capacitance list at all three corners (it was the
+  worst violator at 32.17 pF against 0.10 pF), and no inverter of the tree
+  is on it (`PROBE_DETAIL=1` prints the whole list).
+- **`reorder_data`** is unchanged to the picosecond. Its write-data broadcast
+  is the worst max-capacitance violator now, as it was the second worst.
+- **`datapath` is 0.431 ns worse at the slow corner**, and the worst
+  endpoint moved from multiplier 3 to multiplier 1. This is a cost of the
+  change under these mapping conditions, not a reclassification: the path is
+  still counter → twiddle ROM → multiplier → output register.
+
+Worst path into each block, `PROBE_BLOCKS=1`, in ns at `ss_100C_1v60`:
+
+| block | before | after | | block | before | after |
+|---|---|---|---|---|---|---|
+| `u_s0` | +4.760 | +5.147 | | `u_s6` | −0.085 | −0.027 |
+| `u_s1` | +0.708 | +0.945 | | `u_s7` | +0.526 | +1.186 |
+| `u_s2` | +3.429 | +3.423 | | `u_m1` | −13.405 | **−17.963** |
+| `u_s3` | +1.779 | +1.878 | | `u_m3` | −17.532 | −17.533 |
+| `u_s4` | +1.621 | +1.691 | | `u_m5` | −11.374 | −11.269 |
+| `u_s5` | −1.653 | −1.412 | | | | |
+
+Ten of the eleven blocks are within 0.7 ns of where they were, most of them
+slightly better. Multiplier 1 is 4.558 ns slower (+3.643 → +1.602 ns at tt,
++10.293 → +9.445 ns at ff). Its RTL arithmetic is the same text; its output
+register moved into `fft_enreg` instances, so ABC maps the module's logic
+again, and ABC's own estimate for that one module rose from 12313.07 to
+14184.59 ps, under its 20000 ps target either way (the other two multiplier
+modules keep their estimates to the hundredth of a picosecond). ABC meets its
+target and stops, as in the #165 record above. The unconstrained pair shows
+the same thing: `datapath` −13.292 / +3.445 / +10.240 before and −14.218 /
++3.183 / +10.222 after, multiplier 1 from −9.447 to −14.218 ns at the slow
+corner, `enable` from −427.975 / −240.615 / −153.377 to +10.078 / +14.822 /
++16.625.
+
+### What this does not show
+
+- **Not timing closure.** `reorder_data` and `datapath` still miss 20 ns at
+  `ss_100C_1v60`, pre-route.
+- **No route.** The committed layout was built from the netlist of the RTL
+  before this change (`manifests/README.md` lists what describes which RTL).
+  Wire load, clock skew and what placement does to a 32-pin net are not in
+  these numbers.
+- **Only the default parameter file was mapped.** The opt-in `pipeline`
+  settings use the same modules and pass the bit-exact benches, but their
+  fanout and slack were not measured again; at `pipeline=4` the top's twelve
+  registered controls also take `en` directly.
+- **The tree depends on its instances being kept.** A flow that flattens and
+  ignores `keep_hierarchy` and `keep` can merge it back into one net.
+  `enable_fanout.py --bound 32` on the mapped netlist is the check.

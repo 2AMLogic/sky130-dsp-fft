@@ -476,7 +476,9 @@ def run_cmul_unit():
         # with a drop feeds every multiplier instance's shared module text)
         text = params_text(256, "natural", 1, "17,17,18,18,19,19,20,20", 16)
         files = generate(dict(gen_params.parse_params(text), _sha256="0" * 64))
-        for name in ("fft_cmul.v", "fft_rnd.v"):
+        # fft_enreg.v: the multiplier's enable distribution (issue #374),
+        # emitted because the parameter text has a stall port
+        for name in ("fft_cmul.v", "fft_rnd.v", "fft_enreg.v"):
             (Path(d) / name).write_text(files[name])
         vec_lines = []
         for ar, ai, wr, wi in vectors:

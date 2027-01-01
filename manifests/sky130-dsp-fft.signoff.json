@@ -33,41 +33,41 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item1-attestation-9.json",
+        "file": "manifests/item1-attestation-10.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63",
+        "content_hash": "sha256:7f9ee0cf7d2ac57653e0f57792ac9a1a617a0ad86c992acf5f4b92c0649f1409",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 1,
           "path": null,
-          "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63",
+          "content_hash": "sha256:7f9ee0cf7d2ac57653e0f57792ac9a1a617a0ad86c992acf5f4b92c0649f1409",
           "input_verified": true,
           "members": [
             {
               "path": {
-                "path": "manifests/item1-inventory-9.json",
+                "path": "manifests/item1-inventory-10.json",
                 "scope": "repo"
               },
-              "content_hash": "sha256:f21164709934928b2c10f4efdbe4aabd412b439e6410ef5a3e5568c0915daf83",
+              "content_hash": "sha256:00134d26554a099c1a6112615b946be87524248e6d9d5509ff0f843c5325d1ce",
               "status": "verified"
             },
             {
               "path": {
-                "path": "netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v",
+                "path": "netlist/fft256_stream.en32.clk20ns.sky130_fd_sc_hd.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:e667b574910429cf82c2449d684e8aa78a6761c8da44af1e6f428e3029ccc304",
+              "content_hash": "sha256:b24bd38deb170f20e0882629451273489bf77f17489164620563fa4c49a47095",
               "status": "verified"
             },
             {
               "path": {
-                "path": "netlist/fft256_stream.sky130_fd_sc_hd.v",
+                "path": "netlist/fft256_stream.en32.sky130_fd_sc_hd.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:5a441dc7fa126fbde406230b6f2e489f38d1a288bf9db2a2c649d577dac32185",
+              "content_hash": "sha256:964f17739d8e2a134210621a8e928b6f9356f7b8543e78e09538243ef139dcbf",
               "status": "verified"
             },
             {
@@ -91,7 +91,7 @@
                 "path": "rtl/gen/emit.py",
                 "scope": "repo"
               },
-              "content_hash": "sha256:90d0a546961abc397fa2f2bbe3c18febf50b5caa3a17f3f98a4a06baa9bb302d",
+              "content_hash": "sha256:4fee27cff11551101e4115691b21bdc4f94136164209c5d09d973488f66ffe52",
               "status": "verified"
             },
             {
@@ -115,7 +115,15 @@
                 "path": "rtl/generated/fft_cmul.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:cae012f970e1242e093a3e8d08882dc0f5e12ef8fcf5a100ecb7d2b275ca8d1f",
+              "content_hash": "sha256:c00eeba7632553c783d1982806edcac851f4120f9a96d13adc7549659d74cd7a",
+              "status": "verified"
+            },
+            {
+              "path": {
+                "path": "rtl/generated/fft_enreg.v",
+                "scope": "repo"
+              },
+              "content_hash": "sha256:61359266ee412b38311251f80274c7d8053cd4147b0bd923873693477c34d2b1",
               "status": "verified"
             },
             {
@@ -139,7 +147,7 @@
                 "path": "rtl/generated/fft_sdf_stage.v",
                 "scope": "repo"
               },
-              "content_hash": "sha256:33cb91c5de7459d5dbf9e30cd86d29f0093429734e206b943943a581597cf2af",
+              "content_hash": "sha256:c99d5f7e7bcbc472545cd524b0447ff8b8a0d261192c7f92188fbc1f35cd5b3e",
               "status": "verified"
             },
             {
@@ -179,7 +187,7 @@
                 "path": "synth/fft256.clk20ns.synth.json",
                 "scope": "repo"
               },
-              "content_hash": "sha256:77e970651753a28ca5adbcc71f22d51486560d188ff1f4cc1da3ba9e397f61a5",
+              "content_hash": "sha256:c42970ce79d90252805da7d897e29d1093418ab9c2155e470221d07ad7b1dd2a",
               "status": "verified"
             },
             {
@@ -187,17 +195,17 @@
                 "path": "synth/fft256.synth.json",
                 "scope": "repo"
               },
-              "content_hash": "sha256:b847eb7fe4033658444de420a0db7f383d55d414572b7090f65a69fe40d9fb71",
+              "content_hash": "sha256:dbb03986b676c984ffe00ebf1d18b8c605600d600378a67a45007bce15385906",
               "status": "verified"
             }
           ],
-          "summary": "T1 item 1 (Design sources): 25/25 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item1-inventory-9.json",
+          "summary": "T1 item 1 (Design sources): 27/27 attestation checks passed (klt signoff --attest)",
+          "source": "manifests/item1-inventory-10.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
-            "check_count": 25,
-            "passed_count": 25
+            "check_count": 27,
+            "passed_count": 27
           }
         }
       }
@@ -393,29 +401,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-37.json",
+        "file": "manifests/item10-attestation-38.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:b2886ed2f301f7fd5b61cbe102323a6564f791b9cb8daa50b6fff13e691f34e0",
+        "content_hash": "sha256:05141c99e1cb2a67264722bb24921cc29c4588759e49fdca755b634395694be3",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-37.json",
+            "path": "manifests/item10-inventory-38.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:b2886ed2f301f7fd5b61cbe102323a6564f791b9cb8daa50b6fff13e691f34e0",
+          "content_hash": "sha256:05141c99e1cb2a67264722bb24921cc29c4588759e49fdca755b634395694be3",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-37.json",
+          "source": "manifests/item10-inventory-38.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-36.json and manifests/item10-attestation-36.json because rtl-ci.yml and verification/README.md add and document the FFT256 standard-cell report check and its regression tests (#339)."
+            "description": "Supersedes manifests/item10-inventory-37.json and manifests/item10-attestation-37.json because verification/README.md describes the gen-unit emission baseline and enable-distribution checks of issue #374, and measurements/fft256-smoke.json gains the smoke record of the RTL generated after that change."
           }
         }
       }

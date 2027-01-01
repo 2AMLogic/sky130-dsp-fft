@@ -42,11 +42,15 @@ trap 'exit 143' TERM
 python3 -m rtl.gen "$params" "$stage/gen" >/dev/null
 mkdir "$stage/wrapper"
 cp rtl/wrapper/fft256_stream.sv "$stage/wrapper/"
-python3 - synth/fft256.clk20ns.synth.json "$stage/synth.json" "$corner" <<'PY'
-import json, sys
+python3 - synth/fft256.clk20ns.synth.json "$stage/synth.json" "$corner" "$stage/gen" <<'PY'
+import json, os, sys
 request = json.load(open(sys.argv[1]))
-names = [s.rsplit("/", 1)[1] for s in request["sources"]]
-request["sources"] = ["wrapper/%s" % names[0]] + ["gen/%s" % n for n in names[1:]]
+wrapper = request["sources"][0].rsplit("/", 1)[1]
+# The generated files in name order, which is the committed request's order.
+# They are read from the scratch directory because the set depends on the
+# parameters: a core without a stall port has no fft_enreg.v (issue #374).
+request["sources"] = ["wrapper/%s" % wrapper] + [
+    "gen/%s" % name for name in sorted(os.listdir(sys.argv[4]))]
 request["pdk"]["corner"] = sys.argv[3]
 json.dump(request, open(sys.argv[2], "w"), indent=2)
 PY
