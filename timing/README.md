@@ -788,7 +788,10 @@ for the eight stages and one per multiplier) and 312 group inverters.
 The count is taken on the mapped netlist, so a replica that synthesis merged
 would not be in it: the 330 inverters are 330 cells. A generator test
 (`gen-unit`) makes the same count before mapping, on the elaborated design,
-where each inverter must drive at most 32 flops or inverters.
+where each inverter must drive at most 32 flops or inverters. Both counts
+need Yosys, which the CI runner does not install: there `gen-unit` checks
+the emitted text and the Icarus comparison, and skips the elaborated count
+with a reason. The mapped count is a local check.
 
 ### Setup slack by class, before and after
 
