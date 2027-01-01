@@ -4,8 +4,8 @@
   "require_coverage_disclosure": true,
   "evidence": {
     "1": {
-      "file": "manifests/item1-attestation-9.json",
-      "content_hash": "sha256:a2ccac8a38b4df9e485862bf89d933afec0496a3a6b64dcee63234aefd283b63"
+      "file": "manifests/item1-attestation-10.json",
+      "content_hash": "sha256:7f9ee0cf7d2ac57653e0f57792ac9a1a617a0ad86c992acf5f4b92c0649f1409"
     },
     "2": {
       "file": "manifests/item2-attestation.json",
@@ -29,8 +29,8 @@
       "content_hash": "sha256:239a5a50fb5ac448b535ae989551b1e051c3f79c9158fb888c69f9d8952e0548"
     },
     "10": {
-      "file": "manifests/item10-attestation-37.json",
-      "content_hash": "sha256:b2886ed2f301f7fd5b61cbe102323a6564f791b9cb8daa50b6fff13e691f34e0"
+      "file": "manifests/item10-attestation-38.json",
+      "content_hash": "sha256:05141c99e1cb2a67264722bb24921cc29c4588759e49fdca755b634395694be3"
     },
     "11": [
       {

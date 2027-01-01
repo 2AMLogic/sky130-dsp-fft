@@ -31,8 +31,10 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-37.json`, generated from
-`item10-inventory-37.json` (generate, then re-grade; run `--check` last, since
+Item 10 is cited from `item10-attestation-38.json`, generated from
+`item10-inventory-38.json` (generate, `git add` the new pair, then re-grade:
+the grader reads an untracked inventory as `unverifiable_provenance`; run
+`--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
 **This paragraph names the current pair; cite it from here rather than copying
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
@@ -54,11 +56,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-37.json \
-    -o manifests/item10-attestation-37.json
+    --inventory manifests/item10-inventory-38.json \
+    -o manifests/item10-attestation-38.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-37.json \
-    --check manifests/item10-attestation-37.json
+    --inventory manifests/item10-inventory-38.json \
+    --check manifests/item10-attestation-38.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit
@@ -203,11 +205,15 @@ uvx --from "klayout-tools==0.10.0" klt signoff --attest 2 \
     --check manifests/item2-attestation.json
 ```
 
-Item 1 is cited from `item1-attestation-9.json`, generated from
-`item1-inventory-9.json` (RTL generator, parameter file, generated RTL,
-streaming wrapper, two synthesis requests, and the two derived gate-level
-netlists with their freshness checks: the timing-unconstrained pair, and
-since issue #165 the clock-constrained pair beside it). The superseded files
+Item 1 is cited from `item1-attestation-10.json`, generated from
+`item1-inventory-10.json` (RTL generator, parameter file, generated RTL,
+streaming wrapper, two synthesis requests, and the two gate-level netlists
+derived from that RTL with their freshness checks: the timing-unconstrained
+`netlist/fft256_stream.en32.sky130_fd_sc_hd.v` and the clock-constrained
+`netlist/fft256_stream.en32.clk20ns.sky130_fd_sc_hd.v`). It supersedes the
+`-9` pair because issue #374 changed the generator and the generated RTL; the
+two netlists `-9` inventoried are mapped from the RTL before that change (see
+"Which RTL each record describes" below). The superseded files
 are recorded evidence and stay unchanged. Item 1 attests under
 `klayout-tools==0.9.0` (see the pin note in "Regenerate"): its netlist
 freshness check needs `klt synthesize --netlist --skip-deck`, which the
@@ -223,11 +229,11 @@ both netlists `drifted` (klayout-tools#9738):
 
 ```console
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-9.json \
-    -o manifests/item1-attestation-9.json
+    --inventory manifests/item1-inventory-10.json \
+    -o manifests/item1-attestation-10.json
 uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
-    --inventory manifests/item1-inventory-9.json \
-    --check manifests/item1-attestation-9.json
+    --inventory manifests/item1-inventory-10.json \
+    --check manifests/item1-attestation-10.json
 ```
 
 Item 9 is cited from `item9-attestation-19.json`, generated from
@@ -257,3 +263,58 @@ uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
     --inventory manifests/item9-inventory-19.json \
     --check manifests/item9-attestation-19.json
 ```
+
+## Which RTL each record describes
+
+Issue #374 changed the generated RTL (`rtl/README.md`, "Enable
+distribution"). Nothing was re-routed for it, so the committed evidence now
+describes two designs with the same ports, function and latency. **The
+physical evidence describes the earlier one.** No record was rewritten to
+look current; each successor is a new file.
+
+**Current RTL** (`rtl/generated` as committed, with `fft_enreg.v`):
+
+| record | what it binds |
+|---|---|
+| item 1, `item1-attestation-10.json` | generator, parameter file, generated RTL, wrapper, both synthesis requests and the two `en32` netlists; each netlist's `klt synthesize --check` reads `match` |
+| `netlist/fft256_stream.en32.sky130_fd_sc_hd.v`, `synth/fft256.en32.synth.report.json` | mapping without a clock target, SHA-256 `964f1773…` |
+| `netlist/fft256_stream.en32.clk20ns.sky130_fd_sc_hd.v`, `synth/fft256.en32.clk20ns.synth.report.json` | mapping to the 20 ns clock, SHA-256 `b24bd38d…` |
+| `timing/README.md`, "Enable distribution in the generated core" | fanout count and pre-route class slacks of those two netlists, beside the control |
+| item 10, the pair named under "Regenerate" | the hygiene files; its checks (lint, `fft-bench`, `gen-exact` and their negative controls) ran on the current RTL when it was generated |
+| `verification/reports/fv-rtl.report.json`, `fv-negctl.report.json` | `klt functional-verification` RTL leg and its negative control, re-run on the current RTL |
+| `measurements/fft256-smoke.json`, third record | Icarus against the model on the current RTL: bit-exact, first valid output at 523 |
+
+**RTL before issue #374** (the tree at `505aad8`), unchanged files:
+
+| record | what it binds |
+|---|---|
+| `netlist/fft256_stream.sky130_fd_sc_hd.v` (`5a441dc7…`), `synth/fft256.synth.report.json` | the earlier mapping without a clock target: **the input of the committed route** |
+| `netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v` (`e667b574…`), `synth/fft256.clk20ns.synth.report.json`, `synth/fft256.clk20ns.synth.ys` | the earlier 20 ns mapping |
+| `timing/fft256*.sta.*` and every `timing/README.md` section before the last | STA, probes and trials of netlists mapped from the earlier generator's output |
+| `layout/pnr_request.json`, `layout/out/` (response, stream, as-built netlist), `layout/postroute/` | the route of `5a441dc7…`; `pnr_response.json` records that hash as its input |
+| `layout/trial/` | a trial route of the earlier generator's `pipeline=4` output; no manifest cites it |
+| items 2, 3, 4 and 11 (`item2-attestation.json`, `layout/drc-report.json`, the LVS and ERC reports) | the routed stream `d886470a…`, which is that route's output |
+| `verification/fv_gatelevel.request.json` (#159, not yet run) | names `netlist/fft256_stream.sky130_fd_sc_hd.v` |
+| `spec/fft-rows.json` Storage row; `measurements/fft-characterization.md` rows citing `synth/fft256.synth.report.json`, `synth/fft256.clk20ns.synth.report.json` or the post-route reports | the earlier mappings and their route |
+| `item1-attestation-9.json` and earlier | the earlier sources and netlists |
+
+**Item 9** (`item9-attestation-19.json`) binds the bench files, not an RTL.
+They are unchanged and its hashes still match; the outcome it records is from
+before issue #374. The same `fft-bench` and `fft-bench-negctl` targets are
+what item 10's current run and `rtl-ci.yml` execute on the current RTL.
+
+Items 2, 3, 4 and 11 still grade `met`: each is bound to the stream's hash,
+and the stream is unchanged. They are evidence about the routed design, which
+is the earlier RTL; nothing in the record ties the stream to item 1's
+sources. The two netlists are therefore not interchangeable: a route of the
+current RTL starts from an `en32` netlist and needs its own DRC, LVS, ERC and
+post-route records, and #159's gate-level request should name the netlist it
+means to simulate. Neither is part of issue #374.
+
+The earlier reports' `klt synthesize --check` against the current tree reads
+`drifted` (exit 3) on `provenance.input.content_hash`, the hash of the RTL
+sources, which changed; its `netlist_sha256` comparison still matches each
+file. The Storage row's claim (flop
+storage, no macro) is checked on all four reports in CI
+(`verification/test_fft256_no_macros.py`): each has 26,047 flops and no
+macro.

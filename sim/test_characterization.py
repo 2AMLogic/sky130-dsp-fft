@@ -174,7 +174,7 @@ class CharacterizationTests(unittest.TestCase):
         md = ch.render_markdown(ROOT)
 
         selected_model = [e for e in report.model_entries if e.config == SELECTED_256]
-        self.assertEqual(len(selected_model), 4)
+        self.assertEqual(len(selected_model), 5)
         cand_entry = next(
             e
             for e in selected_model
@@ -194,14 +194,21 @@ class CharacterizationTests(unittest.TestCase):
             for e in selected_model
             if e.source_path == "measurements/fft256-smoke.json"
         ]
-        self.assertEqual(len(smoke_entries), 2)
+        self.assertEqual(len(smoke_entries), 3)
         for entry in smoke_entries:
             self.assertEqual(entry.corner, "N/A")
             self.assertEqual(entry.worst_sqnr.value, 65.65)
-            self.assertEqual(
-                entry.recorded_param_sha256,
-                "0016f2bd85c2a7910db3af813e48efba2f082d7d1880d53242d96fc65f1273d8",
-            )
+        # the third record is the smoke run of the RTL generated after issue
+        # #374, under the parameter file as it is committed today
+        self.assertEqual(
+            [entry.recorded_param_sha256 for entry in smoke_entries],
+            ["0016f2bd85c2a7910db3af813e48efba2f082d7d1880d53242d96fc65f1273d8"] * 2
+            + ["4dc73c1bb9612048801f39a8289993f5d9561307614a5eeaeb0b62cde2e4f856"],
+        )
+        self.assertEqual(
+            smoke_entries[2].recorded_param_sha256,
+            hashlib.sha256((ROOT / "rtl/params/fft256.params").read_bytes()).hexdigest(),
+        )
 
         sweep_entries = [
             e

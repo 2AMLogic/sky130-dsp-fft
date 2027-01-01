@@ -156,7 +156,12 @@ python3 timing/enable_fanout.py <netlist> --bound 32
 
 What does not change: the port list, the top module, `fft_reorder`,
 `fft_rnd` and `fft_twrom` (byte for byte), the wrapper, the arithmetic and
-the latency. `en` still feeds the reorder buffer's write decode and the top's
+the latency. The tree is combinational and restores the enable's polarity,
+so every register still loads on exactly the clocks where `en` is high: the
+handshake equations below, the behavior under input gaps, output stalls and
+mid-frame reset, the frame markers and the first valid output (523 accepted
+inputs at `pipeline=1`) are what they were. No spec row changes, so there is
+no decision record. `en` still feeds the reorder buffer's write decode and the top's
 counter and output register directly, 8 pins after mapping. A core without a
 stall port (`stall=0`) has no enable net: it emits no `fft_enreg.v` and its
 text is byte for byte what it was. At `pipeline=0` the multiplier has no

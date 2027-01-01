@@ -56,6 +56,12 @@ Evidenced on `main`:
   with 16-corner pre-route STA in [`timing/`](timing/README.md). The 50 MHz
   target is missed at every signoff corner on both; the binding corner is
   `ss_100C_1v60` at −427.975 ns worst setup slack, on the shared enable net.
+  Those two netlists are mapped from the RTL before #374. That issue put the
+  enable behind a bounded inverter tree in the generated core; the successor
+  netlists (61085 cells, 1079671.7408 and 1075572.8096 µm²) have no enable
+  driver above 32 pins and a positive pre-route `enable` class at all three
+  signoff corners, and still miss 50 MHz on reorder write data and datapath
+  at `ss_100C_1v60`. No STA report or route exists for them yet.
 - **Layout, routed.** `layout/pnr_request.json`, `run.sh` and `verify.sh`
   (PR #281) routed the netlist on 2026-12-27 as one Spot batch `heavy` job
   (`klt-par-2b12740c307d`, 3,011 s of the profile's 7,200 s, 16 OpenROAD
@@ -135,7 +141,15 @@ item in front is held on compute, not on design. It is the whole of "now".
   that is not a slack claim. Next for these two classes is a proof that
   completes (klayout-tools#11118), which favours waiting on tool repair over
   splitting the enable in the generator. The `datapath` misses are a separate
-  problem that repair does not touch.
+  problem that repair does not touch. **Since #374 the generator splits the
+  enable itself** (an inverter tree with at most 32 pins per net, default
+  design, no behavior change): pre-route worst `enable`-class slack at
+  `ss_100C_1v60` is +6.605 ns on the 20 ns mapping, from −427.967 ns, so that
+  class no longer waits on repair. The reorder write data is unchanged at
+  −13.810 ns and still does; `datapath` is −17.963 ns, from −17.532 ns
+  ([`timing/README.md`](timing/README.md#enable-distribution-in-the-generated-core-issue-374)).
+  Measured on the default parameter file only; the opt-in `pipeline` settings
+  above were not mapped again.
 - **FIR model and RTL** (after a ruling on decision
   [0005](spec/decisions/0005-fir-source.md), status Proposed): bit-accurate
   FIR model, then RTL and a cocotb coefficient-load test, per the spec's FIR
@@ -192,11 +206,11 @@ item in front is held on compute, not on design. It is the whole of "now".
 2. #17 routes the `pipeline=1` netlist, which misses 50 MHz pre-route at
    every signoff corner. Should the routed configuration stay `pipeline=1`,
    or move to `pipeline=3` (opt-in today) before the route is spent?
-3. The enable net is the binding timing miss. The tool gap recorded for it
-   (klayout-tools#9737) is closed, and klt 0.10.9's opt-in
-   `preplacement_repair` stage was tried (#320): its export is unproven
-   (klayout-tools#11118). Should the timing work wait for a proof that
-   completes, or should the generator or wrapper split the enable itself?
+3. The enable net was the binding timing miss, and #374 split it in the
+   generator. The reorder write data (−13.810 ns pre-route at `ss_100C_1v60`)
+   is the same kind of net and still waits on `preplacement_repair`, whose
+   export is unproven (klayout-tools#11118). Should it wait for a proof that
+   completes, or be split in the generator the same way?
 4. #159 needs one simulation of about two hours. Does the operator run it,
    or is a longer-running lane the intended path? #17 is not part of this
    question: its executor is already selected (the Spot batch `heavy` image),

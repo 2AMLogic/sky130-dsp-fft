@@ -13,7 +13,7 @@
       "name": "both_stalls_random",
       "status": "failed",
       "sim_time_ns": 31020.0,
-      "real_time_s": 0.651,
+      "real_time_s": 2.484,
       "error_type": "AssertionError",
       "error_message": "stream output differs from bit-accurate model (random50, in random, out random): 1 of 1024 samples differ; first at index 1000 (frame 3, bin 232): dut=(380,-20) model=(364,-20)"
     }
