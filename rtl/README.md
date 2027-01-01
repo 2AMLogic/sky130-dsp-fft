@@ -48,7 +48,7 @@ This schema is the contract with the model (#31); keep key names stable.
 | `rounding` | `convergent`, `truncate` | final reduction (multiplier reductions are always convergent; `truncate` is floor) |
 | `output_order` | `natural`, `bitrev` | `natural` adds a ping-pong reorder buffer (2·size words) |
 | `pipeline` | 0, 1, 2, 3, 4 | 0 omits butterfly and multiplier output registers. At 1, 2 and 3 each butterfly takes one register clock and each twiddle multiplier takes 1, 3 and 4 enabled clocks, respectively. Setting 3 splits each product accumulation across two clocks. Setting 4 is setting 3 with each butterfly's `phase` and `half` controls registered, at the same latency. |
-| `stall` | 0, 1 | `en` port gating every register |
+| `stall` | 0, 1 | `en` port gating every register. With the port, the stage and multiplier registers take `en` through the enable distribution below |
 
 `stage_widths` and `twiddle_width` in `params/fft256.params` are **placeholders**
 until the model study (#31) selects them. The generator makes no accuracy,
@@ -114,13 +114,59 @@ decode of count 0, so a register equals the decode it replaces on every clock,
 and no sample moves: latency is that of `pipeline=3`. The stage, multiplier,
 reorder and rounding modules are those of `pipeline=3`; only the top differs.
 A stage-input register for the multiplier 5 to stage 6 path was measured and
-not adopted (`timing/README.md`). Settings 0 to 3 emit byte for byte what they
-did at `c892f98`, which `gen-unit` checks against recorded hashes.
+not adopted (`timing/README.md`). `gen-unit` checks the emission of every
+setting, file by file, against recorded hashes; the section below says which
+files issue #374 changed.
 
 `make -C verification gen-exact` covers both output orders, both multiplier
 schedules and directed near-limit and rounding-tie inputs.
 `make -C verification fft-bench` checks the four natural-order latencies
 above and frame markers through back-pressure and reset.
+
+## Enable distribution (issue #374)
+
+With a stall port (`stall=1`) one `en` net used to drive the enable pin of
+every stage and multiplier flop: 9,612 pins in the 256-point core, on the
+worst setup path at every signoff corner. The generator now emits
+`fft_enreg.v` and places those registers behind it:
+
+- `fft_eninv` is one inverter in a module of its own, marked
+  `keep_hierarchy`.
+- `fft_enreg` is an enabled register. It takes the enable inverted, and each
+  group of at most 32 of its flops inverts it again for itself.
+- `fft_sdf_stage` inverts `en` once for every 32 register groups of its
+  delay lines and output registers. `fft_cmul` inverts it once; its registers
+  are at most 22 groups.
+
+`en` therefore reaches each of these flops through two inverters, and no net
+of the tree drives more than 32 pins: a branch inverter feeds up to 32 group
+inverters and a group inverter up to 32 flops. The 256-point core has 18
+branch inverters and 312 group inverters. `GROUP` in `gen/emit.py` is the 32.
+
+The inverters are module instances because Yosys maps each module on its
+own. Written as logic inside one module, two inverters in series reduce to
+the net they replace. `keep_hierarchy` holds the module boundary if a flow
+flattens before it optimizes, and `keep` on each instance stops cell sharing.
+A flow that honours neither can still merge the tree, so the bound is checked
+on the mapped netlist rather than assumed:
+
+```sh
+python3 timing/enable_fanout.py <netlist> --bound 32
+```
+
+What does not change: the port list, the top module, `fft_reorder`,
+`fft_rnd` and `fft_twrom` (byte for byte), the wrapper, the arithmetic and
+the latency. `en` still feeds the reorder buffer's write decode and the top's
+counter and output register directly, 8 pins after mapping. A core without a
+stall port (`stall=0`) has no enable net: it emits no `fft_enreg.v` and its
+text is byte for byte what it was. At `pipeline=0` the multiplier has no
+register in use and keeps its text. `gen-unit` simulates both register texts
+against each other.
+
+Only the default parameter file was mapped for this change
+(`timing/README.md` has the counts, the cost and the slack). The opt-in
+`pipeline` settings use the same modules and were not mapped again, so their
+numbers in `timing/README.md` describe the emission before it.
 
 ## Streaming wrapper and netlist
 
@@ -133,38 +179,41 @@ frame leaves the pipeline only while more input is accepted. The register-bus
 wrapper is not here (tied to FIR coefficient load). Checks:
 `make -C verification lint-wrapper fft-bench fft-bench-negctl`.
 
-The committed gate-level netlist `netlist/fft256_stream.sky130_fd_sc_hd.v` is
-the output of `klt synthesize` on `synth/fft256.synth.json` (top
-`fft256_stream`, `sky130_fd_sc_hd`, liberty corner `tt_025C_1v80`, no clock
-target). Regenerate it, and the report that records its hashes, with:
+Two gate-level netlists of the current RTL are committed, both from
+`klt synthesize` under klayout-tools 0.9.0 (top `fft256_stream`,
+`sky130_fd_sc_hd`, liberty corner `tt_025C_1v80`, flops only, no SRAM
+macros):
+
+| Request | Clock target | Report | Netlist |
+|---|---|---|---|
+| `synth/fft256.synth.json` | none | `synth/fft256.en32.synth.report.json` | `netlist/fft256_stream.en32.sky130_fd_sc_hd.v` |
+| `synth/fft256.clk20ns.synth.json` | 20 ns | `synth/fft256.en32.clk20ns.synth.report.json` | `netlist/fft256_stream.en32.clk20ns.sky130_fd_sc_hd.v` |
+
+Regenerate a pair, and check it, with (the second pair likewise):
 
 ```sh
-klt synthesize synth/fft256.synth.json --format json > synth/fft256.synth.report.json
-cp synth/.klt/synthesize/<run_id>/fft256_stream_synth.v netlist/fft256_stream.sky130_fd_sc_hd.v
-# freshness: cheap (hashes only) or full re-run (Yosys + PDK, about 2 minutes)
-klt synthesize synth/fft256.synth.json --check synth/fft256.synth.report.json --netlist netlist/fft256_stream.sky130_fd_sc_hd.v --skip-deck
-klt synthesize synth/fft256.synth.json --check synth/fft256.synth.report.json --rerun --netlist netlist/fft256_stream.sky130_fd_sc_hd.v
+uvx --from "klayout-tools==0.9.0" klt synthesize synth/fft256.synth.json --format json > synth/fft256.en32.synth.report.json
+cp synth/.klt/synthesize/<run_id>/fft256_stream_synth.v netlist/fft256_stream.en32.sky130_fd_sc_hd.v
+# freshness: cheap (hashes only) or full re-run (Yosys + PDK)
+uvx --from "klayout-tools==0.9.0" klt synthesize synth/fft256.synth.json --check synth/fft256.en32.synth.report.json --netlist netlist/fft256_stream.en32.sky130_fd_sc_hd.v --skip-deck
+uvx --from "klayout-tools==0.9.0" klt synthesize synth/fft256.synth.json --check synth/fft256.en32.synth.report.json --rerun --netlist netlist/fft256_stream.en32.sky130_fd_sc_hd.v
 ```
 
-Flops only, no SRAM macros. The netlist freshness check needs a `klt` whose
-`synthesize` has `--check` and `--skip-deck` (newer than the 0.8.0 pin used by
-`signoff.yml`), so item 1 is re-attested locally, not in CI.
+klt 0.9.0 stops Yosys after 300 s and has no option to raise that; on a
+loaded host the run can hit it and has to be repeated. The cheap check
+compares `provenance.input.content_hash`, whose value changed after 0.10.0 on
+klayout-tools main (klayout-tools#9738), so check the pairs with 0.9.0 to
+0.10.0. Item 1 is re-attested locally, not in CI.
 
-The clock-constrained netlist `netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v`
-is the output of `klt synthesize` on `synth/fft256.clk20ns.synth.json`, the
-same request with `constraints.clock_period_ns: 20` (issue #165; what the
-target did is in `timing/README.md`). It sits beside the unconstrained pair,
-which layout, gate-level functional verification and the Storage row's
-evidence still cite. Same recipe, written under klayout-tools 0.9.0:
-
-```sh
-uvx --from "klayout-tools==0.9.0" klt synthesize synth/fft256.clk20ns.synth.json --format json > synth/fft256.clk20ns.synth.report.json
-cp synth/.klt/synthesize/<run_id>/fft256_stream_synth.v netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v
-uvx --from "klayout-tools==0.9.0" klt synthesize synth/fft256.clk20ns.synth.json --check synth/fft256.clk20ns.synth.report.json --netlist netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v --skip-deck
-```
-
-The unconstrained netlist above was written by a development build
-(`0.8.1.dev1315`); 0.9.0 reproduces it byte for byte. The cheap check compares
-`provenance.input.content_hash`, whose value changed after 0.10.0 on
-klayout-tools main (klayout-tools#9738), so check both pairs with 0.9.0 to
-0.10.0.
+**The two earlier pairs describe the RTL before issue #374** and are kept
+unchanged: `netlist/fft256_stream.sky130_fd_sc_hd.v` with
+`synth/fft256.synth.report.json` (no clock target; written by a development
+build, `0.8.1.dev1315`, and reproduced byte for byte by 0.9.0), and
+`netlist/fft256_stream.clk20ns.sky130_fd_sc_hd.v` with
+`synth/fft256.clk20ns.synth.report.json` and its mapping script
+`synth/fft256.clk20ns.synth.ys` (issue #165). Their reports record the hashes
+of the sources they were mapped from, so `--check` against the current tree
+reads them as drifted, by design. The first of them is still the input of the
+committed route, and so of the layout, LVS, ERC and gate-level
+functional-verification requests; `manifests/README.md` lists what describes
+which RTL.

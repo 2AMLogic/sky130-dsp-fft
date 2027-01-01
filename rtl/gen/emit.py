@@ -31,6 +31,44 @@ module fft_rnd #(parameter W = 8, parameter S = 0, parameter CONV = 1) (
 endmodule
 """
 
+# Enable distribution (issue #374), emitted when the core has a stall port.
+# GROUP is the largest number of pins any net of it drives: flops behind one
+# leaf inverter, leaf inverters behind one branch inverter.
+GROUP = 32
+
+_ENREG = """\
+// Enable distribution (issue #374). A stall net reaches the flops it gates
+// through two levels of inverters, so that no net carries it to more than
+// %(g)d pins: a module inverts its `en` input once for every %(g)d register
+// groups (the branch nets, en_n), and each group of at most %(g)d flops
+// inverts its branch again. Each inverter is a module instance and is mapped
+// on its own; written as plain logic in one module, the two levels would
+// reduce to the single net they replace. keep_hierarchy holds that boundary
+// under a flattening flow and keep holds each instance against cell sharing.
+(* keep_hierarchy *)
+module fft_eninv (input a, output y);
+  assign y = ~a;
+endmodule
+
+// N-bit register loaded while the enable is high. Group g (%(g)d flops, fewer
+// in the last) takes its enable from branch (BASE + g) / %(g)d of en_n.
+module fft_enreg #(parameter N = %(g)d, parameter NB = 1, parameter BASE = 0) (
+    input clk, input [NB-1:0] en_n,
+    input [N-1:0] d, output reg [N-1:0] q
+);
+  genvar g;
+  generate
+    for (g = 0; g < (N + %(g1)d) / %(g)d; g = g + 1) begin : g_grp
+      localparam LO = %(g)d * g;
+      localparam HI = (LO + %(g)d < N) ? LO + %(g1)d : N - 1;
+      wire e;
+      (* keep *) fft_eninv u_inv (.a(en_n[(BASE + g) / %(g)d]), .y(e));
+      always @(posedge clk) if (e) q[HI:LO] <= d[HI:LO];
+    end
+  endgenerate
+endmodule
+""" % {"g": GROUP, "g1": GROUP - 1}
+
 # The interface and timing text shared by both stage templates (issue #254):
 # header and ports, the delay line, and the shift-register and
 # output-register tail. The templates differ only in the butterfly between
@@ -81,6 +119,58 @@ _STAGE_TAIL = """\
 endmodule
 """
 
+# The same tail behind the enable distribution: the delay lines and the
+# output registers are fft_enreg instances on the module's branch nets. The
+# delay lines take the first 2*GS register groups and the output registers
+# the rest, so a branch never carries more than GROUP groups.
+_STAGE_TAIL_TREE = """\
+  // Enable distribution (fft_enreg.v): `en` drives the NB branch inverters
+  // and nothing else in this module.
+  localparam GS = (D*W + %(g1)d) / %(g)d;
+  localparam GO = (PIPE != 0) ? (W + %(g1)d) / %(g)d : 0;
+  localparam NB = (2*GS + 2*GO + %(g1)d) / %(g)d;
+  wire [NB-1:0] en_n;
+  genvar b;
+  generate
+    for (b = 0; b < NB; b = b + 1) begin : g_enb
+      (* keep *) fft_eninv u_inv (.a(en), .y(en_n[b]));
+    end
+  endgenerate
+
+  wire [D*W-1:0] sr_re_d;
+  wire [D*W-1:0] sr_im_d;
+  generate
+    if (D == 1) begin : g_d1
+      assign sr_re_d = fr;
+      assign sr_im_d = fi;
+    end else begin : g_dn
+      assign sr_re_d = {sr_re[(D-1)*W-1:0], fr};
+      assign sr_im_d = {sr_im[(D-1)*W-1:0], fi};
+    end
+  endgenerate
+  fft_enreg #(.N(D*W), .NB(NB), .BASE(0)) u_sr_re (
+      .clk(clk), .en_n(en_n), .d(sr_re_d), .q(sr_re));
+  fft_enreg #(.N(D*W), .NB(NB), .BASE(GS)) u_sr_im (
+      .clk(clk), .en_n(en_n), .d(sr_im_d), .q(sr_im));
+
+  generate
+    if (PIPE != 0) begin : g_oreg
+      wire [W-1:0] o_re;
+      wire [W-1:0] o_im;
+      fft_enreg #(.N(W), .NB(NB), .BASE(2*GS)) u_o_re (
+          .clk(clk), .en_n(en_n), .d(%%(r)s), .q(o_re));
+      fft_enreg #(.N(W), .NB(NB), .BASE(2*GS + GO)) u_o_im (
+          .clk(clk), .en_n(en_n), .d(%%(i)s), .q(o_im));
+      assign out_re = o_re;
+      assign out_im = o_im;
+    end else begin : g_comb
+      assign out_re = %%(r)s;
+      assign out_im = %%(i)s;
+    end
+  endgenerate
+endmodule
+""" % {"g": GROUP, "g1": GROUP - 1}
+
 _STAGE = _STAGE_HEAD + """\
   wire signed [W-1:0] xr = in_re;
   wire signed [W-1:0] xi = in_im;
@@ -88,14 +178,14 @@ _STAGE = _STAGE_HEAD + """\
   wire signed [W-1:0] ur = do_rot ? xi : xr;
   wire signed [W-1:0] ui = do_rot ? -xr : xi;
 
-""" + _STAGE_DELAY + """\
+""" + "%(delay)s" + """\
 
   wire signed [W-1:0] fr = phase ? (yr - ur) : ur;
   wire signed [W-1:0] fi = phase ? (yi - ui) : ui;
   wire signed [W-1:0] br = phase ? (yr + ur) : yr;
   wire signed [W-1:0] bi = phase ? (yi + ui) : yi;
 
-""" + (_STAGE_TAIL % {"r": "br", "i": "bi"})
+""" + "%(tail)s"
 
 _STAGE_RED = _STAGE_HEAD + """\
   // Mid-pipeline width reduction (model _reduce, issue #162): the butterfly
@@ -113,7 +203,7 @@ _STAGE_RED = _STAGE_HEAD + """\
   wire signed [WW-1:0] ur = do_rot ? xi : xr;
   wire signed [WW-1:0] ui = do_rot ? -xr : xi;
 
-""" + _STAGE_DELAY + """\
+""" + "%(delay)s" + """\
   wire signed [WW-1:0] vr = yr;
   wire signed [WW-1:0] vi = yi;
 
@@ -148,7 +238,17 @@ _STAGE_RED = _STAGE_HEAD + """\
     end
   endgenerate
 
-""" + (_STAGE_TAIL % {"r": "qr", "i": "qi"})
+""" + "%(tail)s"
+
+
+def _stage_module(red, tree):
+    """fft_sdf_stage: the reducing butterfly (`red`) or the plain one, with
+    its registers written in the module (`tree` false, the text of a core
+    without a stall port) or placed behind the enable distribution."""
+    result = {"r": "qr", "i": "qi"} if red else {"r": "br", "i": "bi"}
+    return (_STAGE_RED if red else _STAGE) % {
+        "delay": _STAGE_DELAY.replace("  reg ", "  wire ") if tree else _STAGE_DELAY,
+        "tail": (_STAGE_TAIL_TREE if tree else _STAGE_TAIL) % result}
 
 # The complex product's two schedules (issue #197): the operand pre-adders,
 # the products as (name, expression) pairs written over the operands a_re,
@@ -185,9 +285,36 @@ _CMUL_OPERANDS = """\
 """
 
 
-def _accumulator(component, lhs, op, rhs, split):
+def _bits(width):
+    """The bit count of a declared range: "[PW-1:0]" -> "PW", "[W:0]" -> "W + 1"."""
+    high = width.strip()[1:-len(":0]")]
+    return high[:-2] if high.endswith("-1") else high + " + 1"
+
+
+def _enreg(indent, width, name, expr, signed=True):
+    """One register behind the enable distribution (issue #374): `name` is
+    the output of an fft_enreg on the module's branch net en_n. Its input is
+    a wire of the register's declared width and signedness, so `expr` is
+    evaluated exactly as the nonblocking assignment it replaces."""
+    kind = "wire signed " if signed else "wire "
+    return (f"{indent}{kind}{width} {name}_d = {expr};\n"
+            f"{indent}{kind}{width} {name};\n"
+            f"{indent}fft_enreg #(.N({_bits(width)})) u_{name} (\n"
+            f"{indent}    .clk(clk), .en_n(en_n), .d({name}_d), .q({name}));\n")
+
+
+def _accumulator(component, lhs, op, rhs, split, tree=False):
     if not split:
         return f"      assign acc_{component} = {lhs} {op} {rhs};\n"
+    if tree:
+        return (_enreg("      ", "[LO:0]", f"low_{component}",
+                       f"{{1'b0, {lhs}[LO-1:0]}} {op} {{1'b0, {rhs}[LO-1:0]}}", signed=False)
+                + _enreg("      ", "[PW-LO-1:0]", f"high_{component}",
+                         f"{lhs}[PW-1:LO] {op} {rhs}[PW-1:LO]", signed=False)
+                + f"""\
+      wire [PW-LO-1:0] upper_{component} = high_{component} {op} low_{component}[LO];
+      assign acc_{component} = {{upper_{component}, low_{component}[LO-1:0]}};
+""")
     # The extra low bit is a carry for addition and a borrow for subtraction.
     # Recombining the halves modulo 2**PW keeps signed products bit-exact.
     return f"""\
@@ -202,10 +329,13 @@ def _accumulator(component, lhs, op, rhs, split):
 """
 
 
-def _cmul_signals(signals, operands, registered):
+def _cmul_signals(signals, operands, registered, tree=False):
     """Emit one group of combinational signals or one enabled register stage."""
     if not signals:
         return ""
+    if registered and tree:
+        return "".join(_enreg("      ", width, name, expr.format(**operands))
+                       for width, name, expr in signals)
     if not registered:
         return "".join(f"      wire signed {width} {name} = {expr.format(**operands)};\n"
                        for width, name, expr in signals)
@@ -216,7 +346,7 @@ def _cmul_signals(signals, operands, registered):
             + "      end\n")
 
 
-def _cmul_core(pipeline):
+def _cmul_core(pipeline, tree=False):
     """The arithmetic core shared by every complex-multiplier text (issue
     #197): both schedules feeding the accumulators into the rounders, so an
     arithmetic fix lands here once for every schedule. The products are
@@ -230,14 +360,20 @@ def _cmul_core(pipeline):
         # At 3, sample the pre-adds alongside the unmodified operands so
         # the multiplier has a full clock for its product.
         split = pipeline >= 3
-        text = _cmul_signals(pre, _OPERANDS if split else operands, split)
+        text = _cmul_signals(pre, _OPERANDS if split else operands, split, tree)
         text += _cmul_signals([("[PW-1:0]", name, expr) for name, expr in products],
-                              operands, registered)
-        return text + "".join(_accumulator(component, *expr, split=split)
+                              operands, registered, tree)
+        return text + "".join(_accumulator(component, *expr, split=split, tree=tree)
                               for component, expr in zip(("re", "im"), acc))
 
     split_width = "  localparam LO = PW / 2;\n" if pipeline >= 3 else ""
-    return (_CMUL_OPERANDS if registered else "") + split_width + """\
+    operand_stage = ""
+    if registered:
+        operand_stage = _CMUL_OPERANDS if not tree else "".join(
+            _enreg("  ", width, name, source) for width, name, source in (
+                ("[W-1:0]", "ar", "a_re"), ("[W-1:0]", "ai", "a_im"),
+                ("[TW-1:0]", "wr", "w_re"), ("[TW-1:0]", "wi", "w_im")))
+    return (_CMUL_BRANCH if tree else "") + operand_stage + split_width + """\
   wire signed [PW-1:0] acc_re;
   wire signed [PW-1:0] acc_im;
   generate
@@ -271,6 +407,47 @@ _CMUL_RED_COMMENT = """\
 // from the model on ties.
 """
 
+# The multiplier's branch of the enable distribution. Its registers are at
+# most 22 groups (3mult at pipeline 3 or 4 with the widest legal operands,
+# W = 33 and TW = 24; a test counts them), so one branch net carries them all.
+_CMUL_BRANCH = """\
+  // Enable distribution (fft_enreg.v): `en` drives this one branch inverter;
+  // every register of the multiplier is an fft_enreg on en_n.
+  wire en_n;
+  (* keep *) fft_eninv u_enb (.a(en), .y(en_n));
+"""
+
+# The output register, written in the module (the text of a core without a
+# stall port, and of pipeline 0, where the register is unused) or behind the
+# enable distribution.
+_CMUL_OUT = """\
+  reg signed [%(out)s-1:0] o_re;
+  reg signed [%(out)s-1:0] o_im;
+  always @(posedge clk) if (en) begin
+    o_re <= r_re[%(out)s-1:0];
+    o_im <= r_im[%(out)s-1:0];
+  end
+  assign p_re = (PIPE != 0) ? o_re : r_re[%(out)s-1:0];
+  assign p_im = (PIPE != 0) ? o_im : r_im[%(out)s-1:0];
+"""
+_CMUL_OUT_TREE = """\
+  generate
+    if (PIPE != 0) begin : g_oreg
+      wire [%(out)s-1:0] o_re;
+      wire [%(out)s-1:0] o_im;
+      fft_enreg #(.N(%(out)s)) u_o_re (
+          .clk(clk), .en_n(en_n), .d(r_re[%(out)s-1:0]), .q(o_re));
+      fft_enreg #(.N(%(out)s)) u_o_im (
+          .clk(clk), .en_n(en_n), .d(r_im[%(out)s-1:0]), .q(o_im));
+      assign p_re = o_re;
+      assign p_im = o_im;
+    end else begin : g_comb
+      assign p_re = r_re[%(out)s-1:0];
+      assign p_im = r_im[%(out)s-1:0];
+    end
+  endgenerate
+"""
+
 # The module around the core; the templates differ only in `comment` and
 # the substitutions (parameter list, output width, shift S), so a port or
 # output-register fix lands here once for every multiplier text. `gap` is
@@ -287,21 +464,16 @@ module fft_cmul #(
   localparam PW = W + TW + 2;
   localparam S = %(s)s;
 %(core)s\
-  reg signed [%(out)s-1:0] o_re;
-  reg signed [%(out)s-1:0] o_im;
-  always @(posedge clk) if (en) begin
-    o_re <= r_re[%(out)s-1:0];
-    o_im <= r_im[%(out)s-1:0];
-  end
-  assign p_re = (PIPE != 0) ? o_re : r_re[%(out)s-1:0];
-  assign p_im = (PIPE != 0) ? o_im : r_im[%(out)s-1:0];
+%(register)s\
 endmodule
 """
 
 
-def _cmul_module(red, pipeline):
+def _cmul_module(red, pipeline, tree=False):
     """fft_cmul: the reduction-capable multiplier (`red`: parameter OW, the
-    combined rounding) or the plain one, with the selected register stages."""
+    combined rounding) or the plain one, with the selected register stages,
+    written in the module or (`tree`) behind the enable distribution."""
+    out = "OW" if red else "W"
     comment = _CMUL_COMMENT
     if pipeline == 2:
         comment += _CMUL_PIPE2_COMMENT
@@ -314,10 +486,11 @@ def _cmul_module(red, pipeline):
                   "MULT3 = 0, parameter PIPE = 0" if red else
                   "W = 18, parameter TW = 16, parameter MULT3 = 0, parameter "
                   "PIPE = 0",
-        "out": "OW" if red else "W",
+        "out": out,
         "gap": " " if not red else "",
         "s": "TW - 2 + W - OW" if red else "TW - 2",
-        "core": _cmul_core(pipeline)}
+        "core": _cmul_core(pipeline, tree),
+        "register": (_CMUL_OUT_TREE if tree else _CMUL_OUT) % {"out": out}}
 
 
 _REORDER = """\
@@ -577,12 +750,20 @@ def generate(p):
     # production parameter file) stays byte-identical to the legacy
     # emission, shared module text included.
     stage_red, cmul_wide = _reduction_kinds(p)
+    # The enable distribution (issue #374) is emitted when the core has a
+    # stall port. Without one (`stall=0`) `en` is the constant 1 and the
+    # register text stays byte-identical to the emission before that issue.
+    # At pipeline 0 the multiplier has no register in use, so it has nothing
+    # to distribute either.
+    tree = bool(p["stall"])
     files = {
         "fft%d.v" % n: _top(p, nb),
-        "fft_cmul.v": _cmul_module(cmul_wide, p["pipeline"]),
+        "fft_cmul.v": _cmul_module(cmul_wide, p["pipeline"], tree and p["pipeline"] > 0),
         "fft_rnd.v": _RND,
-        "fft_sdf_stage.v": _STAGE_RED if stage_red else _STAGE,
+        "fft_sdf_stage.v": _stage_module(stage_red, tree),
     }
+    if tree:
+        files["fft_enreg.v"] = _ENREG
     if n >= 16:
         files["fft_twrom.v"] = _twrom(p, nb)
     if p["output_order"] == "natural":

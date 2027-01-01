@@ -72,6 +72,22 @@ if {$::env(OPENROAD_FFT_PROBE_BLOCKS)} {
         }
     }
 }
+# Worst setup path through each named pin (PROBE_THROUGH), whatever class its
+# endpoint is in: the `enable` class above is every DE pin, so its worst path
+# need not be the one through the gate that forms `en`.
+foreach name $::env(OPENROAD_FFT_PROBE_THROUGH) {
+    set paths [find_timing_paths -path_delay max -through [get_pins $name] -group_path_count 1 -endpoint_path_count 1]
+    if {![llength $paths]} {
+        puts "PROBE_THROUGH\t$name\tno_path\t\t"
+        continue
+    }
+    puts "PROBE_THROUGH\t$name\t[describe [lindex $paths 0]]"
+    if {$detail} {
+        puts "PROBE_FULL_BEGIN\tthrough $name"
+        report_checks -path_delay max -through [get_pins $name] -fields {cap fanout slew} -format full_clock_expanded -digits 3 -group_path_count 1 -endpoint_path_count 1
+        puts "PROBE_FULL_END\tthrough $name"
+    }
+}
 puts "PROBE_CAP_BEGIN"
 report_check_types -max_capacitance -violators -format end
 puts "PROBE_CAP_END"

@@ -14,8 +14,8 @@ module fft_sdf_stage #(
   wire signed [W-1:0] ur = do_rot ? xi : xr;
   wire signed [W-1:0] ui = do_rot ? -xr : xi;
 
-  reg [D*W-1:0] sr_re;
-  reg [D*W-1:0] sr_im;
+  wire [D*W-1:0] sr_re;
+  wire [D*W-1:0] sr_im;
   wire signed [W-1:0] yr = sr_re[D*W-1 -: W];
   wire signed [W-1:0] yi = sr_im[D*W-1 -: W];
 
@@ -24,26 +24,48 @@ module fft_sdf_stage #(
   wire signed [W-1:0] br = phase ? (yr + ur) : yr;
   wire signed [W-1:0] bi = phase ? (yi + ui) : yi;
 
+  // Enable distribution (fft_enreg.v): `en` drives the NB branch inverters
+  // and nothing else in this module.
+  localparam GS = (D*W + 31) / 32;
+  localparam GO = (PIPE != 0) ? (W + 31) / 32 : 0;
+  localparam NB = (2*GS + 2*GO + 31) / 32;
+  wire [NB-1:0] en_n;
+  genvar b;
   generate
-    if (D == 1) begin : g_d1
-      always @(posedge clk) if (en) begin
-        sr_re <= fr;
-        sr_im <= fi;
-      end
-    end else begin : g_dn
-      always @(posedge clk) if (en) begin
-        sr_re <= {sr_re[(D-1)*W-1:0], fr};
-        sr_im <= {sr_im[(D-1)*W-1:0], fi};
-      end
+    for (b = 0; b < NB; b = b + 1) begin : g_enb
+      (* keep *) fft_eninv u_inv (.a(en), .y(en_n[b]));
     end
   endgenerate
 
-  reg signed [W-1:0] o_re;
-  reg signed [W-1:0] o_im;
-  always @(posedge clk) if (en) begin
-    o_re <= br;
-    o_im <= bi;
-  end
-  assign out_re = (PIPE != 0) ? o_re : br;
-  assign out_im = (PIPE != 0) ? o_im : bi;
+  wire [D*W-1:0] sr_re_d;
+  wire [D*W-1:0] sr_im_d;
+  generate
+    if (D == 1) begin : g_d1
+      assign sr_re_d = fr;
+      assign sr_im_d = fi;
+    end else begin : g_dn
+      assign sr_re_d = {sr_re[(D-1)*W-1:0], fr};
+      assign sr_im_d = {sr_im[(D-1)*W-1:0], fi};
+    end
+  endgenerate
+  fft_enreg #(.N(D*W), .NB(NB), .BASE(0)) u_sr_re (
+      .clk(clk), .en_n(en_n), .d(sr_re_d), .q(sr_re));
+  fft_enreg #(.N(D*W), .NB(NB), .BASE(GS)) u_sr_im (
+      .clk(clk), .en_n(en_n), .d(sr_im_d), .q(sr_im));
+
+  generate
+    if (PIPE != 0) begin : g_oreg
+      wire [W-1:0] o_re;
+      wire [W-1:0] o_im;
+      fft_enreg #(.N(W), .NB(NB), .BASE(2*GS)) u_o_re (
+          .clk(clk), .en_n(en_n), .d(br), .q(o_re));
+      fft_enreg #(.N(W), .NB(NB), .BASE(2*GS + GO)) u_o_im (
+          .clk(clk), .en_n(en_n), .d(bi), .q(o_im));
+      assign out_re = o_re;
+      assign out_im = o_im;
+    end else begin : g_comb
+      assign out_re = br;
+      assign out_im = bi;
+    end
+  endgenerate
 endmodule

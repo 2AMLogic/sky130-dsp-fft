@@ -11,6 +11,10 @@ module fft_cmul #(
 );
   localparam PW = W + TW + 2;
   localparam S = TW - 2;
+  // Enable distribution (fft_enreg.v): `en` drives this one branch inverter;
+  // every register of the multiplier is an fft_enreg on en_n.
+  wire en_n;
+  (* keep *) fft_eninv u_enb (.a(en), .y(en_n));
   wire signed [PW-1:0] acc_re;
   wire signed [PW-1:0] acc_im;
   generate
@@ -36,12 +40,19 @@ module fft_cmul #(
   wire signed [PW-S-1:0] r_im;
   fft_rnd #(.W(PW), .S(S), .CONV(1)) u_rr (.x(acc_re), .y(r_re));
   fft_rnd #(.W(PW), .S(S), .CONV(1)) u_ri (.x(acc_im), .y(r_im));
-  reg signed [W-1:0] o_re;
-  reg signed [W-1:0] o_im;
-  always @(posedge clk) if (en) begin
-    o_re <= r_re[W-1:0];
-    o_im <= r_im[W-1:0];
-  end
-  assign p_re = (PIPE != 0) ? o_re : r_re[W-1:0];
-  assign p_im = (PIPE != 0) ? o_im : r_im[W-1:0];
+  generate
+    if (PIPE != 0) begin : g_oreg
+      wire [W-1:0] o_re;
+      wire [W-1:0] o_im;
+      fft_enreg #(.N(W)) u_o_re (
+          .clk(clk), .en_n(en_n), .d(r_re[W-1:0]), .q(o_re));
+      fft_enreg #(.N(W)) u_o_im (
+          .clk(clk), .en_n(en_n), .d(r_im[W-1:0]), .q(o_im));
+      assign p_re = o_re;
+      assign p_im = o_im;
+    end else begin : g_comb
+      assign p_re = r_re[W-1:0];
+      assign p_im = r_im[W-1:0];
+    end
+  endgenerate
 endmodule
