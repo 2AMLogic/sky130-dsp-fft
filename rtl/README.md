@@ -138,10 +138,13 @@ worst setup path at every signoff corner. The generator now emits
   delay lines and output registers. `fft_cmul` inverts it once; its registers
   are at most 22 groups.
 
-`en` therefore reaches each of these flops through two inverters, and no net
-of the tree drives more than 32 pins: a branch inverter feeds up to 32 group
-inverters and a group inverter up to 32 flops. The 256-point core has 18
-branch inverters and 312 group inverters. `GROUP` in `gen/emit.py` is the 32.
+`en` reaches each of these flops through two inverters. `GROUP` in
+`gen/emit.py` limits each branch inverter to 32 group inverters and each
+group inverter to 32 flops. The load on the root `en` depends on the
+configuration. The default 256-point core has 18 branch inverters and 312
+group inverters. After mapping, the root drives 18 branch inputs and 8 other
+pins, also within the 32-pin bound. With `params/fft1024.params`, the
+elaborated core has 47 branch inputs on `en` alone.
 
 The inverters are module instances because Yosys maps each module on its
 own. Written as logic inside one module, two inverters in series reduce to

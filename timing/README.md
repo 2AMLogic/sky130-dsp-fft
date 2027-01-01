@@ -693,12 +693,12 @@ delays. A positive slack here is not a closure claim.
 ### The change
 
 With a stall port the generator places the stage and multiplier registers
-behind `fft_enreg.v`: `en` reaches each of those flops through a branch
-inverter and a group inverter, every inverter a kept module instance, with at
-most 32 pins on any net of the tree (`rtl/README.md`). The wrapper, the port
-list, the top module, the reorder buffer and the latency are unchanged.
-`rtl/params/fft256.params` is unchanged too; the default design has the tree
-because its parameter file has `stall=1`.
+behind `fft_enreg.v`. `en` reaches each of those flops through a branch
+inverter and a group inverter, each a kept module instance. Each inverter
+drives at most 32 pins. The root also meets that bound in the default
+FFT256 mapping (`rtl/README.md`). The wrapper, port list, top module,
+reorder buffer and latency are unchanged. The default design uses the
+tree because `rtl/params/fft256.params` already specifies `stall=1`.
 
 ### Mapping, before and after
 
@@ -750,16 +750,22 @@ committed baseline report; that mapping was not repeated here.
 python3 timing/enable_fanout.py <netlist> --bound 32
 ```
 
-The script flattens the netlist in Yosys against the pinned `tt_025C_1v80`
-Liberty (no optimization pass) and counts, for every **enable driver**, the
-cell input pins on its net across the whole hierarchy. A hierarchy port is
-never a sink. An enable driver is a cell output or top-level input that the
-stall inputs `in_valid` and `out_ready` reach through combinational cells and
-that reaches a `DE` pin through combinational cells: the two inputs, the gate
-that forms `en`, every inverter behind it and every write-decode gate it
-feeds. `--bound` exits 1 if a driver exceeds the bound or if the stall inputs
-miss a `DE` pin. `python3 -m unittest discover -s timing` tests the count on
-hand-built netlists.
+The script reads the netlist in Yosys against the pinned `tt_025C_1v80`
+Liberty. For measurement it clears `keep_hierarchy` on modules and instances
+and flattens the design, including whiteboxes, without optimizing. For each
+**enable driver** it counts the cell input pins on its net across the whole
+hierarchy. A hierarchy port is never a sink.
+
+An enable driver is a cell output or top-level input that the stall inputs
+`in_valid` and `out_ready` reach through combinational cells and that reaches
+a `DE` pin through combinational cells. This includes the two inputs, the gate
+that forms `en`, every inverter behind it and every write-decode gate it feeds.
+
+The checker counts `DE` pins from the library pinout, including tied, open
+and omitted connections. `--bound` exits 1 if a driver exceeds the bound, the
+stall inputs miss any `DE` pin, or there are no `DE` pins to measure.
+`python3 -m unittest discover -s timing` runs the regressions without a PDK.
+The flattening tests use Yosys when available.
 
 | | before (`e667b574…`) | after (`b24bd38d…`) |
 |---|---|---|
