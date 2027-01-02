@@ -45,11 +45,12 @@ print(json.dumps({"schema_version": 1, "status": "stored", "manifest": args.mani
 
 
 # Loaded by every python3 the flow starts. Each hook is a shell command run once:
+# $STUB_BEFORE_BUILD when the response has been checked and nothing is written yet,
 # $STUB_DURING_BUILD when the stream is about to be compressed or uploaded, and
 # $STUB_BEFORE_PUBLISH just before the rename that publishes $FFT256_PNR_OUT.
 SITE_HOOK = r"""
-import os, subprocess
-rename, run = os.rename, subprocess.run
+import os, subprocess, tempfile
+rename, run, mkdtemp = os.rename, subprocess.run, tempfile.mkdtemp
 def hook(name):
     command = os.environ.pop(name, None)
     if command:
@@ -62,7 +63,11 @@ def hooked_run(argv, *args, **kwargs):
     if argv[0] == "gzip" or argv[:3] == ["klt", "artifact", "put"]:
         hook("STUB_DURING_BUILD")
     return run(argv, *args, **kwargs)
-os.rename, subprocess.run = hooked_rename, hooked_run
+def hooked_mkdtemp(suffix=None, prefix=None, dir=None):
+    if ".collecting." in (prefix or ""):
+        hook("STUB_BEFORE_BUILD")
+    return mkdtemp(suffix, prefix, dir)
+os.rename, subprocess.run, tempfile.mkdtemp = hooked_rename, hooked_run, hooked_mkdtemp
 """
 
 
@@ -72,7 +77,8 @@ class RouteFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # Resolved, as the flow prints its paths: TMPDIR may be a symlink.
+        self.root = Path(tmp.name).resolve()
         self.layout = self.root / "layout"
         self.out = self.layout / "out"
         self.out.mkdir(parents=True)
@@ -109,11 +115,14 @@ test -s pnr_request.json
 run=.klt/place-and-route
 mkdir -p "$run"
 # The job routes what was uploaded at submission, whatever the stage holds later.
+# klt merges what it received into the run directory; $STUB_OMIT was not delivered.
 route() {
-    input=$run/uploaded.v
+    input=.klt/uploaded.v
     [ -f "$input" ] || input=netlist.v
-    cp "$input" "$run/fft256_stream.v"
-    if [ -n "${STUB_STREAM:-}" ]; then
+    [ "${STUB_OMIT:-}" = fft256_stream.v ] || cp "$input" "$run/fft256_stream.v"
+    if [ "${STUB_OMIT:-}" = fft256_stream.gds ]; then
+        :
+    elif [ -n "${STUB_STREAM:-}" ]; then
         cp "$STUB_STREAM" "$run/fft256_stream.gds"
     else
         echo stream > "$run/fft256_stream.gds"
@@ -126,7 +135,7 @@ route() {
 }
 case " $* " in
     *" --submit-only "*)
-        cp netlist.v "$run/uploaded.v"
+        cp netlist.v .klt/uploaded.v
         echo '{"job_id":"test-job"}' | tee "$run/par-submit.json" ;;
     *" --attach "*) route ;;
     *" place-and-route "*) route ;;
@@ -266,13 +275,19 @@ class RouteRunner(RouteFixture):
         run = stage / ".klt/place-and-route"
         run.mkdir(parents=True)
         (run / "par-submit.json").write_text('{"job_id":"test-job"}')
-        shutil.copyfile(self.layout / "pnr_request.json", stage / "pnr_request.json")
+        request = json.loads((self.layout / "pnr_request.json").read_text())
+        (stage / "pnr_request.json").write_text(json.dumps(dict(request, netlist="netlist.v")))
         staged = stage / "netlist.v"
         shutil.copyfile(self.trial, staged)
         result = self.invoke("run.sh", "--attach", stage)
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not say how it was submitted", result.stderr)
         self.assertFalse(self.calls.exists())
         self.assertFalse(list(self.out.iterdir()))
+        # Named as a trial it is collected as one.
+        result = self.invoke("run.sh", "--attach", stage, FFT256_PNR_NETLIST=staged,
+                             FFT256_PNR_OUT=self.root / "trial-out")
+        self.assertEqual(result.returncode, 0, result.stderr)
         shutil.copyfile(self.committed, staged)
         result = self.invoke("run.sh", "--attach", stage)
         self.assertEqual(result.returncode, 0, result.stderr)

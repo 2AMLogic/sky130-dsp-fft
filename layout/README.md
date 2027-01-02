@@ -120,7 +120,18 @@ job id printed by `--submit-only` with
 directory for collection in a later session. Each attach reinstalls the
 artifacts there, so the script locks the stage through collection. A second
 attach to a busy stage exits before writing anything. Retry it after the
-first finishes.
+first finishes. `klt` merges what it receives into the files already there, so
+each attach first moves those to the stage's `previous/`, which holds the
+latest set only. A file the job did not deliver is then missing, and the
+collection fails.
+
+The stage also records what the submission was for: a route of the design
+(`revision-output`), a trial (`trial-output`) or a scratch run
+(`scratch-output`), each with its destination. A route of the design stays one
+if the checkout's netlist is edited before the attach, and `FFT256_PNR_NETLIST`
+or `FFT256_PNR_SCRATCH` is refused there. A stage without such a record is
+collected as a route of the design only if its netlist is the checkout's;
+otherwise name it as a trial with `FFT256_PNR_NETLIST` and `FFT256_PNR_OUT`.
 
 The committed run's toolchain, read from its response: klt 0.10.0 on the
 runner (`klayout-tools==0.10.0`, client `0.10.14.dev85+g51dc5dd792de`,
@@ -173,10 +184,11 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
 
 - **Checks come before publication.** For a stream of either size,
   `revision.py collect` checks that the route finished (`status: ok`,
-  `stage_reached: route`) and that the response names the staged netlist. For
-  a stream over the limit it also checks that the staged netlist and request
-  are the ones the current commit holds and that the response carries its tool
-  and PDK pins. Then it uploads.
+  `stage_reached: route`), that the response names the staged netlist, and that
+  the staged netlist and request are the ones the current commit holds. For a
+  stream over the limit it also checks that the response carries its tool and
+  PDK pins. Then it uploads. The stage's netlist, request and response are read
+  once, so the checks and the summary describe the same input.
 - **One rename publishes.** Either form is built in a private directory beside
   the destination and renamed into place once complete. A refused or failed
   upload exits non-zero and leaves the checkout as it was: no manifest, no
@@ -197,9 +209,12 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
   (`FFT256_PNR_NETLIST`), the rerun `verify.sh` makes (`FFT256_PNR_SCRATCH`)
   and any collection outside the checkout keep the gzip form whatever the
   size, contact no store and are refused under `out/` and `revisions/`.
+  When the stream or the as-built netlist is over the limit as produced, a
+  `.gitignore` in the destination keeps that file out of `git add`.
   A scratch submission saves its destination in `scratch-output`. Even
   `run.sh --attach` in a fresh shell keeps that stage in scratch mode.
-  `postroute/trial.py` refuses a work directory or evidence file there too.
+  `postroute/trial.py` refuses a work directory or evidence file there too. It
+  resolves the evidence directory once and checks it again before writing.
 - **Store access.** Collecting a stream over the limit needs
   `KLT_ARTIFACT_BROKER`. Nothing else in this section does.
 - A summary whose `stream_stored` check says `test_store: true` was published
@@ -232,7 +247,7 @@ cannot substitute a previous result.
 | Selected stream | Comparison | Input netlist named by | Reads |
 |---|---|---|---|
 | tracked in Git | geometry digests (`klt stats --geometry-digest`) must be equal; other bytes may differ | `pnr_response.json` beside the stream | the committed stream and response |
-| held in the store | the regenerated raw stream must have the SHA-256 and size of the selected manifest entry, so one changed byte fails even when the geometry is equal | `summary.json` beside the manifest | the committed manifest and summary only; no store, no broker |
+| held in the store | the regenerated raw stream must have the SHA-256 and size of the selected manifest entry, so one changed byte fails even when the geometry is equal | `summary.json` and `pnr_response.json` beside the manifest, which must agree | the committed manifest, summary and response only; no store, no broker |
 
 A selection without `artifact_manifest` is accepted only when `HEAD` holds the
 attested stream and the file on disk, the block manifest's pin and the
@@ -244,7 +259,8 @@ digits. A missing or null digest fails verification.
 
 A stored selection is refused unless the block manifest's pin, the
 attestation's hash, the one manifest entry named by the attested path and the
-summary beside the manifest all agree.
+summary beside the manifest all agree, and the summary's netlist is the input
+the P&R response beside it names.
 
 For either kind, verification is refused before any job is submitted or
 attached when the checkout's netlist or the stage's `netlist.v` is not the

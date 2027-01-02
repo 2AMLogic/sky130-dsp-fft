@@ -4,6 +4,8 @@ the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
 
     layout/revision.py available OUT           refuse an OUT that holds a run, on
                                                disk or in Git
+    layout/revision.py set-aside STAGE_DIR     move what an earlier attach installed
+                                               to STAGE_DIR/previous
     layout/revision.py collect STAGE_DIR OUT   write OUT from STAGE_DIR's route in
                                                one rename; a revision's stream over
                                                the Git limit is stored first
@@ -45,6 +47,7 @@ REQUEST = "layout/pnr_request.json"
 MANIFEST = "artifacts.manifest.json"
 SUMMARY = "summary.json"
 MEDIA_TYPE = "application/x-gdsii"
+RUN_DIR = ".klt/place-and-route"  # where klt installs a job's files in its stage
 SUMMARY_SCHEMA = "fft256.layout_revision/1"
 
 
@@ -68,6 +71,17 @@ def load(path, what):
         return json.loads(Path(path).read_text())
     except (OSError, ValueError) as e:
         die(f"cannot read {what} {path}: {e}")
+
+
+def parse(blob, what):
+    """The JSON object in BLOB, bytes already read from a stage."""
+    try:
+        doc = json.loads(blob)
+    except ValueError as e:
+        die(f"cannot read {what}: {e}")
+    if not isinstance(doc, dict):
+        die(f"{what} is not a JSON object")
+    return doc
 
 
 def inside(root, rel, what):
@@ -150,6 +164,22 @@ def require_available(root, out):
         die(f"{out} {held}, which is kept; collect a new revision into its own directory with FFT256_PNR_OUT")
 
 
+def set_aside(stage):
+    """Leave only the submission in STAGE's run directory; the rest goes to STAGE/previous.
+
+    Everything moves, not just the stream: postroute/trial.py reads the DEF.
+    """
+    run, previous = stage / RUN_DIR, stage / "previous"
+    installed = [p for p in run.iterdir() if p.name != "par-submit.json"]
+    if not installed:
+        return
+    if previous.exists():
+        shutil.rmtree(previous)
+    previous.mkdir()
+    for path in installed:
+        path.rename(previous / path.name)
+
+
 def checked(checks, name, passed, otherwise="nothing was published", **detail):
     checks.append({"check": name, "passed": bool(passed), **detail})
     if not passed:
@@ -181,20 +211,28 @@ def collect(root, stage, out, mode, scratch):
     Only a route of the committed netlist collected inside the checkout can
     become a committed revision, so only there is the response checked and does
     the stream's size decide where it is held. Trials and scratch runs are
-    compared, not committed.
+    compared, not committed. One whose files are over the limit leaves a
+    .gitignore for them, since OUT may be in this checkout or another.
+
+    The stage's input, request and response are read once, and the commit is
+    named once, so the checks and the summary describe one route.
     """
     root = root.resolve()
     require_available(root, out)
-    run = stage / ".klt/place-and-route"
+    run = stage / RUN_DIR
     raw, asbuilt = run / f"{TOP}.gds", run / f"{TOP}.v"
     for path in (raw, asbuilt, stage / "netlist.v", stage / "pnr_request.json", stage / "response.json"):
         if not path.is_file():
             die(f"{path} is missing; collect a finished route")
     revision = not scratch and out.is_relative_to(root)
-    response = load(stage / "response.json", "P&R response")
-    checks, summary = [], None
+    response_blob = (stage / "response.json").read_bytes()
+    response = parse(response_blob, f"P&R response {stage / 'response.json'}")
+    checks, design, summary = [], None, None
     if revision:
-        check_route(checks, response, sha256(stage / "netlist.v")[0])
+        netlist = (stage / "netlist.v").read_bytes()
+        netlist_sha = hashlib.sha256(netlist).hexdigest()
+        check_route(checks, response, netlist_sha)
+        design = check_design(checks, root, netlist, netlist_sha, (stage / "pnr_request.json").read_bytes())
 
     # Built beside OUT, on its filesystem, so that one rename publishes it.
     made = [p for p in (out.parent, *out.parent.parents) if not p.exists()]
@@ -202,14 +240,21 @@ def collect(root, stage, out, mode, scratch):
     tmp = Path(tempfile.mkdtemp(prefix=f".{out.name}.collecting.", dir=out.parent))
     try:
         shutil.copyfile(asbuilt, tmp / f"{TOP}.asbuilt.v")
-        shutil.copyfile(stage / "response.json", tmp / "pnr_response.json")
-        if revision and raw.stat().st_size > GIT_LIMIT_BYTES:
-            summary = store(root, stage, raw, tmp, out.relative_to(root), mode, response, checks)
+        (tmp / "pnr_response.json").write_bytes(response_blob)
+        oversized = raw.stat().st_size > GIT_LIMIT_BYTES
+        if revision and oversized:
+            summary = store(root, design, raw, tmp, out.relative_to(root), mode, response, checks)
         else:
             # gzip without a name or timestamp in the header, so the container
             # is as reproducible as the stream; KLayout and klt read it directly.
             with open(raw, "rb") as src, open(tmp / f"{TOP}.gds.gz", "wb") as dst:
                 subprocess.run(["gzip", "-n"], stdin=src, stdout=dst, check=True)
+            if not revision:
+                ignored = [f"{TOP}.gds.gz"] if oversized else []
+                if (tmp / f"{TOP}.asbuilt.v").stat().st_size > GIT_LIMIT_BYTES:
+                    ignored.append(f"{TOP}.asbuilt.v")
+                if ignored:
+                    (tmp / ".gitignore").write_text("".join(f"/{name}\n" for name in ignored))
         # mkdtemp keeps its directory private; a checkout does not.
         umask = os.umask(0)
         os.umask(umask)
@@ -237,19 +282,29 @@ def collect(root, stage, out, mode, scratch):
     return summary
 
 
-def store(root, stage, raw, tmp, rel_out, mode, response, checks):
-    """Upload the stream RAW and write its manifest, summary and local copy into TMP."""
-    provenance = response["provenance"]
-    # The design revision is the commit whose netlist and request were routed.
+def check_design(checks, root, netlist, netlist_sha, request):
+    """The design revision: the commit whose netlist and request were routed.
+
+    NETLIST and REQUEST are the staged bytes, NETLIST_SHA the hash the response
+    was checked against.
+    """
     commit = git(root, "rev-parse", "--verify", "HEAD")
-    netlist_sha, _ = sha256(stage / "netlist.v")
-    checked(checks, "netlist_is_committed",
-            committed(root, commit, NETLIST) == (stage / "netlist.v").read_bytes(), path=NETLIST, commit=commit)
+    checked(checks, "netlist_is_committed", committed(root, commit, NETLIST) == netlist, path=NETLIST, commit=commit)
     request_blob = committed(root, commit, REQUEST)
     checked(checks, "request_is_committed",
-            request_blob is not None and load(stage / "pnr_request.json", "staged request")
+            request_blob is not None and parse(request, "staged request")
             == dict(json.loads(request_blob), netlist="netlist.v"),
             path=REQUEST, commit=commit)
+    return {
+        "commit": commit,
+        "netlist": {"path": NETLIST, "sha256": netlist_sha},
+        "request": {"path": REQUEST, "sha256": hashlib.sha256(request_blob).hexdigest()},
+    }
+
+
+def store(root, design, raw, tmp, rel_out, mode, response, checks):
+    """Upload the stream RAW and write its manifest, summary and local copy into TMP."""
+    provenance = response["provenance"]
     pdk = provenance.get("pdk") or {}
     deck = provenance.get("deck") or {}
     checked(checks, "pins_recorded",
@@ -264,7 +319,7 @@ def store(root, stage, raw, tmp, rel_out, mode, response, checks):
     # Run from the checkout so --repo defaults to its origin, as for any put.
     put = subprocess.run(
         ["klt", "artifact", "put", str(stream), "--name", name, "--media-type", MEDIA_TYPE,
-         "--manifest", str(tmp / MANIFEST), "--commit", commit, "--format", "json"],
+         "--manifest", str(tmp / MANIFEST), "--commit", design["commit"], "--format", "json"],
         cwd=root, capture_output=True, text=True)
     if put.returncode:
         sys.stderr.write(put.stderr)
@@ -282,11 +337,7 @@ def store(root, stage, raw, tmp, rel_out, mode, response, checks):
     summary = {
         "schema": SUMMARY_SCHEMA,
         "top": TOP,
-        "design": {
-            "commit": commit,
-            "netlist": {"path": NETLIST, "sha256": netlist_sha},
-            "request": {"path": REQUEST, "sha256": hashlib.sha256(request_blob).hexdigest()},
-        },
+        "design": design,
         "stream": {
             "storage": "store",
             "git_limit_bytes": GIT_LIMIT_BYTES,
@@ -328,6 +379,16 @@ def store(root, stage, raw, tmp, rel_out, mode, response, checks):
 
 # --- selection and regeneration ----------------------------------------------
 
+def recorded_input(root, commit, beside):
+    """What the stream at BESIDE was routed from, as the P&R response committed
+    in the same directory says: that response's path and the netlist's SHA-256."""
+    path = (PurePosixPath(beside).parent / "pnr_response.json").as_posix()
+    routed = routed_input(record(root, commit, path, "P&R response"))
+    if not (isinstance(routed, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", routed)):
+        die(f"{path} names no input netlist (provenance.input.content_hash)")
+    return path, routed.removeprefix("sha256:")
+
+
 def selected(root):
     """Describe the stream item 2 of the block manifest selects.
 
@@ -363,12 +424,8 @@ def selected(root):
         for what, value in (*pins, (path, f"sha256:{sha256(stream_path)[0]}")):
             if value != f"sha256:{info['sha256']}":
                 die(f"{what} {value} is not the committed stream's sha256:{info['sha256']}")
-        # The response committed with the stream says what it was routed from.
-        response_path = (PurePosixPath(path).parent / "pnr_response.json").as_posix()
-        routed = routed_input(record(root, commit, response_path, "P&R response"))
-        if not (isinstance(routed, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", routed)):
-            die(f"{response_path} names no input netlist (provenance.input.content_hash)")
-        info.update(response=response_path, netlist_sha256=routed.removeprefix("sha256:"))
+        response_path, netlist_sha = recorded_input(root, commit, path)
+        info.update(response=response_path, netlist_sha256=netlist_sha)
         return info
 
     manifest_path = cite["artifact_manifest"]
@@ -390,7 +447,11 @@ def selected(root):
         netlist_sha = summary["design"]["netlist"]["sha256"]
     except (KeyError, TypeError):
         die(f"{summary_path} records no input netlist")
-    info.update(storage="store", manifest=manifest_path, summary=summary_path,
+    response_path, routed_sha = recorded_input(root, commit, manifest_path)
+    if netlist_sha != routed_sha:
+        die(f"{summary_path} design.netlist.sha256 {netlist_sha} is not the input {response_path} "
+            f"says was routed, {routed_sha}")
+    info.update(storage="store", manifest=manifest_path, summary=summary_path, response=response_path,
                 sha256=entry["sha256"], size=entry["size"], uri=entry["uri"], netlist_sha256=netlist_sha)
     return info
 
@@ -482,6 +543,8 @@ def main():
     sub = ap.add_subparsers(dest="verb", required=True)
     p = sub.add_parser("available")
     p.add_argument("out", type=Path)
+    p = sub.add_parser("set-aside")
+    p.add_argument("stage", type=Path)
     p = sub.add_parser("collect")
     p.add_argument("stage", type=Path)
     p.add_argument("out", type=Path)
@@ -497,6 +560,8 @@ def main():
 
     if args.verb == "available":
         require_available(ROOT, args.out.resolve())
+    elif args.verb == "set-aside":
+        set_aside(args.stage)
     elif args.verb == "collect":
         out = args.out.resolve()
         summary = collect(ROOT, args.stage.resolve(), out, args.mode, args.scratch)

@@ -121,7 +121,7 @@ layout/out/*
 
 # layout/revision.py builds a revision here and renames it into place once its
 # stream is stored; one left by a killed run holds a raw stream
-layout/**/.*.collecting.*/
+.*.collecting.*/
 
 # Loom daemon account-rotation runtime state (per runtime flavor, e.g. .codex)
 .loom/account-ranking.*

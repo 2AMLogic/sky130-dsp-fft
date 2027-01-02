@@ -23,7 +23,9 @@
 #                                 directory that holds a run, on disk or in
 #                                 Git, is never written again: a new route of
 #                                 the design is a new revision,
-#                                 layout/revisions/NAME
+#                                 layout/revisions/NAME. --submit-only saves
+#                                 it, so --attach needs it only to collect
+#                                 elsewhere.
 #   FFT256_PNR_SCRATCH=1          scratch collection (verify.sh sets it):
 #                                 nothing is stored or published. Like a trial,
 #                                 the stage remembers this on --attach.
@@ -112,9 +114,20 @@ case "$MODE" in
         elif [[ -f "$STAGE/verification.json" ]]; then
             # A missing destination cannot turn a verification into a revision.
             SCRATCH=true
-        elif ! cmp -s "$STAGE/netlist.v" "$COMMITTED_NETLIST"; then
-            # Stages predating trial-output still carry their submitted input.
-            TRIAL=true
+        elif [[ -f "$STAGE/revision-output" ]]; then
+            # A route of the design stays one however the checkout has changed:
+            # as a trial its stream would escape the size rule. collect checks
+            # the staged input against the commit.
+            if [[ "$TRIAL" == true || "$SCRATCH" == true ]]; then
+                echo "error: $STAGE was submitted as a route of the design; unset FFT256_PNR_NETLIST and FFT256_PNR_SCRATCH" >&2
+                exit 2
+            fi
+            OUT="${FFT256_PNR_OUT:-$(<"$STAGE/revision-output")}"
+        elif [[ "$TRIAL" == false && "$SCRATCH" == false ]] && ! cmp -s "$STAGE/netlist.v" "$COMMITTED_NETLIST"; then
+            # A stage that saved no mode could be an old trial or a route of an
+            # earlier design. Do not guess.
+            echo "error: $STAGE does not say how it was submitted and its netlist is not the checkout's; to collect it as a trial set FFT256_PNR_NETLIST=$STAGE/netlist.v and FFT256_PNR_OUT" >&2
+            exit 2
         fi
         ;;
     *) usage ;;
@@ -124,6 +137,10 @@ check_out
 if [[ "$MODE" == --attach ]]; then
     COLLECT_MODE=attach
     cd "$STAGE"
+    # klt merges what it receives into this directory. Move an earlier attach's
+    # files out first, or one that this attach does not deliver would pass for
+    # new. Only the latest set is kept.
+    python3 "$ROOT/layout/revision.py" set-aside "$STAGE"
     klt place-and-route pnr_request.json --backend batch \
         --attach .klt/place-and-route/par-submit.json \
         --format json >"$STAGE/response.json"
@@ -158,6 +175,8 @@ if [[ "$MODE" == --submit-only ]]; then
         if [[ -n "${FFT256_PNR_SELECTION:-}" ]]; then
             printf '%s\n' "$FFT256_PNR_SELECTION" > "$STAGE/verification.json"
         fi
+    else
+        printf '%s\n' "$OUT" > "$STAGE/revision-output"
     fi
     trap - EXIT
     python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("job:", d["job_id"])' "$STAGE/submit.json"

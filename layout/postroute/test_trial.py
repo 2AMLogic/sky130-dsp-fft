@@ -1,5 +1,7 @@
 """Refusal paths of trial.py, on small fixtures."""
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -84,6 +86,53 @@ class TrialDestinations(unittest.TestCase):
                     for work, evidence in ((path, root / "evidence.json"), (root / "work", path)):
                         self.refuse(root, work, evidence)
                         self.assertEqual(set(root.rglob("*")), before)
+
+    def test_evidence_directory_redirected_during_timing_does_not_reach_a_revision(self):
+        response = {"corners": [], "engine_version": "stub",
+                    "environment": {"remote": dict.fromkeys(("job_id", "runner_klt_version", "client_klt_version"))}}
+        for replaced in ("a symlink in the path", "the directory itself"):
+            with self.subTest(replaced=replaced), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                revision = root / "layout/revisions/r1"
+                scratch, run = root / "scratch", root / "stage/.klt/place-and-route"
+                for directory in (revision, scratch, run):
+                    directory.mkdir(parents=True)
+                for path in (revision / "summary.json", run / f"{trial.TOP}.def", run / f"{trial.TOP}.v"):
+                    path.write_text("original")
+                latest = root / "latest"
+                latest.symlink_to(scratch, target_is_directory=True)
+
+                def time_route(work, *args, **kwargs):
+                    for corner in postroute.CORNERS:
+                        (work / f"sta_{corner}.log").write_text("")
+                    moved = latest
+                    if replaced == "the directory itself":
+                        moved = scratch
+                        scratch.rmdir()
+                    else:
+                        latest.unlink()
+                    moved.symlink_to(revision, target_is_directory=True)
+                    return {"pin": {"variant": "", "revision": ""}, "lefs": [], "rules": run / f"{trial.TOP}.def",
+                            "spef": run / f"{trial.TOP}.def", "corners": {},
+                            "coverage": {"annotated": 1, "eligible": 1, "unannotated": 0,
+                                         "opensta_partially_unannotated_drivers": 0,
+                                         "opensta_unannotated_drivers_by_category": {
+                                             "loaded": 0, "not_an_instance_output": 0}}}
+
+                argv = ["trial.py", str(root / "stage"), str(root / "work"), "--netlist-sha256", "0" * 64,
+                        "--evidence", str(latest / "summary.json")]
+                with mock.patch.object(trial, "ROOT", root), mock.patch.object(sys, "argv", argv), \
+                        mock.patch.object(trial, "check_stage", return_value=response), \
+                        mock.patch.object(postroute, "output", return_value="stub 0"), \
+                        mock.patch.object(postroute, "time_route", side_effect=time_route), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    if replaced == "the directory itself":
+                        with self.assertRaisesRegex(SystemExit, "outside layout/out and layout/revisions"):
+                            trial.main()
+                    else:
+                        trial.main()
+                        self.assertTrue(json.loads((scratch / "summary.json").read_text())["trial"])
+                self.assertEqual((revision / "summary.json").read_text(), "original")
 
     def refuse(self, root, work, evidence):
         argv = ["trial.py", str(root / "stage"), str(work), "--netlist-sha256", "0" * 64, "--evidence", str(evidence)]

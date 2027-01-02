@@ -311,7 +311,7 @@ class StoredLayoutCases:
                 result = self.invoke("run.sh", "--attach", self.submit(**overrides), **overrides)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(sorted(p.name for p in Path(overrides["FFT256_PNR_OUT"]).iterdir()),
-                                 [f"{TOP}.asbuilt.v", f"{TOP}.gds.gz", "pnr_response.json"])
+                                 [".gitignore", f"{TOP}.asbuilt.v", f"{TOP}.gds.gz", "pnr_response.json"])
         self.assertNotIn("artifact", self.calls.read_text())
         self.assertEqual(self.tree(), before)
         self.assertFalse(list((self.store / "objects").rglob("*")) if (self.store / "objects").exists() else [])
@@ -322,6 +322,121 @@ class StoredLayoutCases:
                 result = self.invoke("run.sh", "--submit-only", FFT256_PNR_OUT=kept, **overrides)
                 self.assertEqual(result.returncode, 2, result.stderr)
         self.assertFalse(self.calls.exists())
+
+    def test_oversized_trial_and_scratch_files_are_not_offered_to_git(self):
+        large, small = self.stream(bytes(LIMIT + 1)), self.stream(bytes(LIMIT))
+        bulky = self.root / "bulky.v"
+        bulky.write_bytes(b"/" * (LIMIT + 1))
+        scratch = dict(FFT256_PNR_SCRATCH="1")
+        cases = {
+            "scratch": ("run.sh", dict(scratch, STUB_STREAM=large), {"v"}),
+            "trial": ("run.sh", dict(FFT256_PNR_NETLIST=self.trial, STUB_STREAM=large), {"v"}),
+            "bulky-trial": ("run.sh", dict(FFT256_PNR_NETLIST=bulky, STUB_STREAM=small), {"gz"}),
+            "small": ("run.sh", dict(scratch, STUB_STREAM=small), {"gz", "v"}),
+            "verification": ("verify.sh", dict(STUB_STREAM=large, STUB_GEOMETRY=SAME_GEOMETRY), {"v"}),
+        }
+        for label, (script, overrides, offered) in cases.items():
+            for mode in ("direct", "attach"):
+                with self.subTest(label, mode=mode):
+                    out = self.layout / "check" / f"{label}-{mode}" / "run"
+                    overrides = dict(overrides, FFT256_PNR_OUT=out, FFT256_PNR_VERIFY_DIR=out.parent)
+                    args = () if mode == "direct" else ("--attach", self.submit(script, **overrides))
+                    result = self.invoke(script, *args, **overrides)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue((out / f"{TOP}.gds.gz").is_file())
+                    self.git("add", "--", "layout")
+                    staged = self.git("ls-files", "--", out.relative_to(self.root).as_posix()).splitlines()
+                    self.assertEqual({name.rsplit(".", 1)[1] for name in staged if TOP in name}, offered)
+
+    def test_submission_of_the_design_stays_a_revision_when_the_checkout_changes(self):
+        committed = self.committed.read_bytes()
+        for size in (LIMIT, LIMIT + 1):
+            with self.subTest(size=size):
+                # Not under layout/revisions, where a trial is refused anyway.
+                out = self.layout / f"r{size}"
+                overrides = dict(STUB_STREAM=self.stream(bytes(size)))
+                stage = self.submit(FFT256_PNR_OUT=out, **overrides)
+                before = self.git("status", "--porcelain")
+
+                def refused(code, message, **extra):
+                    result = self.invoke("run.sh", "--attach", stage, **overrides, **extra)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertFalse(out.exists())
+
+                for extra in (dict(FFT256_PNR_NETLIST=self.trial), dict(FFT256_PNR_SCRATCH="1")):
+                    refused(2, "was submitted as a route of the design", **extra)
+                self.committed.write_bytes(committed + b"// a comment\n")
+                if size > LIMIT:
+                    self.break_uploads()
+                    refused(1, "nothing was published")
+                    refused(1, "nothing was published", FFT256_PNR_OUT=out)
+                    self.mend_uploads()
+                # The design itself has moved on: this is no route of it.
+                self.commit("another netlist")
+                refused(1, "netlist_is_committed failed")
+                self.git("reset", "-q", "--soft", "HEAD~1")
+                self.git("reset", "-q")
+                # Only the working copy differs. The stage holds what HEAD holds.
+                result = self.invoke("run.sh", "--attach", stage, **overrides)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((out / "artifacts.manifest.json").exists(), size > LIMIT)
+                self.assertEqual((out / f"{TOP}.gds.gz").exists(), size == LIMIT)
+                self.committed.write_bytes(committed)
+                shutil.rmtree(out)
+                self.assertEqual(self.git("status", "--porcelain").splitlines()[:1], before.splitlines()[:1])
+
+    def test_files_of_an_earlier_attach_do_not_stand_in_for_missing_ones(self):
+        data = bytes(LIMIT + 1)
+        self.publish_and_select(data)
+        overrides = dict(STUB_STREAM=self.stream(data))
+        for script in ("run.sh", "verify.sh"):
+            for name in (f"{TOP}.gds", f"{TOP}.v"):
+                with self.subTest(script=script, missing=name):
+                    label = f"{script}-{name}"
+
+                    def attach(run, **extra):
+                        out = self.layout / "revisions" / f"{label}-{run}"
+                        if script == "verify.sh":
+                            out = self.root / f"{label}-{run}" / "run"
+                        return self.invoke(script, "--attach", stage, **overrides, **extra, FFT256_PNR_OUT=out,
+                                           FFT256_PNR_VERIFY_DIR=out.parent), out
+
+                    stage = self.submit(script, **overrides, FFT256_PNR_OUT=self.layout / "revisions/unused")
+                    first, _ = attach("first")
+                    self.assertEqual(first.returncode, 0, first.stderr)
+                    installed = stage / ".klt/place-and-route" / name
+                    held = installed.read_bytes()
+                    second, out = attach("second", STUB_OMIT=name)
+                    self.assertEqual(second.returncode, 1, second.stderr)
+                    self.assertIn(f"{installed} is missing", second.stderr)
+                    self.assertNotIn("reproduced", second.stdout)
+                    self.assertFalse(out.exists())
+                    self.assertEqual((stage / "previous" / name).read_bytes(), held)
+                    # The stage still collects once everything arrives.
+                    third, _ = attach("third")
+                    self.assertEqual(third.returncode, 0, third.stderr)
+
+    def test_revision_describes_one_input_when_the_stage_changes_during_collection(self):
+        old = self.git("rev-parse", "HEAD")
+        routed = hashlib.sha256(self.committed.read_bytes()).hexdigest()
+        self.committed.write_text("a later netlist\n")
+        self.commit("the design moves on")
+        new = self.git("rev-parse", "HEAD")
+        for mode in ("direct", "attach"):
+            with self.subTest(mode=mode):
+                self.git("checkout", "-q", "--detach", old)
+                # The collector runs in the stage.
+                result, out = self.collect(mode, bytes(LIMIT + 1), mode, STUB_BEFORE_BUILD=(
+                    f"git -C '{self.root}' checkout -q {new} && cp '{self.committed}' netlist.v"))
+                self.assertEqual(self.git("rev-parse", "HEAD"), new)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                summary = json.loads((out / "summary.json").read_text())
+                response = json.loads((out / "pnr_response.json").read_text())
+                self.assertEqual(response["provenance"]["input"]["content_hash"], f"sha256:{routed}")
+                self.assertEqual(summary["design"]["netlist"]["sha256"], routed)
+                self.assertEqual(summary["design"]["commit"], old)
+                self.assertEqual(self.entry(out)["producer"]["commit"], old)
 
     # --- regeneration -------------------------------------------------------
 
@@ -539,6 +654,10 @@ class StoredLayoutCases:
             "more than once": lambda: edit(out / "artifacts.manifest.json", lambda d: d["entries"].append(
                 dict(d["entries"][0], sha256="1" * 64))),
             "stream.sha256": lambda: edit(out / "summary.json", lambda d: d["stream"].update(sha256="1" * 64)),
+            "says was routed": lambda: edit(out / "summary.json", lambda d: d["design"]["netlist"].update(
+                sha256="1" * 64)),
+            "names no input netlist": lambda: edit(out / "pnr_response.json", lambda d: d["provenance"].pop("input")),
+            "P&R response layout/revisions/r1/pnr_response.json is not committed": (out / "pnr_response.json").unlink,
             "revision summary layout/revisions/r1/summary.json is not committed": (out / "summary.json").unlink,
             "artifact manifest layout/revisions/r1/artifacts.manifest.json is not committed":
                 (out / "artifacts.manifest.json").unlink,

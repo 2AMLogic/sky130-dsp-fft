@@ -83,6 +83,18 @@ def check_stage(stage, netlist_sha):
     return response
 
 
+def refuse_kept(*paths):
+    """Refuse to write at PATHS when one is a committed run, revision or evidence file."""
+    # publish() replaces a directory entry atomically. Protect both its parent
+    # and the target of an existing evidence symlink.
+    resolved = [p for path in paths for p in (path.parent.resolve() / path.name, path.resolve())]
+    kept = [(ROOT / "layout" / name).resolve() for name in ("out", "revisions")]
+    if any(path.is_relative_to(out) for out in kept for path in resolved):
+        die("trial work and evidence must be outside layout/out and layout/revisions")
+    if (ROOT / "layout/postroute/evidence.json").resolve() in resolved:
+        die("a trial does not write the committed route's evidence")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("stage", type=Path)
@@ -91,15 +103,11 @@ def main():
     ap.add_argument("--evidence", type=Path, required=True)
     args = ap.parse_args()
     work = args.work.resolve()
-    evidence = args.evidence
-    kept = [(ROOT / "layout" / name).resolve() for name in ("out", "revisions")]
-    # publish() replaces a directory entry atomically. Protect both its parent
-    # and the target of an existing evidence symlink.
-    if any(path.is_relative_to(out) for out in kept
-           for path in (work, evidence.parent.resolve(), evidence.resolve())):
-        die("trial work and evidence must be outside layout/out and layout/revisions")
-    if evidence.resolve() == (ROOT / "layout/postroute/evidence.json").resolve():
-        die("a trial does not write the committed route's evidence")
+    # Keep the directory checked here: a symlink such as "latest" can be
+    # redirected while the route is timed. The last component stays as given,
+    # since publish() replaces a symlink there and does not follow it.
+    evidence = args.evidence.parent.resolve() / args.evidence.name
+    refuse_kept(work, evidence)
     stage = args.stage.resolve()
     response = check_stage(stage, args.netlist_sha256)
     work.mkdir(parents=True, exist_ok=True)
@@ -142,6 +150,8 @@ def main():
         "paths": {c: paths((work / f"sta_{c}.log").read_text()) for c in postroute.CORNERS},
     }
     evidence.parent.mkdir(parents=True, exist_ok=True)
+    # The directory itself can have been replaced by a symlink since.
+    refuse_kept(evidence)
     postroute.publish(evidence, record)
     print(f"wrote {evidence}")
 
