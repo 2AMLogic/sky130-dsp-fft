@@ -298,7 +298,9 @@ Custody is the claim that the store holds the selected stream. It rests on four
 committed files that name one SHA-256: the block manifest's item 2 entry, a
 passing item 2 attestation, the artifact manifest, and the JSON report of
 `klt artifact verify MANIFEST` run against the store. That report must have
-`mode: "store"` and one `ok` row with the entry's name, URI, size and SHA-256.
+`mode: "store"` and one `ok` row with the entry's name, URI, size and SHA-256. Its
+status and counts must follow from its rows; rows of other entries may have
+failed. The attestation must hold all three stream checks, passed.
 
 `layout/revision.py custody` checks this from `HEAD` and contacts nothing. It
 refuses missing or untracked files, a failed attestation, a row for another
@@ -330,21 +332,29 @@ left there. If the store refuses, or the object is missing or corrupt, the
 command stops before its check starts. It does not use the old copy or the
 historical gzip.
 
+Each script reads the selection once, when it starts, and stops if the record has
+moved to another stream before the check runs or before its report is published.
+A report is published, and `--check` accepts one, only if the input hashes it
+records are those of the selected stream (for LVS, of the as-built netlist beside
+it too). A fetch refuses a stream path redirected by a symbolic link.
+
 A tracked stream needs no store. `revision.py` compares it with `HEAD` and the
-record's pins first. The route in `out/` keeps its reports and requests where
-they are. A revision's reports go beside its stream, as do the DRC and LVS
+record's pins first. The historical route, `out/fft256_stream.gds.gz`, keeps its
+reports and requests where they are. Any other route's reports go beside its stream, as do the DRC and LVS
 requests `revision.py request` derives from the committed ones, so no earlier
 report is overwritten. Like `verify.sh`, these scripts read the selection from
 `HEAD`: commit the block manifest and attestation first.
 
 - **DRC size limit.** The batch client uploads Git-tracked files only, so
   `drc.sh` gives it a throwaway repository with the stream and the other inputs.
-  klt refuses an upload over 64 MiB uncompressed. A stream the size of the
-  committed route (139 MB raw) exceeds that, and `drc.sh` cannot run it. klt
-  0.10.18 accepts a public URL pinned by SHA-256 instead
-  ([klayout-tools#12363](https://github.com/2AMLogic/klayout-tools/issues/12363)),
-  which an uncompressed release asset (below) would provide. `drc.sh` does not
-  use that form yet, and its client is pinned to an older commit.
+  klt refuses an upload over 64 MiB uncompressed, which a stream the size of the
+  committed route (139 MB raw) exceeds. For one that large, publish the
+  uncompressed stream first (below) and set `FFT256_DRC_STREAM_URL` to its
+  download URL. The request then names that URL and the selection's SHA-256, and
+  the runner downloads the stream and hashes it before DRC starts
+  ([klayout-tools#12363](https://github.com/2AMLogic/klayout-tools/issues/12363)).
+  This form uses the 0.10.18 client. Without the URL, `drc.sh` stops before
+  submitting. Only the packaging has been tried, offline: no job has run from a URL.
 - **As-built netlist.** LVS and the post-route checks need the one beside the
   stream, and `postroute.py` and CI need it committed. Where one over 5 MB is
   kept is still open.
@@ -356,7 +366,8 @@ report is overwritten. Like `verify.sh`, these scripts read the selection from
 This repository is public and the artifact store is not. The first change that
 selects a stored stream must therefore also publish that stream:
 
-1. Attach it to a GitHub release of this repository, compressed if useful. The
+1. Attach it to a GitHub release of this repository, compressed if useful. A
+   stream over 64 MiB also needs an uncompressed asset, which DRC reads. The
    release packaging is issue #370; use it rather than a second packer.
 2. State the SHA-256 of the **uncompressed** stream with the asset. Download the
    published asset, decompress it, and check that its SHA-256 and size are those

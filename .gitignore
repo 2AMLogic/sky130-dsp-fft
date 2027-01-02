@@ -121,6 +121,14 @@ layout/out/*
 # the record of a revision whose stream is in the artifact store
 !layout/out/artifacts.manifest.json
 !layout/out/summary.json
+# the requests and reports of such a revision (layout/README.md, "Replay")
+!layout/out/drc-request.json
+!layout/out/drc-report.json
+!layout/out/fft256_stream.lvs.request.json
+!layout/out/fft256_stream.lvs.report.json.gz
+!layout/out/fft256_stream.erc.report.json.gz
+!layout/out/postroute-evidence.json
+!layout/out/postroute-smoke.json
 
 # the local copy of a stream the artifact store holds (layout/out/* covers the
 # one there)

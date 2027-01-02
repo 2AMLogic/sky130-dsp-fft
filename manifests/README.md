@@ -119,9 +119,11 @@ entry names two more committed files:
 
 CI grades such a record with the stream absent and without store access.
 `check.py evidence` requires the [custody evidence](../layout/README.md#custody)
-instead of re-attesting the stream. It compares the DRC and ERC reports' input
-hashes with the selected digest, and still re-hashes the ERC spec and deck. In
-the verdict, item 2's citation then says `content_hash_basis:
+instead of re-attesting the stream. For either kind of stream it compares every pin
+and report of items 3, 4 and 11 with the selected digest, so a stale one fails even
+after the verdict is regenerated. It still re-hashes the ERC spec and deck.
+`check.py verdict` requires item 2 of a stored stream to be `met`, and its citation
+to say `content_hash_basis:
 "artifact_verification"` and `layout_read: false`, with both `input_verified`
 fields `null`: it discloses a verification made earlier and is not a statement
 that the store has the stream now.

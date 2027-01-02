@@ -37,7 +37,7 @@ import sys
 import time
 from pathlib import Path
 
-from postroute import CORNERS, ROOT, TOP, output, pdk, selected_route, sha256, write_json
+from postroute import CORNERS, ROOT, TOP, output, pdk, require_selected, selected_route, sha256, write_json
 
 HERE = Path(__file__).resolve().parent
 
@@ -266,6 +266,7 @@ def main():
     }
     if not record["pass_marker_seen"] or not record["clk_to_ocnt0_ns"]:
         sys.exit(f"error: smoke failed: {json.dumps(record)}")
+    require_selected(ROOT, route)
     write_json(route.smoke, record)
     print(json.dumps(record, indent=2))
 

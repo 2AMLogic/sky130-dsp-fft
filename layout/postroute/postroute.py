@@ -71,19 +71,26 @@ class Route(NamedTuple):
     response: Path
     evidence: Path
     smoke: Path
+    sha256: str = ""  # of the stream
 
 
 def selected_route(root, fetch=False):
     """The route item 2 of the block manifest selects; with FETCH its stream is
-    on disk and verified. The records in layout/postroute describe the route in
-    layout/out and stay with it; a later revision keeps its own beside its stream."""
+    on disk and verified. The records in layout/postroute describe the historical
+    route and stay with it; any other keeps its own beside its stream."""
     info = revision.fetch(root) if fetch else revision.selected(root)
     stream = root / info["path"]
     run, records, prefix = stream.parent, stream.parent, "postroute-"
-    if run == root / "layout/out":
+    if info["path"] == revision.HISTORICAL:
         records, prefix = root / "layout/postroute", ""
     return Route(stream, info["storage"] == "git", run / f"{TOP}.asbuilt.v", run / "pnr_response.json",
-                 records / f"{prefix}evidence.json", records / f"{prefix}smoke.json")
+                 records / f"{prefix}evidence.json", records / f"{prefix}smoke.json", info["sha256"])
+
+
+def require_selected(root, route):
+    """Fail unless the record still selects ROUTE, which was read before the run."""
+    if selected_route(root) != route:
+        die(f"the record no longer selects {route.stream.relative_to(root)} (sha256:{route.sha256}); run this again")
 
 
 def require_committed(root, paths):
@@ -117,6 +124,9 @@ def verify_identity(stage, route):
         if not path.is_file():
             die(f"the rerun is missing {path.name}; collect it with layout/run.sh --attach first")
     # A stream the store holds has no blob at HEAD: selected_route verified it.
+    require_selected(ROOT, route)
+    if sha256(route.stream) != route.sha256:
+        die(f"{route.stream} is no longer the selected stream, sha256:{route.sha256}")
     require_committed(ROOT, (*([route.stream] if route.tracked else []), route.asbuilt, route.response))
     ident = {
         "committed": {
@@ -445,6 +455,7 @@ def main():
         "coverage": timed["coverage"],
         "corners": timed["corners"],
     }
+    require_selected(ROOT, route)
     publish(evidence, record)
     print(f"wrote {evidence}")
 

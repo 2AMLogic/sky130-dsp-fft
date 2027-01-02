@@ -44,6 +44,7 @@ class TestLvsRunner(unittest.TestCase):
         stream = "layout/out/fft256_stream.gds.gz"
         (self.root / stream).parent.mkdir()
         (self.root / stream).write_bytes(b"stream")
+        (self.root / "layout/out/fft256_stream.asbuilt.v").write_bytes(b"as-built")
         pin = f"sha256:{hashlib.sha256(b'stream').hexdigest()}"
         (self.root / "manifests").mkdir()
         for name, doc in (
@@ -58,8 +59,11 @@ class TestLvsRunner(unittest.TestCase):
         for args in (["init", "-q"], ["add", "layout", "manifests"], ["commit", "-qm", "a route"]):
             subprocess.run(git + args, check=True)
 
-    def run_lvs(self, verdicts, *, force=True, producer_exit=0):
+    def run_lvs(self, verdicts, *, force=True, producer_exit=0, layout=b"stream", reference=b"as-built"):
         candidate = self.root / "candidate.gz"
+        read = hashlib.sha256(layout).hexdigest()
+        verdicts = {**verdicts, "reference": {}, "provenance": {"input": {"content_hash": f"sha256:{read}"}},
+                    "environment": {"layout_sha256": read, "reference_sha256": hashlib.sha256(reference).hexdigest()}}
         candidate.write_bytes(gzip.compress(json.dumps(verdicts).encode("utf-8")))
         result = subprocess.run(
             [self.lvs / "run.sh"],
@@ -109,6 +113,15 @@ class TestLvsRunner(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.report.read_bytes(), candidate)
         self.assertFalse(list(self.lvs.glob(".run-lvs.*")))
+
+    def test_match_of_other_inputs_cannot_replace_the_report(self):
+        verdicts = {"status": "match", "power_connectivity": {"status": "match"}}
+        for other in ({"layout": b"another stream"}, {"reference": b"another as-built"}):
+            with self.subTest(other=other):
+                result, _ = self.run_lvs(verdicts, **other)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("report kept at", result.stderr)
+                self.assertEqual(self.report.read_bytes(), self.original)
 
     def test_passing_report_can_be_created_without_force(self):
         self.report.unlink()

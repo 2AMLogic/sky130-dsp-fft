@@ -291,6 +291,24 @@ class Reports(unittest.TestCase):
         # The record of the historical route is not this one's to replace.
         self.assertEqual(self.committed_evidence.read_text(), PREVIOUS)
 
+    def test_selection_that_changes_during_the_run_is_not_recorded(self):
+        run, _ = self.select_stored()
+        time_route = postroute.time_route
+
+        def move_on(*args):
+            timed = time_route(*args)
+            self.git("checkout", "-q", "HEAD~1", "--", "manifests")
+            self.git("commit", "-qm", "back to the historical route")
+            return timed
+
+        stderr = io.StringIO()
+        with (patch.object(postroute, "time_route", move_on), redirect_stderr(stderr),
+              self.assertRaises(SystemExit) as stop):
+            self.run_committed()
+        self.assertIn("no longer selects", stderr.getvalue() + str(stop.exception))
+        self.assertFalse((run / "postroute-evidence.json").exists())
+        self.assertEqual(self.committed_evidence.read_text(), PREVIOUS)
+
     def test_stored_revision_is_refused_without_its_verified_bytes_or_references(self):
         run, _ = self.select_stored()
 

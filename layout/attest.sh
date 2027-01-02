@@ -13,8 +13,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 [[ $# -eq 0 ]] || { echo "usage: $0" >&2; exit 2; }
-STREAM="$(python3 layout/revision.py fetch)"
-ATTESTATION="$(python3 layout/revision.py selected --field attestation)"
+SELECTION="$(python3 layout/revision.py selected)"
+ATTESTATION="$(python3 layout/revision.py field "$SELECTION" attestation)"
+STREAM="$(python3 layout/revision.py fetch "$SELECTION")"
 if [[ -n "${FFT256_ATTEST_KLT:-}" ]]; then
     KLT=("$FFT256_ATTEST_KLT")
 else

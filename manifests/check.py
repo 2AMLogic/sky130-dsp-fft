@@ -6,7 +6,7 @@
 
 `verdict` grades the block manifest again and compares the output byte for byte
 with manifests/sky130-dsp-fft.signoff.json. `evidence` re-attests items 2, 9 and
-10 and ties the item 3 DRC and item 11 ERC reports to the stream item 2 selects.
+10 and ties the pins and reports of items 3, 4 and 11 to the stream item 2 selects.
 
 Which checks apply follows from that stream (layout/revision.py selected). One
 Git holds is read and re-attested. One the artifact store holds (issue #371) is
@@ -90,21 +90,22 @@ def verdict(klt):
         if (record["source_doc"], record["source_doc_content_hash"]) != (BUNDLED_TIERS, bundled_checklist_hash(klt)):
             fail(f"{VERDICT} was not graded against the checklist {klt} ships")
         [item] = [i for i in record["items"] if i["tier"] == "T1" and i["id"] == 2]
+        if item["status"] != "met":
+            fail(f"item 2 of {VERDICT} is {item['status']} ({item.get('reason')}): a stored stream is selected only "
+                 "with a passing attestation and store verification")
         cited = item.get("citation") or {}
-        if item["status"] == "met" and (
-                (cited.get("artifact_verification") or {}).get("layout_read") is not False
-                or cited["input_verified"] is not None or cited["artifact_binding"]["input_verified"] is not None):
-            fail(f"item 2 of {VERDICT} does not say that the layout was not read")
+        if (cited.get("content_hash_basis") != "artifact_verification"
+                or (cited.get("artifact_verification") or {}).get("layout_read") is not False
+                or any(c.get("input_verified", "absent") is not None
+                       for c in (cited, cited.get("artifact_binding") or {}))):
+            fail(f"item 2 of {VERDICT} does not disclose that the layout was verified earlier and not read")
     print("Committed signoff record is fresh: it matches a fresh klt signoff run.")
     print(f"tier verdict of record: {record['tier']} (T1 items met: {record['t1_met_count']}/{record['t1_item_count']})")
 
 
 def check_erc(klt, report, selection):
     """`klt erc --check` re-hashes the stream, the spec and the deck REPORT names.
-
-    Without the stream it still checks the other two, and the hash it expected
-    of the stream is compared with the selection instead.
-    """
+    Without the stream it still checks the other two."""
     checked = run(klt, "erc", "--check", report, "--format", "json", stdout=subprocess.PIPE, text=True)
     sys.stdout.write(checked.stdout)
     if selection["storage"] != "store":
@@ -116,8 +117,7 @@ def check_erc(klt, report, selection):
     fields = {c["field"]: c for c in json.loads(checked.stdout)["checks"]}
     stream = fields.pop("provenance.input.content_hash", {})
     if stream.get("expected") != f"sha256:{selection['sha256']}" or stream.get("actual") not in (None, stream["expected"]):
-        fail(f"{report} checked {stream.get('expected')} but the selected stream is sha256:{selection['sha256']}: "
-             "re-run erc/run.sh")
+        fail(f"{report}: provenance.input.content_hash does not match")
     for field in ("provenance.spec.content_hash", "provenance.deck.content_hash"):
         if not fields.pop(field, {}).get("match"):
             fail(f"{report}: {field} does not match")
@@ -140,12 +140,20 @@ def evidence(klt, klt_item9, klt_erc):
     elif run("layout/attest.sh", env=dict(os.environ, FFT256_ATTEST_KLT=klt)).returncode:
         fail(f"item 2: {selection['attestation']} does not match {selection['path']}")
 
-    # Item 3's grade compares the manifest pin with the DRC report only, so bind
-    # the report to the selected stream. No PDK needed.
-    report = cited["3"]["file"]
-    checked = load(report)["provenance"]["input"]["content_hash"]
-    if checked != f"sha256:{selection['sha256']}":
-        fail(f"{report} checked {checked} but {selection['path']} is sha256:{selection['sha256']}: re-run layout/drc.sh")
+    # The grader compares a report with the pin beside it and grades a stale one
+    # unmet, which a regenerated verdict records without complaint. So every pin and
+    # every report is compared with the selected stream here. No PDK needed.
+    now = revision.selected(ROOT)
+    selected = f"sha256:{now['sha256']}"
+    for item in ("3", "4", "11"):
+        cite = cited.get(item) or []
+        for part in cite if isinstance(cite, list) else [cite]:
+            if not isinstance(part, dict):
+                continue  # the P&R response, cited by bare path: it read a netlist
+            if part.get("content_hash") != selected:
+                fail(f"item {item} of {BLOCK} pins {part['file']} to {part.get('content_hash')} but "
+                     f"{now['path']} is {selected}")
+            revision.bound(ROOT, ROOT / part["file"], now)
     # Item 11 is a compound citation: its erc part is known by its file suffix.
     check_erc(klt_erc, next(p["file"] for p in cited["11"]
                             if isinstance(p, dict) and p["file"].endswith(".erc.report.json.gz")), selection)

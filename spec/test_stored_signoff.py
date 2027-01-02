@@ -203,6 +203,13 @@ class StoredSignoff(unittest.TestCase):
         self.assertNotEqual((self.root / VERDICT).read_bytes(), committed)
         self.assertEqual(self.items()[2]["status"], "unmet")
 
+    def assert_custody_refused(self, message):
+        """By the step `evidence` runs for it, without the checks of other items."""
+        result = subprocess.run([sys.executable, "layout/revision.py", "custody"], cwd=self.root,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(message, result.stderr)
+
     def test_verdict_is_reproduced_offline_with_and_without_the_historical_stream(self):
         self.assertFalse((self.root / STREAM).exists())
         self.assertTrue((self.root / HISTORICAL).is_file())
@@ -237,7 +244,25 @@ class StoredSignoff(unittest.TestCase):
         def row(**changes):
             return verification(entries=[{**self.verification["entries"][0], **changes}])
 
+        def rows(*others, **changes):
+            """The layout's own row, others beside it, and the counts they give unless changed."""
+            entries = [self.verification["entries"][0], *others]
+            failed = sum(r["status"] != "ok" for r in others)
+            return {"entries": entries, "entry_count": len(entries), "failed_count": failed,
+                    "status": "failed" if failed else "ok", **changes}
+
+        def checks(change):
+            """An attestation whose counts still agree with its edited checks."""
+            def edit(doc):
+                made = doc["attestation"]
+                change(made["checks"])
+                made.update(check_count=len(made["checks"]), passed_count=len(made["checks"]))
+            return lambda: self.edit(ATTESTATION, edit)
+
         other = "0" * 64
+        neighbour = {"name": f"{RUN}/other.gds", "sha256": other, "size": 1,
+                     "uri": f"artifact:evidence/fixture__synthetic/00/{other}", "status": "missing"}
+        inconsistent, incomplete = "is not a finished verification", "is not a passing item 2 attestation"
         cases = {
             "no verification cited": (lambda: self.edit(BLOCK, lambda d: d["evidence"]["2"].pop("artifact_verification")),
                                       "names no artifact_verification"),
@@ -246,15 +271,31 @@ class StoredSignoff(unittest.TestCase):
             "--local only": (verification(mode="local"), "only a verification against the store"),
             "a report without a mode": (verification(mode=None), "only a verification against the store"),
             "another manifest": (verification(manifest="other.manifest.json"), "verified 'other.manifest.json'"),
-            "aborted": (verification(error={"code": "broker_refused"}), "does not say the store held"),
+            "aborted": (verification(error={"code": "broker_refused"}), inconsistent),
+            "a failure its rows do not show": (verification(status="failed", failed_count=1), inconsistent),
+            "failed_count alone": (verification(failed_count=1), inconsistent),
+            "a row fewer than counted": (verification(entry_count=2), inconsistent),
+            "a failed neighbour not counted": (verification(**rows(neighbour, failed_count=0)), inconsistent),
+            "a failed neighbour called ok": (verification(**rows(neighbour, status="ok")), inconsistent),
+            "another schema": (verification(schema_version=2), inconsistent),
             "entry missing from the store": (
                 lambda: self.write(self.root, VERIFICATION, {**self.verification, "status": "failed", "failed_count": 1,
                                    "entries": [{**self.verification["entries"][0], "status": "missing"}]}),
                 "does not say the store held"),
             "another entry": (row(name=f"{RUN}/other.gds"), "does not say the store held"),
-            "another digest": (row(sha256=other), "does not say the store held"),
+            "another digest": (row(sha256=other, uri=neighbour["uri"]), "does not say the store held"),
+            "a digest its uri does not name": (row(sha256=other), inconsistent),
             "another size": (row(size=1), "does not say the store held"),
-            "another object": (row(uri=f"artifact:evidence/fixture__synthetic/00/{other}"), "does not say the store held"),
+            "another object": (row(uri=self.entry["uri"].replace("synthetic", "elsewhere")), "does not say the store held"),
+            "only the stream was readable": (checks(lambda c: c.__delitem__(slice(1, None))), incomplete),
+            "a check left out": (checks(lambda c: c.pop()), incomplete),
+            "a check replaced": (checks(lambda c: c[2].update(check="stream_readable")), incomplete),
+            "no top cell": (checks(lambda c: c[1].update(top_cells=[])), incomplete),
+            "off the grid": (checks(lambda c: c[2].update(dbu=0.0003)), incomplete),
+            "counts of other checks": (lambda: self.edit(ATTESTATION, lambda d: d["attestation"].update(check_count=4)),
+                                       incomplete),
+            "attestation of another path": (lambda: self.edit(ATTESTATION, lambda d: d.update(source="other.gds")),
+                                            incomplete),
             "failed attestation": (lambda: self.edit(ATTESTATION, lambda d: d.update(status="fail")),
                                    "is not a passing item 2 attestation"),
             "failed attestation check": (
@@ -272,15 +313,29 @@ class StoredSignoff(unittest.TestCase):
             with self.subTest(label):
                 damage()
                 self.commit_in(self.root, label)
-                self.assert_evidence_refused(message)
+                self.assert_custody_refused(message)
                 self.assert_item_2_unmet()
+                if label in ("only the stream was readable", "failed_count alone"):
+                    # A regenerated verdict is fresh, and is refused all the same.
+                    self.commit_in(self.root, "the regenerated verdict")
+                    result = self.check("verdict")
+                    self.assertEqual(result.returncode, 1, result.stdout[-2000:])
+                    self.assertIn("is unmet", result.stderr)
+                    self.assert_evidence_refused(message)
                 self.git_in(self.root, "reset", "-q", "--hard", start)
+        with self.subTest("an unrelated entry may fail"):
+            verification(**rows(neighbour))()
+            self.regrade(self.root)
+            self.commit_in(self.root, "a neighbour is missing from the store")
+            self.assertEqual(self.items()[2]["status"], "met")
+            self.assert_passes("verdict", "evidence")
+            self.git_in(self.root, "reset", "-q", "--hard", start)
         for name in (VERIFICATION, STORE_MANIFEST, ATTESTATION):
             with self.subTest("on disk but untracked", name=name):
                 self.git_in(self.root, "rm", "-q", "--cached", "--", name)
                 self.git_in(self.root, "commit", "-q", "-m", "untrack it")
                 self.assertTrue((self.root / name).is_file())
-                self.assert_evidence_refused("is not committed in Git")
+                self.assert_custody_refused("is not committed in Git")
                 self.assert_item_2_unmet()
                 self.git_in(self.root, "reset", "-q", "--hard", start)
         self.assert_passes("verdict", "evidence")
@@ -311,29 +366,29 @@ class StoredSignoff(unittest.TestCase):
             blob = text.replace(self.digest, stale.removeprefix("sha256:")).encode()
             path.write_bytes(gzip.compress(blob, 1, mtime=0) if packed else blob)
 
-        for name, items, evidence in ((DRC, (3,), "re-run layout/drc.sh"), (LVS, (4, 11), None),
-                                      (ERC, (11,), "re-run erc/run.sh")):
+        def refused(items, message):
+            """By `verdict` until it is regenerated, and by `evidence` even after."""
+            self.commit_in(self.root, "stale")
+            self.assertEqual(self.check("verdict").returncode, 1)
+            self.assert_evidence_refused(message)
+            self.regrade(self.root)
+            self.commit_in(self.root, "the regenerated verdict")
+            for item in items:
+                self.assertEqual(self.items()[item]["status"], "unmet", item)
+            self.assert_evidence_refused(message)
+            self.git_in(self.root, "reset", "-q", "--hard", start)
+
+        for name, items in ((DRC, (3,)), (LVS, (4, 11)), (ERC, (11,))):
             with self.subTest("report", name=name):
                 rebind(name)
-                self.commit_in(self.root, "a stale report")
-                if evidence:
-                    self.assert_evidence_refused(evidence)
-                self.assertEqual(self.check("verdict").returncode, 1)
-                self.regrade(self.root)
-                for item in items:
-                    self.assertEqual(self.items()[item]["status"], "unmet", item)
-                self.git_in(self.root, "reset", "-q", "--hard", start)
-        for item in ("3", "4", "11"):
-            with self.subTest("pin", item=item):
-                def repin(doc, item=item):
+                refused(items, "read the stream")
+        for item, part in (("3", None), ("4", None), ("11", 0), ("11", 1)):
+            with self.subTest("pin", item=item, part=part):
+                def repin(doc):
                     cite = doc["evidence"][item]
-                    (cite[0] if isinstance(cite, list) else cite)["content_hash"] = stale
+                    (cite if part is None else cite[part])["content_hash"] = stale
                 self.edit(BLOCK, repin)
-                self.commit_in(self.root, "a stale pin")
-                self.assertEqual(self.check("verdict").returncode, 1)
-                self.regrade(self.root)
-                self.assertEqual(self.items()[int(item)]["status"], "unmet")
-                self.git_in(self.root, "reset", "-q", "--hard", start)
+                refused((int(item),), f"item {item} of {BLOCK} pins")
 
     def test_erc_report_is_checked_by_the_pin_that_produced_it(self):
         self.assertEqual(self.check("evidence").returncode, 0)

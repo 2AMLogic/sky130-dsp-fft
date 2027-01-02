@@ -150,6 +150,7 @@ class SmokeRun(Fixture):
         route = postroute.Route(stream=None, tracked=True, asbuilt=self.netlist, response=None,
                                 evidence=self.tmp / "evidence.json", smoke=self.record)
         with (patch.multiple(smoke, selected_route=lambda _: route, HERE=self.tmp),
+              patch.object(postroute, "selected_route", lambda _: route),
               patch.object(sys, "argv", ["smoke.py", str(self.work)]),
               patch.object(smoke, "output", side_effect=version_command),
               patch.object(smoke, "pdk", return_value=("fixture", self.tmp)),

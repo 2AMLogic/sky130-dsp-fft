@@ -59,7 +59,8 @@ print(json.dumps({"schema_version": 1, "status": "stored", "manifest": args.mani
 
 # Loaded by every python3 the flow starts. Each hook is a shell command run once:
 # $STUB_BEFORE_BUILD when the response has been checked and nothing is written yet,
-# $STUB_DURING_BUILD when the stream is about to be compressed or uploaded, and
+# $STUB_DURING_BUILD when the stream is about to be compressed or uploaded,
+# $STUB_DURING_GET once a stored stream has been downloaded, and
 # $STUB_BEFORE_PUBLISH just before the rename that publishes $FFT256_PNR_OUT.
 SITE_HOOK = r"""
 import os, subprocess, tempfile
@@ -75,7 +76,10 @@ def hooked_rename(src, dst, **kwargs):
 def hooked_run(argv, *args, **kwargs):
     if argv[0] == "gzip" or argv[:3] == ["klt", "artifact", "put"]:
         hook("STUB_DURING_BUILD")
-    return run(argv, *args, **kwargs)
+    result = run(argv, *args, **kwargs)
+    if argv[:3] == ["klt", "artifact", "get"]:
+        hook("STUB_DURING_GET")
+    return result
 def hooked_mkdtemp(suffix=None, prefix=None, dir=None):
     if ".collecting." in (prefix or ""):
         hook("STUB_BEFORE_BUILD")

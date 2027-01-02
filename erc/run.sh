@@ -19,18 +19,20 @@
 # declared ties were checked; each failing report is kept in its own scratch
 # directory.
 #
-# The stream is the one item 2 of the block manifest selects. For a revision
-# under layout/revisions the P&R response and the report are the ones beside its
-# stream; if the artifact store holds the stream, the first two forms first
+# The stream is the one item 2 of the block manifest selects when this starts. A
+# report is checked or published only if it is of that stream and the record still
+# selects it. For any route but the historical layout/out/fft256_stream.gds.gz the
+# P&R response and the report are the ones beside its stream; if the artifact store holds the stream, the first two forms first
 # fetch and verify it (`klt` on PATH, KLT_ARTIFACT_BROKER) and stop if they cannot.
 set -eu
 cd "$(dirname "$0")/.."
 
 PIN="klayout-tools==0.10.0"
-STREAM=$(python3 layout/revision.py selected --field path)
+SELECTION=$(python3 layout/revision.py selected)
+STREAM=$(python3 layout/revision.py field "$SELECTION" path)
 SPEC=erc/fft256_stream.erc.spec.json
 REPORT=erc/fft256_stream.erc.report.json.gz
-[ "${STREAM%/*}" = layout/out ] || REPORT="${STREAM%/*}/${REPORT##*/}"
+[ "$STREAM" = layout/out/fft256_stream.gds.gz ] || REPORT="${STREAM%/*}/${REPORT##*/}"
 
 usage() {
     cat >&2 <<EOF
@@ -44,7 +46,9 @@ EOF
 
 case "${1:-}" in
     --check)
-        python3 layout/revision.py fetch > /dev/null
+        python3 layout/revision.py fetch "$SELECTION" > /dev/null
+        # klt re-hashes the file the report names, whichever that is.
+        python3 layout/revision.py bound "$REPORT" "$SELECTION"
         exec uvx --from "$PIN" klt erc --check "$REPORT" --format json
         ;;
     --generate-spec)
@@ -59,7 +63,7 @@ if [ -e "$REPORT" ] && [ "${FFT256_ERC_FORCE:-0}" != 1 ]; then
     exit 1
 fi
 
-python3 layout/revision.py fetch > /dev/null
+python3 layout/revision.py fetch "$SELECTION" > /dev/null
 
 tmpdir=$(mktemp -d erc/.run-erc.XXXXXX)
 candidate="$tmpdir/${REPORT##*/}"
@@ -123,6 +127,7 @@ if problems:
     sys.exit(3)
 PY
 fi
+[ "$rc" -ne 0 ] || python3 layout/revision.py bound "$candidate" "$SELECTION" || rc=$?
 
 if [ "$rc" -ne 0 ]; then
     if [ -f "$candidate" ]; then
