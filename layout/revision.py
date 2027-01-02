@@ -2,13 +2,16 @@
 """Layout revisions: how a finished route is collected, and which routed stream
 the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
 
-    layout/revision.py available OUT           refuse an OUT that holds a run, on
-                                               disk or in Git
+    layout/revision.py available KIND OUT      refuse an OUT that a revision, trial
+                                               or scratch collection may not write
+    layout/revision.py kind STAGE_DIR          which of those STAGE_DIR was submitted
+                                               for; empty when it does not say
     layout/revision.py set-aside STAGE_DIR     move what an earlier attach installed
-                                               to STAGE_DIR/previous
+                                               to STAGE_DIR/.klt/previous
     layout/revision.py collect STAGE_DIR OUT   write OUT from STAGE_DIR's route in
-                                               one rename; a revision's stream over
-                                               the Git limit is stored first
+                                               one rename, as what STAGE_DIR was
+                                               submitted for; a revision's stream
+                                               over the Git limit is stored first
     layout/revision.py selected                the stream item 2 of the block
                                                manifest selects and the netlist it
                                                was routed from, as JSON
@@ -48,6 +51,8 @@ MANIFEST = "artifacts.manifest.json"
 SUMMARY = "summary.json"
 MEDIA_TYPE = "application/x-gdsii"
 RUN_DIR = ".klt/place-and-route"  # where klt installs a job's files in its stage
+PREVIOUS = ".klt/previous"  # where the files of the attach before go
+KINDS = ("revision", "trial", "scratch")
 SUMMARY_SCHEMA = "fft256.layout_revision/1"
 
 
@@ -146,38 +151,88 @@ def stream_entry(manifest, manifest_path, name):
 
 # --- collection --------------------------------------------------------------
 
-def require_available(root, out):
-    """Refuse an OUT that holds a run, or is inside one: on disk, in the index or in HEAD.
+def checkout_of(path):
+    """The root of the Git checkout PATH is or would be in, or None."""
+    while not path.is_dir():
+        path = path.parent
+    run = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    return None if run.returncode else Path(run.stdout.rstrip("\n")).resolve()
 
-    A sparse checkout leaves committed revisions off the disk, so an absent
-    directory does not say that its name is free. Below layout/out nothing is
-    free, run or no run: .gitignore hides all but that directory's own files.
+
+def in_kept(root, path):
+    """Whether PATH, resolved, is where revisions are kept: layout/out and
+    layout/revisions of the checkout ROOT, or of the one PATH is in."""
+    return any(path.is_relative_to((top / "layout" / name).resolve())
+               for top in {root, checkout_of(path) or root} for name in ("out", "revisions"))
+
+
+def require_destination(root, kind, out):
+    """Refuse an OUT that a collection of KIND may not write, before anything is written.
+
+    A revision goes to layout/out or below layout/revisions of this checkout and
+    nothing else does, so whatever protects those two protects every revision.
+
+    No collection writes into a run, or inside one: on disk, in the index or in
+    HEAD. A sparse checkout leaves committed revisions off the disk, so an
+    absent directory does not say that its name is free.
     """
+    if ".klt" in out.parts:
+        die(f"{out} is inside a .klt directory, whose contents klt and set-aside replace; set another FFT256_PNR_OUT", 2)
+    if kind != "revision" and in_kept(root, out):
+        die("set FFT256_PNR_OUT outside layout/out and layout/revisions for a trial or scratch run", 2)
     held = None
+    top = checkout_of(out)
     if out.exists() and not (out.is_dir() and not any(out.iterdir())):
         held = "already holds a run"
-    elif out.is_relative_to(root):
+    elif top and out != top:
         # --with-tree adds what HEAD holds to what the index does.
-        if git(root, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--",
-               out.relative_to(root).as_posix()):
+        if git(top, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--", out.relative_to(top).as_posix()):
             held = "already holds a run in Git, though not on disk"
         else:
             # Every collected run has a response, whichever form its stream took.
-            responses = [p / "pnr_response.json" for p in out.parents if p.is_relative_to(root)]
-            if (root / "layout/out").resolve() in out.parents or any(p.exists() for p in responses) or git(
-                    root, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--",
-                    *(p.relative_to(root).as_posix() for p in responses)):
+            responses = [p / "pnr_response.json" for p in out.parents if p.is_relative_to(top)]
+            if any(p.exists() for p in responses) or git(
+                    top, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--",
+                    *(p.relative_to(top).as_posix() for p in responses)):
                 held = "is inside the directory of another run"
     if held:
         die(f"{out} {held}, which is kept; collect a new revision into its own directory with FFT256_PNR_OUT")
+    if kind == "revision" and not (out == root / "layout/out" or root / "layout/revisions" in out.parents):
+        die(f"{out} is not a place for a revision of {root}; set FFT256_PNR_OUT=layout/revisions/NAME, "
+            "or submit with FFT256_PNR_SCRATCH=1 to collect a copy that is not one", 2)
+
+
+def saved_kind(stage):
+    """What STAGE was submitted for, or None when it does not say.
+
+    A stage that says more than one thing is not a revision if any of them is not.
+    """
+    if (stage / "trial-output").is_file():
+        return "trial"
+    # A verification whose destination is missing is still not a revision.
+    if (stage / "scratch-output").is_file() or (stage / "verification.json").is_file():
+        return "scratch"
+    return "revision" if (stage / "revision-output").is_file() else None
+
+
+def settled_kind(stage, asked):
+    """The kind STAGE is collected as: the saved one, which ASKED cannot change."""
+    saved = saved_kind(stage)
+    if saved is None and asked is None:
+        die(f"{stage} does not say how it was submitted; collect it with layout/run.sh --attach", 2)
+    if saved and asked and asked != saved:
+        die(f"{stage} was submitted as a {saved} run and cannot be collected as a {asked} run", 2)
+    return saved or asked
 
 
 def set_aside(stage):
-    """Leave only the submission in STAGE's run directory; the rest goes to STAGE/previous.
+    """Leave only the submission in STAGE's run directory; the rest goes to PREVIOUS.
 
     Everything moves, not just the stream: postroute/trial.py reads the DEF.
+    PREVIOUS is under .klt, which Git ignores and no collection may write to, so
+    what is deleted here is only ever an earlier set.
     """
-    run, previous = stage / RUN_DIR, stage / "previous"
+    run, previous = stage / RUN_DIR, stage / PREVIOUS
     installed = [p for p in run.iterdir() if p.name != "par-submit.json"]
     if not installed:
         return
@@ -213,12 +268,12 @@ def check_route(checks, response, netlist_sha, otherwise="nothing was published"
             otherwise, staged=f"sha256:{netlist_sha}", response=routed)
 
 
-def collect(root, stage, out, mode, scratch):
+def collect(root, stage, out, mode, asked):
     """Write OUT from STAGE's finished route; return the summary of a stored revision.
 
-    Only a route of the committed netlist collected inside the checkout can
-    become a committed revision, so only there is the response checked and does
-    the stream's size decide where it is held. Trials and scratch runs are
+    The kind saved in the stage decides what is checked, whoever calls; ASKED is
+    for a stage that saved none. Only of a revision is the response checked and
+    does the stream's size decide where it is held. Trials and scratch runs are
     compared, not committed. One whose files are over the limit leaves a
     .gitignore for them, since OUT may be in this checkout or another.
 
@@ -226,13 +281,14 @@ def collect(root, stage, out, mode, scratch):
     named once, so the checks and the summary describe one route.
     """
     root = root.resolve()
-    require_available(root, out)
+    kind = settled_kind(stage, asked)
+    require_destination(root, kind, out)
     run = stage / RUN_DIR
     raw, asbuilt = run / f"{TOP}.gds", run / f"{TOP}.v"
     for path in (raw, asbuilt, stage / "netlist.v", stage / "pnr_request.json", stage / "response.json"):
         if not path.is_file():
             die(f"{path} is missing; collect a finished route")
-    revision = not scratch and out.is_relative_to(root)
+    revision = kind == "revision"
     response_blob = (stage / "response.json").read_bytes()
     response = parse(response_blob, f"P&R response {stage / 'response.json'}")
     checks, design, summary = [], None, None
@@ -269,7 +325,7 @@ def collect(root, stage, out, mode, scratch):
         tmp.chmod(0o777 & ~umask)
         # The upload can take long enough for HEAD or the index to take OUT's
         # name, which a sparse checkout does not show on disk.
-        require_available(root, out)
+        require_destination(root, kind, out)
         # Until here OUT is absent or empty, and a failure leaves it so. The
         # rename fails if another collection has filled OUT in the meantime.
         try:
@@ -550,14 +606,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="verb", required=True)
     p = sub.add_parser("available")
+    p.add_argument("kind", choices=KINDS)
     p.add_argument("out", type=Path)
+    p = sub.add_parser("kind")
+    p.add_argument("stage", type=Path)
     p = sub.add_parser("set-aside")
     p.add_argument("stage", type=Path)
     p = sub.add_parser("collect")
     p.add_argument("stage", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--mode", choices=("direct", "attach"), default="direct")
-    p.add_argument("--scratch", action="store_true", help="a trial or a rerun: never a revision, never stored")
+    p.add_argument("--kind", choices=KINDS, help="for a stage that does not say; one that does must agree")
     sub.add_parser("selected")
     p = sub.add_parser("preflight")
     p.add_argument("stage", type=Path, nargs="?")
@@ -567,12 +626,14 @@ def main():
     args = ap.parse_args()
 
     if args.verb == "available":
-        require_available(ROOT, args.out.resolve())
+        require_destination(ROOT, args.kind, args.out.resolve())
+    elif args.verb == "kind":
+        print(saved_kind(args.stage) or "")
     elif args.verb == "set-aside":
         set_aside(args.stage)
     elif args.verb == "collect":
         out = args.out.resolve()
-        summary = collect(ROOT, args.stage.resolve(), out, args.mode, args.scratch)
+        summary = collect(ROOT, args.stage.resolve(), out, args.mode, args.kind)
         if summary:
             print(f"manifest: {summary['stream']['manifest']}")
             print(f"stream: {summary['stream']['name']} sha256:{summary['stream']['sha256']} "

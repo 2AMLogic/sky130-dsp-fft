@@ -182,7 +182,9 @@ esac
         (self.root / cite["file"]).write_text(json.dumps({"provenance": {"input": bound}}))
         (self.manifests / "sky130-dsp-fft.json").write_text(json.dumps({"evidence": {"2": cite}}))
 
-    def invoke(self, script, *args, **overrides):
+    def invoke(self, script, *args, checkout=None, **overrides):
+        """Run SCRIPT of this checkout, or of the worktree CHECKOUT."""
+        checkout = checkout or self.root
         # No inherited setting may route a test to the fleet's artifact store.
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("FFT256_", "KLT_ARTIFACT_", "STUB_", "REAL_KLT"))}
@@ -191,7 +193,7 @@ esac
                    GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         env.update(self.store_env)
         env.update(overrides)
-        return subprocess.run([self.layout / script, *args], cwd=self.root, env=env,
+        return subprocess.run([checkout / "layout" / script, *args], cwd=checkout, env=env,
                               text=True, capture_output=True, timeout=120)
 
     def submit(self, script="run.sh", **overrides):

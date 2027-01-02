@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from postroute import TOP
+from postroute import ROOT, TOP
 from test_route_runner import SAME_GEOMETRY, RouteFixture
 
 LIMIT = 5_000_000  # bytes as produced; one more goes to the store
@@ -208,7 +208,7 @@ class StoredLayoutCases:
         stage = self.submit(FFT256_PNR_OUT=self.layout / "revisions/r2")
         self.calls.unlink()
 
-        def refused(label, *outs):
+        def refused(label, *outs, code=1, message="is inside the directory of another run"):
             before = self.tree()
             for out in outs:
                 for size in (LIMIT, LIMIT + 1):
@@ -216,8 +216,8 @@ class StoredLayoutCases:
                     for args in (("--submit-only",), (), ("--attach", stage)):
                         with self.subTest(label, out=out.name, size=size, args=args[:1]):
                             result = self.invoke("run.sh", *args, **overrides)
-                            self.assertEqual(result.returncode, 1, result.stderr)
-                            self.assertIn("is inside the directory of another run", result.stderr)
+                            self.assertEqual(result.returncode, code, result.stderr)
+                            self.assertIn(message, result.stderr)
                             self.assertEqual(self.tree(), before)
             self.assertFalse(self.calls.exists())
 
@@ -229,7 +229,7 @@ class StoredLayoutCases:
         # .gitignore hides everything below layout/out even when it holds no run.
         self.git("rm", "-r", "-q", "--", "layout/out")
         self.commit("drop the historical run")
-        refused("empty layout/out", self.out / "new")
+        refused("empty layout/out", self.out / "new", code=2, message="is not a place for a revision")
 
     def test_collection_that_loses_the_race_leaves_the_winner_as_it_was(self):
         sizes = {"small": LIMIT, "large": LIMIT + 1}
@@ -334,7 +334,7 @@ class StoredLayoutCases:
         cases = {
             "trial": dict(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out"),
             "scratch": dict(FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=self.root / "scratch-out"),
-            "outside the checkout": dict(FFT256_PNR_OUT=Path(outside.name) / "run"),
+            "outside the checkout": dict(FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=Path(outside.name) / "run"),
         }
         for label, overrides in cases.items():
             with self.subTest(label):
@@ -383,8 +383,7 @@ class StoredLayoutCases:
         committed = self.committed.read_bytes()
         for size in (LIMIT, LIMIT + 1):
             with self.subTest(size=size):
-                # Not under layout/revisions, where a trial is refused anyway.
-                out = self.layout / f"r{size}"
+                out = self.layout / "revisions" / f"r{size}"
                 overrides = dict(STUB_STREAM=self.stream(bytes(size)))
                 stage = self.submit(FFT256_PNR_OUT=out, **overrides)
                 before = self.git("status", "--porcelain")
@@ -443,7 +442,7 @@ class StoredLayoutCases:
                     self.assertIn(f"{installed} is missing", second.stderr)
                     self.assertNotIn("reproduced", second.stdout)
                     self.assertFalse(out.exists())
-                    self.assertEqual((stage / "previous" / name).read_bytes(), held)
+                    self.assertEqual((stage / ".klt/previous" / name).read_bytes(), held)
                     # The stage still collects once everything arrives.
                     third, _ = attach("third")
                     self.assertEqual(third.returncode, 0, third.stderr)
@@ -468,6 +467,135 @@ class StoredLayoutCases:
                 self.assertEqual(summary["design"]["netlist"]["sha256"], routed)
                 self.assertEqual(summary["design"]["commit"], old)
                 self.assertEqual(self.entry(out)["producer"]["commit"], old)
+
+    def test_stage_inside_the_checkout_offers_git_nothing_and_deletes_no_collection(self):
+        shutil.copyfile(ROOT / ".gitignore", self.root / ".gitignore")
+        # With no historical run, layout/out can hold a stored revision too.
+        self.git("rm", "-r", "-q", "--", "layout/out")
+        self.git("add", "--", ".gitignore")
+        self.commit("the ignore rules of this repository")
+        scratch = self.layout / "scratch"
+        for out in (self.layout / "revisions/r1", self.out):
+            with self.subTest(out=out.name):
+                scratch.mkdir()
+                overrides = dict(TMPDIR=scratch, STUB_STREAM=self.stream(bytes(LIMIT + 1)))
+                stage = self.submit(FFT256_PNR_OUT=out, **overrides)
+                self.break_uploads()
+                self.assertEqual(self.invoke("run.sh", "--attach", stage, **overrides).returncode, 1)
+                self.mend_uploads()
+                result = self.invoke("run.sh", "--attach", stage, **overrides)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((stage / ".klt/previous" / f"{TOP}.gds").is_file())
+                self.git("add", "--", "layout")
+                self.assertEqual(self.git("ls-files", "--", "layout/scratch"), "")
+                rel = out.relative_to(self.root).as_posix()
+                self.assertEqual(sorted(self.git("ls-files", "--", rel).splitlines()),
+                                 sorted(f"{rel}/{name}" for name in (
+                                     ".gitignore", "artifacts.manifest.json", f"{TOP}.asbuilt.v",
+                                     "pnr_response.json", "summary.json")))
+                shutil.rmtree(scratch)
+        # A collection beside the stage's own files outlives later attaches, and
+        # none goes where those keep the files they replace.
+        stream = self.stream(b"stream\n")
+        stage = self.submit(FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=self.root / "unused")
+        for name in ("previous", "second", "third"):
+            result = self.invoke("run.sh", "--attach", stage, FFT256_PNR_OUT=stage / name, STUB_STREAM=stream)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((stage / "previous" / f"{TOP}.gds.gz").is_file())
+        shutil.rmtree(stage / ".klt/previous")
+        for place in (".klt/previous", ".klt/place-and-route/run"):
+            result = self.invoke("run.sh", "--attach", stage, FFT256_PNR_OUT=stage / place)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("inside a .klt directory", result.stderr)
+            self.assertFalse((stage / place).exists())
+
+    def test_revision_submitted_in_one_worktree_is_one_in_the_worktree_that_collects(self):
+        data = bytes(LIMIT + 1)
+        overrides = dict(STUB_STREAM=self.stream(data))
+        sibling = tempfile.TemporaryDirectory()
+        self.addCleanup(sibling.cleanup)
+        trees = {"primary": self.root, "nested": self.root / ".loom/worktrees/nested",
+                 "sibling": Path(sibling.name).resolve() / "b"}
+        for label in ("nested", "sibling"):
+            self.git("worktree", "add", "-q", "--detach", trees[label])
+        rel = Path("layout/revisions")
+        for submitter, collector in (("primary", "sibling"), ("sibling", "primary"), ("nested", "primary"),
+                                     ("primary", "nested"), ("sibling", "sibling")):
+            with self.subTest(submitter=submitter, collector=collector):
+                a, b = trees[submitter], trees[collector]
+                name = f"{submitter}-{collector}"
+                stage = self.submit(checkout=a, FFT256_PNR_OUT=rel / name)
+                if a != b:
+                    # Named by its path, the submitter's directory is no place for b's revision.
+                    result = self.invoke("run.sh", "--attach", stage, checkout=b, **overrides,
+                                         FFT256_PNR_OUT=a / rel / name)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("is not a place for a revision", result.stderr)
+                result = self.invoke("run.sh", "--attach", stage, checkout=b, **overrides)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.entry(b / rel / name)["name"], f"{rel}/{name}/{TOP}.gds")
+                self.assertEqual(self.entry(b / rel / name)["sha256"], hashlib.sha256(data).hexdigest())
+                self.assertEqual((a / rel / name).exists(), a == b)
+        # A scratch run does not take a name that another worktree's Git holds, either.
+        b = trees["sibling"]
+        (b / "layout/check").mkdir()
+        (b / "layout/check/note").write_text("kept")
+        self.git("-C", str(b), "add", "--", "layout/check")
+        shutil.rmtree(b / "layout/check")
+        for out, code in ((b / "layout/check", 1), (b / rel / "new", 2)):
+            result = self.invoke("run.sh", "--submit-only", FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=out)
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertFalse(out.exists())
+
+    def test_collector_called_directly_keeps_what_the_stage_was_submitted_for(self):
+        data = bytes(LIMIT + 1)
+        self.publish_and_select(data)
+        stream = self.stream(data)
+        revisions = self.layout / "revisions"
+        stages = {
+            "verification": ("verify.sh", dict(FFT256_PNR_VERIFY_DIR=self.root / "verification")),
+            "scratch": ("run.sh", dict(FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=self.root / "scratch-out")),
+            "trial": ("run.sh", dict(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out")),
+            "revision": ("run.sh", dict(FFT256_PNR_OUT=revisions / "r2")),
+        }
+        for label, (script, overrides) in stages.items():
+            stage = self.submit(script, **overrides)
+            result = self.invoke(script, "--attach", stage, STUB_STREAM=stream, **overrides)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.calls.unlink()
+            before = self.tree()
+            kind = "scratch" if label == "verification" else label
+            others = {"revision", "trial", "scratch"} - {kind}
+            runs = [(self.layout / "elsewhere", "--kind", other) for other in others]
+            if label == "revision":
+                runs.append((self.layout / "elsewhere",))
+            else:
+                runs += [(revisions / "r3",), (revisions / "r3", "--kind", kind), (revisions / "r3", "--kind", "revision")]
+            for args in runs:
+                with self.subTest(label, args=args):
+                    result = self.invoke("revision.py", "collect", stage, *args)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertEqual(self.tree(), before)
+            self.assertFalse(self.calls.exists())
+            if label == "scratch":
+                (stage / "scratch-output").unlink()
+                result = self.invoke("revision.py", "collect", stage, revisions / "r3")
+                self.assertIn("does not say how it was submitted", result.stderr)
+                self.assertEqual(self.tree(), before)
+
+    def test_revision_is_collected_only_where_trials_may_not_write(self):
+        stage = self.submit(FFT256_PNR_OUT=self.layout / "revisions/r1")
+        self.calls.unlink()
+        for out in (self.layout / "r1", self.layout / "trial/r1", self.layout / "revisions", self.root / "r1"):
+            for size in (LIMIT, LIMIT + 1):
+                overrides = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(bytes(size)))
+                for args in (("--submit-only",), (), ("--attach", stage)):
+                    with self.subTest(out=out, size=size, args=args[:1]):
+                        result = self.invoke("run.sh", *args, **overrides)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertIn("is not a place for a revision", result.stderr)
+                        self.assertFalse(out.exists())
+        self.assertFalse(self.calls.exists())
 
     # --- regeneration -------------------------------------------------------
 

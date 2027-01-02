@@ -23,9 +23,11 @@
 #                                 directory that holds a run, on disk or in
 #                                 Git, is never written again: a new route of
 #                                 the design is a new revision,
-#                                 layout/revisions/NAME. --submit-only saves
-#                                 it, so --attach needs it only to collect
-#                                 elsewhere.
+#                                 layout/revisions/NAME, and may go nowhere
+#                                 else. --submit-only saves it, so --attach
+#                                 needs it only to collect elsewhere. Saved
+#                                 relative to the checkout: --attach from
+#                                 another worktree collects into that one.
 #   FFT256_PNR_SCRATCH=1          scratch collection (verify.sh sets it):
 #                                 nothing is stored or published. Like a trial,
 #                                 the stage remembers this on --attach.
@@ -45,10 +47,9 @@ MODE="${1:-}"
 STAGE=""
 COMMITTED_NETLIST="$ROOT/netlist/fft256_stream.sky130_fd_sc_hd.v"
 NETLIST="${FFT256_PNR_NETLIST:-$COMMITTED_NETLIST}"
-TRIAL=false
-[[ -z "${FFT256_PNR_NETLIST:-}" ]] || TRIAL=true
-SCRATCH=false
-[[ -z "${FFT256_PNR_SCRATCH:-}" ]] || SCRATCH=true
+KIND=revision  # or scratch or trial: what the route is collected as
+[[ -z "${FFT256_PNR_SCRATCH:-}" ]] || KIND=scratch
+[[ -z "${FFT256_PNR_NETLIST:-}" ]] || KIND=trial
 COLLECT_MODE=direct
 CAPACITY_ARGS=()
 if [[ -n "${FFT256_CAPACITY_WAIT_S:-}" ]]; then
@@ -72,26 +73,13 @@ lock_stage() {
 }
 
 check_out() {
-    local kept
     OUT="$(realpath -m -- "$OUT")"
-    if [[ "$TRIAL" == true || "$SCRATCH" == true ]]; then
-        for kept in out revisions; do
-            kept="$(realpath -m -- "$ROOT/layout/$kept")"
-            if [[ "$OUT/" == "$kept/"* ]]; then
-                echo "error: set FFT256_PNR_OUT outside layout/out and layout/revisions for a trial or scratch run" >&2
-                exit 2
-            fi
-        done
-    fi
-    python3 "$ROOT/layout/revision.py" available "$OUT"
+    python3 "$ROOT/layout/revision.py" available "$KIND" "$OUT"
 }
 
 collect() {
-    local args=(--mode "$COLLECT_MODE")
-    check_out
-    [[ "$TRIAL" == false && "$SCRATCH" == false ]] || args+=(--scratch)
     # Fills $OUT in one rename, after any upload has succeeded.
-    python3 "$ROOT/layout/revision.py" collect "$STAGE" "$OUT" "${args[@]}"
+    python3 "$ROOT/layout/revision.py" collect "$STAGE" "$OUT" --mode "$COLLECT_MODE" --kind "$KIND"
 }
 
 case "$MODE" in
@@ -105,29 +93,24 @@ case "$MODE" in
             exit 2
         }
         lock_stage
-        if [[ -f "$STAGE/trial-output" ]]; then
-            TRIAL=true
-            OUT="${FFT256_PNR_OUT:-$(<"$STAGE/trial-output")}"
-        elif [[ -f "$STAGE/scratch-output" ]]; then
-            SCRATCH=true
-            OUT="${FFT256_PNR_OUT:-$(<"$STAGE/scratch-output")}"
-        elif [[ -f "$STAGE/verification.json" ]]; then
-            # A missing destination cannot turn a verification into a revision.
-            SCRATCH=true
-        elif [[ -f "$STAGE/revision-output" ]]; then
+        saved="$(python3 "$ROOT/layout/revision.py" kind "$STAGE")"
+        if [[ "$saved" == revision && "$KIND" != revision ]]; then
             # A route of the design stays one however the checkout has changed:
             # as a trial its stream would escape the size rule. collect checks
             # the staged input against the commit.
-            if [[ "$TRIAL" == true || "$SCRATCH" == true ]]; then
-                echo "error: $STAGE was submitted as a route of the design; unset FFT256_PNR_NETLIST and FFT256_PNR_SCRATCH" >&2
-                exit 2
-            fi
-            OUT="${FFT256_PNR_OUT:-$(<"$STAGE/revision-output")}"
-        elif [[ "$TRIAL" == false && "$SCRATCH" == false ]] && ! cmp -s "$STAGE/netlist.v" "$COMMITTED_NETLIST"; then
+            echo "error: $STAGE was submitted as a route of the design; unset FFT256_PNR_NETLIST and FFT256_PNR_SCRATCH" >&2
+            exit 2
+        elif [[ -z "$saved" && "$KIND" == revision ]] && ! cmp -s "$STAGE/netlist.v" "$COMMITTED_NETLIST"; then
             # A stage that saved no mode could be an old trial or a route of an
             # earlier design. Do not guess.
             echo "error: $STAGE does not say how it was submitted and its netlist is not the checkout's; to collect it as a trial set FFT256_PNR_NETLIST=$STAGE/netlist.v and FFT256_PNR_OUT" >&2
             exit 2
+        fi
+        KIND="${saved:-$KIND}"
+        if [[ -z "${FFT256_PNR_OUT:-}" && -f "$STAGE/$KIND-output" ]]; then
+            OUT="$(<"$STAGE/$KIND-output")"
+            # A revision's is relative: it belongs to the checkout that collects.
+            [[ "$OUT" == /* ]] || OUT="$ROOT/$OUT"
         fi
         ;;
     *) usage ;;
@@ -168,16 +151,14 @@ if [[ "$MODE" == --submit-only ]]; then
     lock_stage
     klt place-and-route pnr_request.json --backend batch \
         --submit-only "${CAPACITY_ARGS[@]}" --format json >"$STAGE/submit.json"
-    if [[ "$TRIAL" == true ]]; then
-        printf '%s\n' "$OUT" > "$STAGE/trial-output"
-    elif [[ "$SCRATCH" == true ]]; then
-        printf '%s\n' "$OUT" > "$STAGE/scratch-output"
-        if [[ -n "${FFT256_PNR_SELECTION:-}" ]]; then
-            printf '%s\n' "$FFT256_PNR_SELECTION" > "$STAGE/verification.json"
-        fi
-    else
-        printf '%s\n' "$OUT" > "$STAGE/revision-output"
+    # TMPDIR can be inside a checkout. Nothing in a stage is for Git.
+    echo '*' > "$STAGE/.gitignore"
+    if [[ "$KIND" == scratch && -n "${FFT256_PNR_SELECTION:-}" ]]; then
+        printf '%s\n' "$FFT256_PNR_SELECTION" > "$STAGE/verification.json"
     fi
+    # Another worktree may collect a revision, into its own layout/.
+    [[ "$KIND" != revision ]] || OUT="$(realpath -m --relative-to="$(realpath -- "$ROOT")" -- "$OUT")"
+    printf '%s\n' "$OUT" > "$STAGE/$KIND-output"
     trap - EXIT
     python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("job:", d["job_id"])' "$STAGE/submit.json"
     echo "stage: $STAGE"

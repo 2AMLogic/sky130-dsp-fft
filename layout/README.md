@@ -121,15 +121,20 @@ directory for collection in a later session. Each attach reinstalls the
 artifacts there, so the script locks the stage through collection. A second
 attach to a busy stage exits before writing anything. Retry it after the
 first finishes. `klt` merges what it receives into the files already there, so
-each attach first moves those to the stage's `previous/`, which holds the
+each attach first moves those to the stage's `.klt/previous/`, which holds the
 latest set only. A file the job did not deliver is then missing, and the
-collection fails.
+collection fails. No collection may write inside a `.klt` directory. A stage
+ignores its own files, so one kept in a checkout (`TMPDIR`) offers Git nothing.
 
 The stage also records what the submission was for: a route of the design
 (`revision-output`), a trial (`trial-output`) or a scratch run
 (`scratch-output`), each with its destination. A route of the design stays one
 if the checkout's netlist is edited before the attach, and `FFT256_PNR_NETLIST`
-or `FFT256_PNR_SCRATCH` is refused there. A stage without such a record is
+or `FFT256_PNR_SCRATCH` is refused there. `revision.py collect` reads the same
+record, so calling it directly does not turn one kind into another. The
+destination of a route of the design is saved relative to the checkout: an
+attach from another worktree collects into that worktree. Trial and scratch
+destinations are saved as absolute paths. A stage without such a record is
 collected as a route of the design only if its netlist is the checkout's;
 otherwise name it as a trial with `FFT256_PNR_NETLIST` and `FFT256_PNR_OUT`.
 
@@ -162,8 +167,10 @@ of those runs is evidence that the fleet store holds anything.
 
 ### Collection
 
-`run.sh` looks at the size of the stream as produced when it collects a route
-of the committed netlist into a directory of this checkout:
+A route of the design is collected into `out/` or a directory below
+`revisions/` of the checkout whose `run.sh` collects it. Any other destination
+is refused, including another worktree's. These are also the two directories
+trials may not write to. `run.sh` looks at the size of the stream as produced:
 
 | Stream as produced | What the directory receives |
 |---|---|
@@ -200,16 +207,17 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
 - **Revisions are append-only.** Each gets its own directory and its own
   manifest. A directory that holds a run is refused, whatever it holds, so
   neither `out/` nor an earlier revision is written again. So is any directory
-  below `out/` or below one that holds a run. A name that `HEAD`
+  below one that holds a run. A name that `HEAD`
   or the index holds is refused too when the directory is not on disk, as in
   a sparse checkout. The name is checked before a job is submitted or attached
   and again just before the rename, so a commit that takes it during the
   upload wins. The uploaded object then stays in the store with no manifest
   naming it.
 - **Trials and scratch runs publish nothing.** A trial
-  (`FFT256_PNR_NETLIST`), the rerun `verify.sh` makes (`FFT256_PNR_SCRATCH`)
-  and any collection outside the checkout keep the gzip form whatever the
-  size, contact no store and are refused under `out/` and `revisions/`.
+  (`FFT256_PNR_NETLIST`) and a scratch run (`FFT256_PNR_SCRATCH`, which
+  `verify.sh` sets for its rerun) keep the gzip form whatever the size, contact
+  no store and are refused under `out/` and `revisions/` of any checkout.
+  Collecting a route outside the checkout takes `FFT256_PNR_SCRATCH=1`.
   When the stream or the as-built netlist is over the limit as produced, a
   `.gitignore` in the destination keeps that file out of `git add`.
   A scratch submission saves its destination in `scratch-output`. Even

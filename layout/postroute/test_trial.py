@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -133,6 +134,16 @@ class TrialDestinations(unittest.TestCase):
                         trial.main()
                         self.assertTrue(json.loads((scratch / "summary.json").read_text())["trial"])
                 self.assertEqual((revision / "summary.json").read_text(), "original")
+
+    def test_revisions_of_another_checkout_are_protected_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, other = Path(tmp) / "a", Path(tmp) / "b"
+            root.mkdir()
+            subprocess.run(["git", "init", "-q", str(other)], check=True)
+            path = other / "layout/revisions/r1/evidence.json"
+            for work, evidence in ((path, root / "evidence.json"), (root / "work", path)):
+                self.refuse(root, work, evidence)
+            self.assertFalse((other / "layout").exists())
 
     def refuse(self, root, work, evidence):
         argv = ["trial.py", str(root / "stage"), str(work), "--netlist-sha256", "0" * 64, "--evidence", str(evidence)]

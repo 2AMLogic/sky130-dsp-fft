@@ -118,6 +118,10 @@ layout/out/*
 !layout/out/fft256_stream.gds.gz
 !layout/out/fft256_stream.asbuilt.v
 !layout/out/pnr_response.json
+# the record of a revision whose stream is in the artifact store
+!layout/out/.gitignore
+!layout/out/artifacts.manifest.json
+!layout/out/summary.json
 
 # layout/revision.py builds a revision here and renames it into place once its
 # stream is stored; one left by a killed run holds a raw stream

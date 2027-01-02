@@ -15,10 +15,14 @@ committed route are unchanged.
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 import postroute
 from postroute import ROOT, TOP, die, sha256
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from revision import in_kept  # noqa: E402  the rule the collector keeps revisions by
 
 # The five worst max paths with distinct endpoints, then the worst path of each
 # endpoint class of timing/probe-paths.sh.
@@ -88,8 +92,7 @@ def refuse_kept(*paths):
     # publish() replaces a directory entry atomically. Protect both its parent
     # and the target of an existing evidence symlink.
     resolved = [p for path in paths for p in (path.parent.resolve() / path.name, path.resolve())]
-    kept = [(ROOT / "layout" / name).resolve() for name in ("out", "revisions")]
-    if any(path.is_relative_to(out) for out in kept for path in resolved):
+    if any(in_kept(ROOT.resolve(), path) for path in resolved):
         die("trial work and evidence must be outside layout/out and layout/revisions")
     if (ROOT / "layout/postroute/evidence.json").resolve() in resolved:
         die("a trial does not write the committed route's evidence")
