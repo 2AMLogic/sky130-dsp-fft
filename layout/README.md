@@ -37,7 +37,7 @@ minutes of detailed routing (below).
 | [`pnr_request.json`](pnr_request.json) | the `klt place-and-route` request |
 | [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds.gz`, the as-built `out/fft256_stream.asbuilt.v` and `out/pnr_response.json`. `run.sh --submit-only` launches and exits at once, keeping the stage directory it prints; `run.sh --attach <stage>` waits for that job and collects it. `--resume` is refused on the batch backend. A stream over 5 MB as produced goes to the artifact store instead of the checkout ([below](#streams-over-5-mb)) |
 | [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the regenerated stream with the one the record selects, by geometry digest when that stream is tracked in Git and by SHA-256 when it is held in the store; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
-| [`revision.py`](revision.py) | which stream the record selects (item 2 of the block manifest), and the publication of a stream too large for Git: the upload, the per-revision manifest and its summary ([below](#streams-over-5-mb)) |
+| [`revision.py`](revision.py) | the collection of a finished route, including the upload, per-revision manifest and summary of a stream too large for Git, and which stream the record selects (item 2 of the block manifest) ([below](#streams-over-5-mb)) |
 | [`trial/`](trial/README.md) | trial routes of other netlists (`FFT256_PNR_NETLIST` on `run.sh`, [`postroute/trial.py`](postroute/trial.py)); not evidence for any manifest item |
 | [`postroute/`](postroute/postroute.py) | extracted parasitics, three-corner STA, SDF export and the SDF smoke bench ([below](#extracted-parasitics-and-sdf)) |
 | [`postroute/equiv.py`](postroute/equiv.py) | register and output equivalence of the synthesis input and the as-built netlist ([proof and replay](#synthesized-to-routed-logic-equivalence)) |
@@ -108,10 +108,10 @@ Both need `klt` on `PATH` and the sky130A PDK at the revision pinned in
 batch preflight. OpenROAD runs on the batch runner.
 `verify.sh` also needs `klt` 0.10.0 or newer for `klt stats --geometry-digest`.
 Neither target runs in CI. A run refuses to write into a directory that
-holds a run, and `out/` holds the committed one: a new route of the design is
-collected as a new revision, `FFT256_PNR_OUT=layout/revisions/<name>`, and
-earlier outputs are never moved or overwritten. The detailed route takes longer than a
-builder session may last, so the submit/attach pair is the usual form: a job
+holds a run, on disk or in Git, and `out/` holds the committed one: a new
+route of the design is collected as a new revision,
+`FFT256_PNR_OUT=layout/revisions/<name>`, and earlier outputs are never moved
+or overwritten. The detailed route takes longer than a builder session may last, so the submit/attach pair is the usual form: a job
 id read from `--submit-only` can be polled with
 `klt place-and-route <request> --job-status <job id>` and collected from any
 later session that holds the stage directory's
@@ -166,19 +166,25 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --submit-only
 FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
 ```
 
-- **The upload comes first.** `revision.py publish` checks that the route
-  finished (`status: ok`, `stage_reached: route`), that the response names
-  the staged netlist, that the staged netlist and request are the ones the
-  current commit holds, and that the response carries its tool and PDK pins.
-  Then it uploads. The directory is created by one rename after all of that,
-  so a refused or failed upload exits non-zero and leaves the checkout as it
-  was: no manifest, no summary, no partial directory. Once the store answers,
-  the same `--attach` collects. A blocking `run.sh` removes its stage when it
-  fails, so use the submit/attach pair for a route whose stream will be
-  stored.
+- **Checks come before publication.** For a stream of either size,
+  `revision.py collect` checks that the route finished (`status: ok`,
+  `stage_reached: route`) and that the response names the staged netlist. For
+  a stream over the limit it also checks that the staged netlist and request
+  are the ones the current commit holds and that the response carries its tool
+  and PDK pins. Then it uploads.
+- **One rename publishes.** Either form is built in a private directory beside
+  the destination and renamed into place once complete. A refused or failed
+  upload exits non-zero and leaves the checkout as it was: no manifest, no
+  summary, no partial directory. Once the store answers, the same `--attach`
+  collects. Of two collections into one destination, the later one exits
+  non-zero and leaves the first one's files alone. A blocking `run.sh` removes
+  its stage when it fails, so use the submit/attach pair for a route whose
+  stream will be stored.
 - **Revisions are append-only.** Each gets its own directory and its own
   manifest. A directory that holds a run is refused, whatever it holds, so
-  neither `out/` nor an earlier revision is written again.
+  neither `out/` nor an earlier revision is written again. A name that `HEAD`
+  or the index holds is refused too when the directory is not on disk, as in
+  a sparse checkout.
 - **Trials and scratch runs publish nothing.** A trial
   (`FFT256_PNR_NETLIST`), the rerun `verify.sh` makes (`FFT256_PNR_SCRATCH`)
   and any collection outside the checkout keep the gzip form whatever the
@@ -205,12 +211,22 @@ historical gzip in `out/` plays no part once another stream is selected.
 | tracked in Git | geometry digests (`klt stats --geometry-digest`) must be equal; other bytes may differ | the tracked stream |
 | held in the store | the regenerated raw stream must have the SHA-256 and size of the selected manifest entry, so one changed byte fails even when the geometry is equal | the committed manifest and summary only; no store, no broker |
 
+A selection without `artifact_manifest` is accepted only when `HEAD` holds the
+attested stream and the file on disk, the block manifest's pin and the
+attestation's hash all name those committed bytes. The local copy a stored
+revision leaves is ignored by Git, so losing the store reference stops the
+verification and does not fall back to geometry.
+
 A stored selection is refused unless the block manifest's pin, the
 attestation's hash, the one manifest entry named by the attested path and the
 summary beside the manifest all agree. Verification is also refused, before
 any job is submitted or attached, when the committed netlist or the stage's
-`netlist.v` does not hash to the netlist the summary records. The rerun is a
-scratch collection and leaves the checkout untouched.
+`netlist.v` does not hash to the netlist the summary records.
+
+The stage's `netlist.v` can change after submission, so it does not show what
+the job routed. Before either comparison the rerun's `pnr_response.json` must
+report a completed route and name the expected netlist's SHA-256 as its
+input. The rerun is a scratch collection and leaves the checkout untouched.
 
 A matching regeneration shows that the flow reproduces the bytes the entry
 names. It does not show that the store holds them: that takes a store-backed

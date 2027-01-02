@@ -3,12 +3,16 @@
 # the regenerated stream with the one the record selects, which is the stream
 # item 2 of manifests/sky130-dsp-fft.json attests (layout/revision.py selected).
 #
-#   selected stream tracked in Git   the two geometry digests must be equal
+#   selected stream tracked in Git   the two geometry digests must be equal; the
+#                                    stream must be the one HEAD holds
 #   selected stream in the store     the regenerated raw stream must have the
 #                                    SHA-256 and size of the selected manifest
 #                                    entry: byte for byte, whatever its
 #                                    geometry. Nothing is fetched; the store
 #                                    is not contacted (issue #371).
+#
+# Either way the rerun counts only if its response reports a completed route of
+# the expected netlist.
 #
 # Forwards --submit-only / --attach STAGE_DIR to run.sh, so the second batch
 # job can also be collected from a later session; the regenerated run is kept
@@ -30,18 +34,16 @@ digest() {
         | python3 -c 'import json, sys; print(json.load(sys.stdin)["geometry_digest"])'
 }
 
+sha256() { sha256sum <"$1" | cut -d' ' -f1; }
+
 case "$STORAGE" in
-    git)
-        [[ -f "$ROOT/$STREAM" ]] || { echo "error: $ROOT/$STREAM is missing" >&2; exit 1; }
-        other_netlist() { ! cmp -s "$1" "$NETLIST"; }
-        ;;
+    git) WANT_NETLIST="$(sha256 "$NETLIST")" ;;
     store)
-        # The revision's summary names the netlist it was routed from.
+        # The revision's summary names the netlist it was routed from. run.sh
+        # routes the committed netlist, so stop before a job is spent on one
+        # the selected revision was not routed from.
         WANT_NETLIST="$(selected netlist_sha256)"
-        other_netlist() { [[ "$(sha256sum <"$1" | cut -d' ' -f1)" != "$WANT_NETLIST" ]]; }
-        # run.sh routes the committed netlist, so stop before a job is spent
-        # on one the selected revision was not routed from.
-        if other_netlist "$NETLIST"; then
+        if [[ "$(sha256 "$NETLIST")" != "$WANT_NETLIST" ]]; then
             echo "error: the selected revision was routed from a netlist with SHA-256 $WANT_NETLIST, which $NETLIST is not" >&2
             exit 2
         fi
@@ -52,8 +54,10 @@ case "$STORAGE" in
         ;;
 esac
 
-# Attach reuses an already submitted job, so check that stage's input too.
-if [[ "${1:-}" == --attach && -n "${2:-}" ]] && other_netlist "$2/netlist.v"; then
+# Attach reuses an already submitted job, so check that stage's input too. This
+# saves waiting for a job that cannot count; what the job routed is read from
+# its response below.
+if [[ "${1:-}" == --attach && -n "${2:-}" && "$(sha256 "$2/netlist.v")" != "$WANT_NETLIST" ]]; then
     echo "error: verification requires a stage with the selected stream's input netlist" >&2
     exit 2
 fi
@@ -64,6 +68,7 @@ if [[ "${1:-}" == --submit-only ]]; then
     exit 0
 fi
 echo "the regenerated run is kept in $SCRATCH/run"
+python3 "$ROOT/layout/revision.py" routed "$SCRATCH/run" "$WANT_NETLIST"
 
 if [[ "$STORAGE" == store ]]; then
     # The scratch collection is gzip-compressed; compare reads the stream in it.
@@ -71,6 +76,8 @@ if [[ "$STORAGE" == store ]]; then
     exit
 fi
 
+# The job may have taken hours: the reference must still be the committed one.
+selected storage >/dev/null
 COMMITTED="$(digest "$ROOT/$STREAM")"
 REGENERATED="$(digest "$SCRATCH/run/$GDS")"
 sha256sum "$ROOT/$STREAM" "$SCRATCH/run/$GDS"

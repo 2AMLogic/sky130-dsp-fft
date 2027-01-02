@@ -1,6 +1,7 @@
 """Exercise submission and cross-session collection with a local batch stub."""
 
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -41,8 +42,23 @@ print(json.dumps({"schema_version": 1, "status": "stored", "manifest": args.mani
 """
 
 
+# Loaded by every python3 the flow starts: runs $STUB_BEFORE_PUBLISH once, just
+# before the rename that publishes $FFT256_PNR_OUT.
+SITE_HOOK = r"""
+import os, subprocess
+rename = os.rename
+def hooked(src, dst, **kwargs):
+    if os.fspath(dst) == os.path.realpath(os.environ.get("FFT256_PNR_OUT", "")):
+        hook = os.environ.pop("STUB_BEFORE_PUBLISH", None)
+        if hook:
+            subprocess.run(["sh", "-c", hook], check=True)
+    return rename(src, dst, **kwargs)
+os.rename = hooked
+"""
+
+
 class RouteFixture(unittest.TestCase):
-    """A copy of the flow scripts in a scratch tree, with a stub `klt` first on PATH."""
+    """A Git checkout of the flow scripts in a scratch tree, with a stub `klt` first on PATH."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -56,7 +72,6 @@ class RouteFixture(unittest.TestCase):
         # Item 2 of the block manifest selects the stream verify.sh compares with.
         self.manifests = self.root / "manifests"
         self.manifests.mkdir()
-        self.select({"file": "manifests/item2-attestation.json"}, f"layout/out/{TOP}.gds.gz")
         self.store_env = {}
         self.committed = self.root / "netlist/fft256_stream.sky130_fd_sc_hd.v"
         self.committed.parent.mkdir()
@@ -80,18 +95,25 @@ fi
 test -s pnr_request.json
 run=.klt/place-and-route
 mkdir -p "$run"
+# The job routes what was uploaded at submission, whatever the stage holds later.
 route() {
-    cp netlist.v "$run/fft256_stream.v"
+    input=$run/uploaded.v
+    [ -f "$input" ] || input=netlist.v
+    cp "$input" "$run/fft256_stream.v"
     if [ -n "${STUB_STREAM:-}" ]; then
         cp "$STUB_STREAM" "$run/fft256_stream.gds"
     else
         echo stream > "$run/fft256_stream.gds"
     fi
-    printf '{"status":"%s","stage_reached":"route","engine":"openroad","engine_version":"stub-engine","provenance":{"klt_version":"0.0.0+runner","pdk":{"name":"sky130A","version":"stub-pdk"},"deck":{"name":"stub-lib","content_hash":"sha256:lib"},"input":{"content_hash":"sha256:%s%s","role":"netlist"}},"environment":{"remote":{"job_id":"test-job"}}}\\n' \\
-        "${STUB_STATUS:-ok}" "$(sha256sum < netlist.v | cut -d' ' -f1)" "${STUB_INPUT_SUFFIX:-}"
+    bound=$(printf ',"input":{"content_hash":"sha256:%s%s","role":"netlist"}' \\
+        "$(sha256sum < "$input" | cut -d' ' -f1)" "${STUB_INPUT_SUFFIX:-}")
+    [ -z "${STUB_NO_INPUT:-}" ] || bound=
+    printf '{"status":"%s","stage_reached":"%s","engine":"openroad","engine_version":"stub-engine","provenance":{"klt_version":"0.0.0+runner","pdk":{"name":"sky130A","version":"stub-pdk"},"deck":{"name":"stub-lib","content_hash":"sha256:lib"}%s},"environment":{"remote":{"job_id":"test-job"}}}\\n' \\
+        "${STUB_STATUS:-ok}" "${STUB_STAGE_REACHED:-route}" "$bound"
 }
 case " $* " in
     *" --submit-only "*)
+        cp netlist.v "$run/uploaded.v"
         echo '{"job_id":"test-job"}' | tee "$run/par-submit.json" ;;
     *" --attach "*) route ;;
     *" place-and-route "*) route ;;
@@ -101,12 +123,36 @@ esac
         klt.chmod(0o755)
         self.stub_put = self.root / "stub_put.py"
         self.stub_put.write_text(STUB_PUT)
+        self.site = self.root / "site"
+        self.site.mkdir()
+        (self.site / "sitecustomize.py").write_text(SITE_HOOK)
+        self.git("init", "-q", "-b", "main")
+        self.commit("the design")
 
-    def select(self, cite, stream, content_hash=None):
+    def git(self, *args):
+        return subprocess.run(
+            ["git", "-C", str(self.root), "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+             "-c", "commit.gpgsign=false", *args],
+            env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"},
+            check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, message):
+        self.git("add", "--", "layout", "manifests", "netlist")
+        self.git("commit", "-q", "-m", message)
+
+    def track(self, data):
+        """Commit DATA as the gzip-compressed stream of layout/out and select it."""
+        stream = self.out / f"{TOP}.gds.gz"
+        stream.write_bytes(gzip.compress(data))
+        self.select({"file": "manifests/item2-attestation.json"}, f"layout/out/{TOP}.gds.gz",
+                    f"sha256:{hashlib.sha256(stream.read_bytes()).hexdigest()}")
+        self.commit("a route tracked in Git")
+        return stream
+
+    def select(self, cite, stream, content_hash):
         """Point item 2 of the fixture's block manifest at STREAM."""
-        bound = {"path": {"path": stream, "scope": "repo"}}
-        if content_hash:
-            cite, bound = dict(cite, content_hash=content_hash), dict(bound, content_hash=content_hash)
+        bound = {"path": {"path": stream, "scope": "repo"}, "content_hash": content_hash}
+        cite = dict(cite, content_hash=content_hash)
         (self.root / cite["file"]).write_text(json.dumps({"provenance": {"input": bound}}))
         (self.manifests / "sky130-dsp-fft.json").write_text(json.dumps({"evidence": {"2": cite}}))
 
@@ -115,7 +161,7 @@ esac
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("FFT256_", "KLT_ARTIFACT_", "STUB_", "REAL_KLT"))}
         env.update(PATH=f"{self.root}{os.pathsep}{env['PATH']}", TMPDIR=str(self.root),
-                   CALLS=str(self.calls), STUB_PUT=str(self.stub_put),
+                   CALLS=str(self.calls), STUB_PUT=str(self.stub_put), PYTHONPATH=str(self.site),
                    GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         env.update(self.store_env)
         env.update(overrides)
@@ -142,6 +188,32 @@ esac
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         return name
+
+
+    def assert_only_a_route_of_the_expected_netlist_counts(self, **overrides):
+        """Whatever its stream equals, verify.sh judges a rerun by its response first."""
+        cases = {
+            "another input": (dict(STUB_INPUT_SUFFIX="0"), "response_names_staged_netlist failed"),
+            "no input hash": (dict(STUB_NO_INPUT="1"), "response_names_staged_netlist failed"),
+            "failed route": (dict(STUB_STATUS="failed"), "route_completed failed"),
+            "stopped early": (dict(STUB_STAGE_REACHED="cts"), "route_completed failed"),
+        }
+        for mode in ("direct", "attach"):
+            self.assertEqual(self.verify(mode, **overrides).returncode, 0)
+            for label, (answer, message) in cases.items():
+                with self.subTest(label, mode=mode):
+                    result = self.verify(mode, **overrides, **answer)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertNotIn("reproduced", result.stdout)
+        with self.subTest("expected netlist put into the stage of another route"):
+            stage = self.submit(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out")
+            shutil.copyfile(self.committed, stage / "netlist.v")
+            result = self.invoke("verify.sh", "--attach", stage, **overrides,
+                                 FFT256_PNR_VERIFY_DIR=tempfile.mkdtemp(dir=self.root, prefix="regenerated."))
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("response_names_staged_netlist failed", result.stderr)
+            self.assertNotIn("reproduced", result.stdout)
 
 
 class RouteRunner(RouteFixture):
@@ -187,7 +259,7 @@ class RouteRunner(RouteFixture):
         self.assertEqual((self.out / f"{TOP}.asbuilt.v").read_bytes(), self.committed.read_bytes())
 
     def test_verify_reproduces_committed_input_despite_inherited_trial_settings(self):
-        (self.out / f"{TOP}.gds.gz").write_bytes(gzip.compress(b"stream\n"))
+        self.track(b"stream\n")
         stage = self.submit("verify.sh", FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "wrong")
         self.assertEqual((stage / "netlist.v").read_bytes(), self.committed.read_bytes())
         result = self.invoke("verify.sh", "--attach", stage)
@@ -195,14 +267,14 @@ class RouteRunner(RouteFixture):
         self.assertIn("reproduced:", result.stdout)
 
     def test_verify_rejects_trial_stage_before_attaching(self):
-        (self.out / f"{TOP}.gds.gz").touch()
+        self.track(b"stream\n")
         stage = self.submit(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out")
         result = self.invoke("verify.sh", "--attach", stage)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("--attach", self.calls.read_text())
 
     def test_tracked_stream_is_compared_by_geometry_not_by_bytes(self):
-        (self.out / f"{TOP}.gds.gz").write_bytes(gzip.compress(b"stream written at 12:00\n"))
+        self.track(b"stream written at 12:00\n")
         rerun = self.stream(b"stream written at 12:01\n")
         for mode in ("direct", "attach"):
             with self.subTest(mode=mode):
@@ -213,6 +285,40 @@ class RouteRunner(RouteFixture):
                 drifted = self.verify(mode, STUB_STREAM=rerun)
                 self.assertEqual(drifted.returncode, 1, drifted.stderr)
                 self.assertIn("does not reproduce the committed geometry", drifted.stderr)
+
+    def test_rerun_that_did_not_route_the_expected_netlist_does_not_count(self):
+        # The regenerated stream equals the tracked one throughout.
+        self.track(b"stream\n")
+        self.assert_only_a_route_of_the_expected_netlist_counts()
+
+    def test_reference_stream_must_be_the_one_git_holds(self):
+        rerun = dict(STUB_GEOMETRY="sha256:same")
+        stream = self.track(b"stream\n")
+        rel = stream.relative_to(self.root).as_posix()
+
+        def refused(message):
+            for args in (("--submit-only",), ()):
+                result = self.invoke("verify.sh", *args, **rerun)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(message, result.stderr)
+            self.assertFalse(self.calls.exists())
+
+        tracked = stream.read_bytes()
+        for label, damage in {"rewritten": lambda: stream.write_bytes(gzip.compress(b"other\n")),
+                              "missing": stream.unlink}.items():
+            with self.subTest(label):
+                damage()
+                refused("is missing" if label == "missing" else "is not the committed stream's")
+                stream.write_bytes(tracked)
+        with self.subTest("pinned to other bytes"):
+            self.select({"file": "manifests/item2-attestation.json"}, rel, "sha256:" + "0" * 64)
+            refused("block manifest pin")
+            self.git("checkout", "-q", "--", "manifests")
+        with self.subTest("staged, never committed"):
+            self.git("rm", "-q", "--cached", "--", rel)
+            self.git("commit", "-q", "-m", "a revision without this stream")
+            self.git("add", "--", rel)
+            refused("is not committed in Git")
 
     def test_verify_needs_a_selected_stream(self):
         (self.manifests / "sky130-dsp-fft.json").write_text('{"evidence": {}}')

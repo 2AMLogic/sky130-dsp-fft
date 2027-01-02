@@ -41,22 +41,8 @@ class StoredLayoutCases:
         self.store = Path(tmp.name)
         self.start_store()
         # The historical stream of an earlier route, tracked in Git.
-        self.historical = self.out / f"{TOP}.gds.gz"
-        self.historical.write_bytes(gzip.compress(b"historical stream\n"))
-        self.git("init", "-q", "-b", "main")
         self.git("remote", "add", "origin", "https://github.com/fixture/sky130-dsp-fft.git")
-        self.commit("the design and its earlier route")
-
-    def git(self, *args):
-        return subprocess.run(
-            ["git", "-C", str(self.root), "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
-             "-c", "commit.gpgsign=false", *args],
-            env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"},
-            check=True, capture_output=True, text=True).stdout.strip()
-
-    def commit(self, message):
-        self.git("add", "--", "layout", "manifests", "netlist")
-        self.git("commit", "-q", "-m", message)
+        self.historical = self.track(b"historical stream\n")
 
     def tree(self):
         """Every file of the committed directories, by content."""
@@ -182,6 +168,13 @@ class StoredLayoutCases:
 
         refused("route_completed", STUB_STATUS="failed")
         refused("response_names_staged_netlist", STUB_INPUT_SUFFIX="0")
+        refused("response_names_staged_netlist", STUB_NO_INPUT="1")
+        # A stream that stays in Git is a revision too, and is held to the same route.
+        small = self.stream(bytes(LIMIT))
+        overrides["STUB_STREAM"] = small
+        refused("route_completed", STUB_STATUS="failed")
+        refused("response_names_staged_netlist", STUB_INPUT_SUFFIX="0")
+        overrides["STUB_STREAM"] = self.stream(bytes(LIMIT + 1))
         # The netlist that was routed is not the one the recorded commit holds.
         self.git("rm", "-q", "--cached", "--", f"netlist/{TOP}.sky130_fd_sc_hd.v")
         self.git("commit", "-q", "-m", "a revision without this netlist")
@@ -206,6 +199,63 @@ class StoredLayoutCases:
         self.assertEqual({k: v for k, v in self.tree().items() if not k.startswith("layout/revisions/r2/")}, before)
         self.assertEqual(self.entry(r2)["name"], f"layout/revisions/r2/{TOP}.gds")
         self.assertNotEqual(self.entry(r2)["sha256"], self.entry(r1)["sha256"])
+
+    def test_collection_that_loses_the_race_leaves_the_winner_as_it_was(self):
+        sizes = {"small": LIMIT, "large": LIMIT + 1}
+        for loser, winner in (("small", "large"), ("large", "small"), ("small", "small"), ("large", "large")):
+            with self.subTest(loser=loser, winner=winner):
+                out = self.root / "layout/revisions" / f"{loser}-{winner}"
+                won = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(bytes(sizes[winner])))
+                lost = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(noise(sizes[loser])))
+                winning, losing = self.submit(**won), self.submit(**lost)
+                # The winner runs start to finish when the loser has only its rename left.
+                aside = self.root / f"{loser}-{winner}.published"
+                result = self.invoke(
+                    "run.sh", "--attach", losing, **lost, STUB_BEFORE_PUBLISH=(
+                        f"STUB_STREAM='{won['STUB_STREAM']}' '{self.layout}/run.sh' --attach '{winning}' >&2"
+                        f" && cp -a '{out}' '{aside}'"))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("cannot publish", result.stderr)
+                self.assertNotIn("gds:", result.stdout)
+                held = {p.name: p.read_bytes() for p in out.iterdir()}
+                self.assertEqual(held, {p.name: p.read_bytes() for p in aside.iterdir()})
+                self.assertEqual(f"{TOP}.gds.gz" in held, winner == "small")
+                self.assertEqual("artifacts.manifest.json" in held, winner == "large")
+                self.assertFalse(list(out.parent.glob(".*.collecting.*")))
+
+    def test_committed_revision_absent_from_disk_keeps_its_name(self):
+        out = self.publish_and_select(bytes(LIMIT + 1))
+        rel = out.relative_to(self.root).as_posix()
+
+        def refused(label):
+            self.assertFalse(out.exists())
+            before = self.git("status", "--porcelain", "--", "layout", "manifests", "netlist")
+            for size in (LIMIT, LIMIT + 1):
+                overrides = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(noise(size)))
+                for args in (("--submit-only",), (), ("--attach", stage)):
+                    with self.subTest(label, size=size, args=args[:1]):
+                        result = self.invoke("run.sh", *args, **overrides)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn("already holds a run in Git, though not on disk", result.stderr)
+                        self.assertFalse(out.exists())
+            self.assertFalse(self.calls.exists())
+            self.assertEqual(self.git("status", "--porcelain", "--", "layout", "manifests", "netlist"), before)
+
+        stage = self.submit(FFT256_PNR_OUT=self.root / "layout/revisions/r2")
+        self.calls.unlink()
+        self.git("sparse-checkout", "set", "--cone", "layout/postroute", "netlist", "manifests")
+        self.assertEqual(self.git("status", "--porcelain", "--", "layout", "manifests", "netlist"), "")
+        refused("omitted by a sparse checkout")
+        self.git("sparse-checkout", "disable")
+        self.git("rm", "-r", "-q", "--", rel)
+        refused("in HEAD only")
+        self.git("commit", "-q", "-m", "drop the revision")
+        self.git("checkout", "-q", "HEAD~1", "--", rel)
+        shutil.rmtree(out)
+        refused("in the index only")
+        # A name Git holds nowhere is free, whatever shares its prefix.
+        result, _ = self.collect("r", noise(LIMIT + 1))
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_trial_and_scratch_collections_store_and_publish_nothing(self):
         stream = self.stream(bytes(LIMIT + 1))
@@ -273,6 +323,36 @@ class StoredLayoutCases:
                               result.stderr)
                 self.assertNotIn("reproduced", result.stdout)
         self.assertEqual(self.tree(), before)
+
+    def test_rerun_that_did_not_route_the_expected_netlist_does_not_count(self):
+        # The regenerated stream is byte for byte the selected one throughout.
+        data = bytes(LIMIT + 1)
+        self.publish_and_select(data)
+        self.assert_only_a_route_of_the_expected_netlist_counts(STUB_STREAM=self.stream(data))
+
+    def test_dropped_store_reference_does_not_select_the_geometry_comparison(self):
+        data = noise(LIMIT + 1)
+        out = self.publish_and_select(data)
+        # The ignored copy the collector leaves is at the attested path, with the attested bytes.
+        (out / f"{TOP}.gds").write_bytes(data)
+        rerun = dict(STUB_STREAM=self.stream(data[:-1] + bytes([data[-1] ^ 1])), STUB_GEOMETRY="sha256:same")
+        for mode in ("direct", "attach"):
+            self.assertEqual(self.verify(mode, **rerun).returncode, 1)
+        stage = self.submit("verify.sh", **rerun)
+        self.calls.unlink()
+        block = self.manifests / "sky130-dsp-fft.json"
+        doc = json.loads(block.read_text())
+        del doc["evidence"]["2"]["artifact_manifest"]
+        block.write_text(json.dumps(doc))
+        self.commit("lose the store reference")
+        self.assertEqual(self.git("status", "--porcelain", "--", "layout"), "")
+        for args in (("--submit-only",), (), ("--attach", stage)):
+            with self.subTest(args=args[:1]):
+                result = self.invoke("verify.sh", *args, **rerun)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("names no artifact_manifest", result.stderr)
+                self.assertNotIn("reproduced", result.stdout)
+        self.assertFalse(self.calls.exists())
 
     def test_stage_routed_from_another_netlist_is_rejected(self):
         self.publish_and_select(bytes(LIMIT + 1))

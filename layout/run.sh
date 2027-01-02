@@ -20,9 +20,10 @@
 # gzip-compressed, as before. A failed upload leaves the destination as it was.
 #
 #   FFT256_PNR_OUT=DIR            collect into DIR instead of layout/out. A
-#                                 directory that holds a run is never written
-#                                 again: a new route of the design is a new
-#                                 revision, layout/revisions/NAME
+#                                 directory that holds a run, on disk or in
+#                                 Git, is never written again: a new route of
+#                                 the design is a new revision,
+#                                 layout/revisions/NAME
 #   FFT256_PNR_SCRATCH=1          scratch collection (verify.sh sets it):
 #                                 nothing is stored or published
 #   FFT256_CAPACITY_WAIT_S=N      wait up to N seconds for fleet capacity at
@@ -37,9 +38,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${FFT256_PNR_OUT:-$ROOT/layout/out}"
-TOP="fft256_stream"
-GDS="$TOP.gds.gz"
-ASBUILT="$TOP.asbuilt.v"
 MODE="${1:-}"
 STAGE=""
 COMMITTED_NETLIST="$ROOT/netlist/fft256_stream.sky130_fd_sc_hd.v"
@@ -71,50 +69,15 @@ check_out() {
             fi
         done
     fi
-    if [[ -e "$OUT" && -n "$(ls -A "$OUT")" ]]; then
-        echo "error: $OUT already holds a run, which is kept; collect a new revision into its own directory with FFT256_PNR_OUT" >&2
-        exit 1
-    fi
+    python3 "$ROOT/layout/revision.py" available "$OUT"
 }
 
 collect() {
-    local run="$STAGE/.klt/place-and-route" root storage=git publishing=false
+    local args=(--mode "$COLLECT_MODE")
     check_out
-    root="$(realpath -m -- "$ROOT")"
-    # Only a route of the committed netlist collected inside the checkout can
-    # become a committed revision, so only there does the stream's size decide
-    # where it is held. Trials and scratch runs are compared, not committed.
-    if [[ "$TRIAL" == false && "$SCRATCH" == false && "$OUT/" == "$root/"* ]]; then
-        publishing=true
-        storage="$(python3 "$ROOT/layout/revision.py" storage "$run/$TOP.gds")"
-    fi
-    case "$storage" in
-        store)
-            # Writes $OUT in one rename, and only once the upload has succeeded.
-            python3 "$ROOT/layout/revision.py" publish "$STAGE" "$OUT" --mode "$COLLECT_MODE"
-            echo "gds: $OUT/$TOP.gds (held in the artifact store and ignored by Git)"
-            ;;
-        git)
-            mkdir -p "$OUT"
-            # gzip without a name or timestamp in the header, so the container
-            # is as reproducible as the stream; KLayout and klt read it directly.
-            cp "$run/$TOP.gds" "$OUT/$TOP.gds"
-            gzip -n "$OUT/$TOP.gds"
-            cp "$run/$TOP.v" "$OUT/$ASBUILT"
-            cp "$STAGE/response.json" "$OUT/pnr_response.json"
-            echo "gds: $OUT/$GDS"
-            ;;
-        *)
-            echo "error: layout/revision.py storage answered '$storage'" >&2
-            exit 1
-            ;;
-    esac
-    echo "netlist: $OUT/$ASBUILT"
-    echo "response: $OUT/pnr_response.json"
-    if [[ "$publishing" == true &&
-            "$(python3 "$ROOT/layout/revision.py" storage "$OUT/$ASBUILT")" == store ]]; then
-        echo "note: $OUT/$ASBUILT is also over the 5 MB limit as produced; this collector stores the stream only (issue #371)" >&2
-    fi
+    [[ "$TRIAL" == false && "$SCRATCH" == false ]] || args+=(--scratch)
+    # Fills $OUT in one rename, after any upload has succeeded.
+    python3 "$ROOT/layout/revision.py" collect "$STAGE" "$OUT" "${args[@]}"
 }
 
 case "$MODE" in

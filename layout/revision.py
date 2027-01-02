@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Layout revisions: which routed stream the record selects, and how a stream
-too large for Git is published (issue #371). See layout/README.md, "Streams
-over 5 MB".
+"""Layout revisions: how a finished route is collected, and which routed stream
+the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
 
-    layout/revision.py storage FILE            print `git` or `store` for FILE's size
-    layout/revision.py publish STAGE_DIR OUT   store STAGE_DIR's stream, then write
-                                               OUT (manifest, summary, neighbours)
+    layout/revision.py available OUT           refuse an OUT that holds a run, on
+                                               disk or in Git
+    layout/revision.py collect STAGE_DIR OUT   write OUT from STAGE_DIR's route in
+                                               one rename; a revision's stream over
+                                               the Git limit is stored first
     layout/revision.py selected [--field F]    the stream item 2 of the block
                                                manifest selects
+    layout/revision.py routed RUN_DIR SHA256   refuse a collected run whose response
+                                               names another input netlist
     layout/revision.py compare REGENERATED     regenerated stream (.gds or .gds.gz)
                                                against the selected store entry
 
-`publish` needs `git`, `klt` and a broker (KLT_ARTIFACT_BROKER). `selected` and
-`compare` read the checkout alone and contact nothing. Standard library only.
+All but `routed` need `git`. Only a `collect` that stores a stream needs `klt`
+and a broker (KLT_ARTIFACT_BROKER); the rest read the checkout alone and contact
+nothing. Standard library only.
 """
 
 import argparse
@@ -101,41 +105,111 @@ def stream_entry(manifest_path, name):
     return entry
 
 
-# --- publish -----------------------------------------------------------------
+# --- collection --------------------------------------------------------------
 
-def checked(checks, name, passed, **detail):
+def require_available(root, out):
+    """Refuse an OUT that holds a run: on disk, in the index or in HEAD.
+
+    A sparse checkout leaves committed revisions off the disk, so an absent
+    directory does not say that its name is free.
+    """
+    held = None
+    if out.exists() and not (out.is_dir() and not any(out.iterdir())):
+        held = "already holds a run"
+    elif out.is_relative_to(root):
+        # --with-tree adds what HEAD holds to what the index does.
+        if git(root, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--",
+               out.relative_to(root).as_posix()):
+            held = "already holds a run in Git, though not on disk"
+    if held:
+        die(f"{out} {held}, which is kept; collect a new revision into its own directory with FFT256_PNR_OUT")
+
+
+def checked(checks, name, passed, otherwise="nothing was published", **detail):
     checks.append({"check": name, "passed": bool(passed), **detail})
     if not passed:
-        die(f"{name} failed ({json.dumps(detail, sort_keys=True)}); nothing was published")
+        die(f"{name} failed ({json.dumps(detail, sort_keys=True)}); {otherwise}")
 
 
-def publish(root, stage, out, mode):
+def check_route(checks, response, netlist_sha, otherwise="nothing was published"):
+    """The response is of a completed route of the netlist with NETLIST_SHA.
+
+    A batch job routes the netlist it was submitted with. Only its response says
+    which that was: the stage's netlist.v can have been replaced since.
+    """
+    checked(checks, "route_completed",
+            response.get("status") == "ok" and response.get("stage_reached") == "route",
+            otherwise, status=response.get("status"), stage_reached=response.get("stage_reached"))
+    routed = ((response.get("provenance") or {}).get("input") or {}).get("content_hash")
+    checked(checks, "response_names_staged_netlist", routed == f"sha256:{netlist_sha}",
+            otherwise, staged=f"sha256:{netlist_sha}", response=routed)
+
+
+def collect(root, stage, out, mode, scratch):
+    """Write OUT from STAGE's finished route; return the summary of a stored revision.
+
+    Only a route of the committed netlist collected inside the checkout can
+    become a committed revision, so only there is the response checked and does
+    the stream's size decide where it is held. Trials and scratch runs are
+    compared, not committed.
+    """
     root = root.resolve()
+    require_available(root, out)
     run = stage / ".klt/place-and-route"
     raw, asbuilt = run / f"{TOP}.gds", run / f"{TOP}.v"
     for path in (raw, asbuilt, stage / "netlist.v", stage / "pnr_request.json", stage / "response.json"):
         if not path.is_file():
             die(f"{path} is missing; collect a finished route")
-    if not out.is_relative_to(root):
-        die(f"{out} is outside the checkout, so the stream has no repo path to be named by")
-    rel_out = out.relative_to(root)
-    if raw.stat().st_size <= GIT_LIMIT_BYTES:
-        die(f"{raw} is within {GIT_LIMIT_BYTES} bytes and stays eligible for Git")
-    if out.exists() and any(out.iterdir()):
-        die(f"{out} is not empty; a revision is never rewritten")
+    revision = not scratch and out.is_relative_to(root)
     response = load(stage / "response.json", "P&R response")
-    provenance = response.get("provenance") or {}
-    checks = []
-    checked(checks, "route_completed",
-            response.get("status") == "ok" and response.get("stage_reached") == "route",
-            status=response.get("status"), stage_reached=response.get("stage_reached"))
+    checks, summary = [], None
+    if revision:
+        check_route(checks, response, sha256(stage / "netlist.v")[0])
 
+    # Built beside OUT, on its filesystem, so that one rename publishes it.
+    made = [p for p in (out.parent, *out.parent.parents) if not p.exists()]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{out.name}.collecting.", dir=out.parent))
+    try:
+        shutil.copyfile(asbuilt, tmp / f"{TOP}.asbuilt.v")
+        shutil.copyfile(stage / "response.json", tmp / "pnr_response.json")
+        if revision and raw.stat().st_size > GIT_LIMIT_BYTES:
+            summary = store(root, stage, raw, tmp, out.relative_to(root), mode, response, checks)
+        else:
+            # gzip without a name or timestamp in the header, so the container
+            # is as reproducible as the stream; KLayout and klt read it directly.
+            with open(raw, "rb") as src, open(tmp / f"{TOP}.gds.gz", "wb") as dst:
+                subprocess.run(["gzip", "-n"], stdin=src, stdout=dst, check=True)
+        # mkdtemp keeps its directory private; a checkout does not.
+        umask = os.umask(0)
+        os.umask(umask)
+        tmp.chmod(0o777 & ~umask)
+        # Until here OUT is absent or empty, and a failure leaves it so. The
+        # rename fails if another collection has filled OUT in the meantime.
+        try:
+            os.rename(tmp, out)
+        except OSError as e:
+            die(f"cannot publish {out}: {e.strerror}; whatever it holds is left as it is")
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        for path in made:
+            try:
+                path.rmdir()
+            except OSError:
+                break
+        raise
+    if revision and (out / f"{TOP}.asbuilt.v").stat().st_size > GIT_LIMIT_BYTES:
+        print(f"note: {out / TOP}.asbuilt.v is also over the 5 MB limit as produced; "
+              "this collector stores the stream only (issue #371)", file=sys.stderr)
+    return summary
+
+
+def store(root, stage, raw, tmp, rel_out, mode, response, checks):
+    """Upload the stream RAW and write its manifest, summary and local copy into TMP."""
+    provenance = response["provenance"]
     # The design revision is the commit whose netlist and request were routed.
     commit = git(root, "rev-parse", "--verify", "HEAD")
     netlist_sha, _ = sha256(stage / "netlist.v")
-    routed = (provenance.get("input") or {}).get("content_hash")
-    checked(checks, "response_names_staged_netlist", routed == f"sha256:{netlist_sha}",
-            staged=f"sha256:{netlist_sha}", response=routed)
     checked(checks, "netlist_is_committed",
             committed(root, commit, NETLIST) == (stage / "netlist.v").read_bytes(), path=NETLIST, commit=commit)
     request_blob = committed(root, commit, REQUEST)
@@ -150,90 +224,70 @@ def publish(root, stage, out, mode):
             engine_version=response.get("engine_version"), klt_version=provenance.get("klt_version"),
             pdk=pdk.get("name"), pdk_version=pdk.get("version"))
 
-    # Built beside OUT, on its filesystem, so that one rename publishes it.
-    made = [p for p in (out.parent, *out.parent.parents) if not p.exists()]
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp(prefix=f".{out.name}.collecting.", dir=out.parent))
-    try:
-        stream = tmp / f"{TOP}.gds"
-        shutil.copyfile(raw, stream)
-        digest, size = sha256(stream)
-        name = (rel_out / stream.name).as_posix()
-        # Run from the checkout so --repo defaults to its origin, as for any put.
-        put = subprocess.run(
-            ["klt", "artifact", "put", str(stream), "--name", name, "--media-type", MEDIA_TYPE,
-             "--manifest", str(tmp / MANIFEST), "--commit", commit, "--format", "json"],
-            cwd=root, capture_output=True, text=True)
-        if put.returncode:
-            sys.stderr.write(put.stderr)
-            die(f"klt artifact put exited {put.returncode}: the stream is not stored and nothing was published")
-        report = json.loads(put.stdout)
-        entry = stream_entry(tmp / MANIFEST, name)
-        test_store = bool(report.get("test_store"))
-        checked(checks, "stream_stored",
-                (entry["sha256"], entry["size"], entry.get("media_type")) == (digest, size, MEDIA_TYPE),
-                sha256=entry["sha256"], size=entry["size"], uri=entry["uri"], test_store=test_store)
+    stream = tmp / f"{TOP}.gds"
+    shutil.copyfile(raw, stream)
+    digest, size = sha256(stream)
+    name = (rel_out / stream.name).as_posix()
+    # Run from the checkout so --repo defaults to its origin, as for any put.
+    put = subprocess.run(
+        ["klt", "artifact", "put", str(stream), "--name", name, "--media-type", MEDIA_TYPE,
+         "--manifest", str(tmp / MANIFEST), "--commit", commit, "--format", "json"],
+        cwd=root, capture_output=True, text=True)
+    if put.returncode:
+        sys.stderr.write(put.stderr)
+        die(f"klt artifact put exited {put.returncode}: the stream is not stored and nothing was published")
+    report = json.loads(put.stdout)
+    entry = stream_entry(tmp / MANIFEST, name)
+    test_store = bool(report.get("test_store"))
+    checked(checks, "stream_stored",
+            (entry["sha256"], entry["size"], entry.get("media_type")) == (digest, size, MEDIA_TYPE),
+            sha256=entry["sha256"], size=entry["size"], uri=entry["uri"], test_store=test_store)
 
-        shutil.copyfile(asbuilt, tmp / f"{TOP}.asbuilt.v")
-        shutil.copyfile(stage / "response.json", tmp / "pnr_response.json")
-        # The stream stays beside its manifest for the checks that read it, untracked.
-        (tmp / ".gitignore").write_text(f"/{stream.name}\n")
-        remote = (response.get("environment") or {}).get("remote") or {}
-        summary = {
-            "schema": SUMMARY_SCHEMA,
-            "top": TOP,
-            "design": {
-                "commit": commit,
-                "netlist": {"path": NETLIST, "sha256": netlist_sha},
-                "request": {"path": REQUEST, "sha256": hashlib.sha256(request_blob).hexdigest()},
-            },
-            "stream": {
-                "storage": "store",
-                "git_limit_bytes": GIT_LIMIT_BYTES,
-                "manifest": (rel_out / MANIFEST).as_posix(),
-                "name": name,
-                "sha256": digest,
-                "size": size,
-                "uri": entry["uri"],
-                "media_type": MEDIA_TYPE,
-            },
-            "files": {f.name: dict(zip(("sha256", "size"), sha256(f)))
-                      for f in (tmp / f"{TOP}.asbuilt.v", tmp / "pnr_response.json")},
-            "tools": {
-                "engine": response.get("engine"),
-                "engine_version": response.get("engine_version"),
-                "klt_version": provenance.get("klt_version"),
-                "klt_git_commit": provenance.get("klt_git_commit"),
-                "klayout_version": provenance.get("klayout_version"),
-                "runner_klt_version": remote.get("runner_klt_version"),
-                "client_klt_version": remote.get("client_klt_version"),
-                "collector_klt_version": entry["producer"]["version"],
-            },
-            "pdk": {"name": pdk.get("name"), "version": pdk.get("version"),
-                    "deck": {"name": deck.get("name"), "content_hash": deck.get("content_hash")}},
-            "command": {
-                "argv": ["layout/run.sh"] + (["--attach", "STAGE_DIR"] if mode == "attach" else []),
-                "env": {"FFT256_PNR_OUT": rel_out.as_posix()},
-                "batch_job_id": remote.get("job_id"),
-            },
-            "checks": checks,
-        }
-        (tmp / SUMMARY).write_text(json.dumps(summary, indent=2) + "\n")
-        # mkdtemp and the manifest writer keep their files private; a checkout does not.
-        umask = os.umask(0)
-        os.umask(umask)
-        tmp.chmod(0o777 & ~umask)
-        (tmp / MANIFEST).chmod(0o666 & ~umask)
-        # Until here OUT is absent or empty, and a failure leaves it so.
-        os.rename(tmp, out)
-    except BaseException:
-        shutil.rmtree(tmp, ignore_errors=True)
-        for path in made:
-            try:
-                path.rmdir()
-            except OSError:
-                break
-        raise
+    # The stream stays beside its manifest for the checks that read it, untracked.
+    (tmp / ".gitignore").write_text(f"/{stream.name}\n")
+    remote = (response.get("environment") or {}).get("remote") or {}
+    summary = {
+        "schema": SUMMARY_SCHEMA,
+        "top": TOP,
+        "design": {
+            "commit": commit,
+            "netlist": {"path": NETLIST, "sha256": netlist_sha},
+            "request": {"path": REQUEST, "sha256": hashlib.sha256(request_blob).hexdigest()},
+        },
+        "stream": {
+            "storage": "store",
+            "git_limit_bytes": GIT_LIMIT_BYTES,
+            "manifest": (rel_out / MANIFEST).as_posix(),
+            "name": name,
+            "sha256": digest,
+            "size": size,
+            "uri": entry["uri"],
+            "media_type": MEDIA_TYPE,
+        },
+        "files": {f.name: dict(zip(("sha256", "size"), sha256(f)))
+                  for f in (tmp / f"{TOP}.asbuilt.v", tmp / "pnr_response.json")},
+        "tools": {
+            "engine": response.get("engine"),
+            "engine_version": response.get("engine_version"),
+            "klt_version": provenance.get("klt_version"),
+            "klt_git_commit": provenance.get("klt_git_commit"),
+            "klayout_version": provenance.get("klayout_version"),
+            "runner_klt_version": remote.get("runner_klt_version"),
+            "client_klt_version": remote.get("client_klt_version"),
+            "collector_klt_version": entry["producer"]["version"],
+        },
+        "pdk": {"name": pdk.get("name"), "version": pdk.get("version"),
+                "deck": {"name": deck.get("name"), "content_hash": deck.get("content_hash")}},
+        "command": {
+            "argv": ["layout/run.sh"] + (["--attach", "STAGE_DIR"] if mode == "attach" else []),
+            "env": {"FFT256_PNR_OUT": rel_out.as_posix()},
+            "batch_job_id": remote.get("job_id"),
+        },
+        "checks": checks,
+    }
+    (tmp / SUMMARY).write_text(json.dumps(summary, indent=2) + "\n")
+    # The manifest writer keeps its file private; a checkout does not.
+    (tmp / MANIFEST).chmod((tmp / SUMMARY).stat().st_mode & 0o777)
     if test_store:
         print("warning: stored in a klt test store; this revision is not evidence", file=sys.stderr)
     return summary
@@ -242,7 +296,12 @@ def publish(root, stage, out, mode):
 # --- selection and regeneration ----------------------------------------------
 
 def selected(root):
-    """Describe the stream item 2 of the block manifest selects."""
+    """Describe the stream item 2 of the block manifest selects.
+
+    The weaker, geometry comparison is only for a stream Git itself holds. An
+    item 2 entry without `artifact_manifest` is not enough to say so: a stored
+    revision leaves an ignored copy of its stream at the attested path.
+    """
     root = root.resolve()
     cite = (load(root / BLOCK, "block manifest").get("evidence") or {}).get("2")
     if not isinstance(cite, dict) or "file" not in cite:
@@ -253,9 +312,20 @@ def selected(root):
         path = bound["path"]["path"] if isinstance(bound["path"], dict) else bound["path"]
     except (KeyError, TypeError):
         die(f"{cite['file']} binds no stream (provenance.input.path)")
-    inside(root, path, "attested stream")
+    stream_path = inside(root, path, "attested stream")
     info = {"storage": "git", "path": path, "attestation": cite["file"]}
+    pins = (("block manifest pin", cite.get("content_hash")),
+            (f"{cite['file']} content_hash", bound.get("content_hash")))
     if "artifact_manifest" not in cite:
+        blob = committed(root, "HEAD", path)
+        if blob is None:
+            die(f"{path} is not committed in Git, and item 2 of {BLOCK} names no artifact_manifest that holds it")
+        if not stream_path.is_file():
+            die(f"{stream_path} is missing")
+        info["sha256"] = hashlib.sha256(blob).hexdigest()
+        for what, value in (*pins, (path, f"sha256:{sha256(stream_path)[0]}")):
+            if value != f"sha256:{info['sha256']}":
+                die(f"{what} {value} is not the committed stream's sha256:{info['sha256']}")
         return info
 
     manifest = inside(root, cite["artifact_manifest"], "artifact_manifest")
@@ -263,8 +333,7 @@ def selected(root):
         die(f"artifact_member {cite['artifact_member']} is not the attested stream {path}")
     entry = stream_entry(manifest, path)
     pin = f"sha256:{entry['sha256']}"
-    for what, value in (("block manifest pin", cite.get("content_hash")),
-                        (f"{cite['file']} content_hash", bound.get("content_hash"))):
+    for what, value in pins:
         if value != pin:
             die(f"{what} {value} is not the selected entry's {pin}")
     summary_path = manifest.parent / SUMMARY
@@ -305,25 +374,36 @@ def compare(root, regenerated):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="verb", required=True)
-    p = sub.add_parser("storage")
-    p.add_argument("file", type=Path)
-    p = sub.add_parser("publish")
+    p = sub.add_parser("available")
+    p.add_argument("out", type=Path)
+    p = sub.add_parser("collect")
     p.add_argument("stage", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--mode", choices=("direct", "attach"), default="direct")
+    p.add_argument("--scratch", action="store_true", help="a trial or a rerun: never a revision, never stored")
     p = sub.add_parser("selected")
     p.add_argument("--field")
+    p = sub.add_parser("routed")
+    p.add_argument("run", type=Path)
+    p.add_argument("netlist_sha256")
     p = sub.add_parser("compare")
     p.add_argument("regenerated", type=Path)
     args = ap.parse_args()
 
-    if args.verb == "storage":
-        print("store" if args.file.stat().st_size > GIT_LIMIT_BYTES else "git")
-    elif args.verb == "publish":
-        summary = publish(ROOT, args.stage.resolve(), args.out.resolve(), args.mode)
-        print(f"manifest: {summary['stream']['manifest']}")
-        print(f"stream: {summary['stream']['name']} sha256:{summary['stream']['sha256']} "
-              f"({summary['stream']['size']} bytes, held in the artifact store, ignored by Git)")
+    if args.verb == "available":
+        require_available(ROOT, args.out.resolve())
+    elif args.verb == "collect":
+        out = args.out.resolve()
+        summary = collect(ROOT, args.stage.resolve(), out, args.mode, args.scratch)
+        if summary:
+            print(f"manifest: {summary['stream']['manifest']}")
+            print(f"stream: {summary['stream']['name']} sha256:{summary['stream']['sha256']} "
+                  f"({summary['stream']['size']} bytes)")
+            print(f"gds: {out / TOP}.gds (held in the artifact store and ignored by Git)")
+        else:
+            print(f"gds: {out / TOP}.gds.gz")
+        print(f"netlist: {out / TOP}.asbuilt.v")
+        print(f"response: {out / 'pnr_response.json'}")
     elif args.verb == "selected":
         info = selected(ROOT)
         if args.field is None:
@@ -332,6 +412,9 @@ def main():
             die(f"the selected stream has no {args.field}")
         else:
             print(info[args.field])
+    elif args.verb == "routed":
+        check_route([], load(args.run / "pnr_response.json", "P&R response"), args.netlist_sha256,
+                    otherwise="the rerun says nothing about the selected stream")
     else:
         sys.exit(compare(ROOT, args.regenerated))
 
