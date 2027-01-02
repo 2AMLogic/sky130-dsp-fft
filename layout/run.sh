@@ -12,26 +12,45 @@
 # The route can outlast a session, so a session that cannot wait it out
 # submits with the second form and a later one collects with the third.
 #
-#   FFT256_PNR_OUT=DIR            collect into DIR instead of layout/out
+# A stream larger than 5 MB as produced is not committed (issue #371): it goes
+# to the artifact store with `klt artifact put` (KLT_ARTIFACT_BROKER), and the
+# directory collected into holds its manifest and a summary instead; see
+# layout/revision.py and layout/README.md, "Streams over 5 MB". Compressing
+# it first does not change that. A stream within the limit is collected
+# gzip-compressed, as before. A failed upload leaves the destination as it was.
+#
+#   FFT256_PNR_OUT=DIR            collect into DIR instead of layout/out. A
+#                                 directory that holds a run, on disk or in
+#                                 Git, is never written again: a new route of
+#                                 the design is a new revision,
+#                                 layout/revisions/NAME, and may go nowhere
+#                                 else. --submit-only saves it, so --attach
+#                                 needs it only to collect elsewhere. Saved
+#                                 relative to the checkout: --attach from
+#                                 another worktree collects into that one.
+#   FFT256_PNR_SCRATCH=1          scratch collection (verify.sh sets it):
+#                                 nothing is stored or published. Like a trial,
+#                                 the stage remembers this on --attach.
 #   FFT256_CAPACITY_WAIT_S=N      wait up to N seconds for fleet capacity at
 #                                 launch, overriding the request's
 #                                 batch.capacity_wait_s
 #   FFT256_PNR_NETLIST=FILE       trial route of FILE instead of the committed
 #                                 netlist (issue #349); set FFT256_PNR_OUT
-#                                 outside layout/out. --attach remembers it.
+#                                 outside layout/out and layout/revisions.
+#                                 --attach remembers it. A trial publishes
+#                                 nothing either.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${FFT256_PNR_OUT:-$ROOT/layout/out}"
-TOP="fft256_stream"
-GDS="$TOP.gds.gz"
-ASBUILT="$TOP.asbuilt.v"
 MODE="${1:-}"
 STAGE=""
 COMMITTED_NETLIST="$ROOT/netlist/fft256_stream.sky130_fd_sc_hd.v"
 NETLIST="${FFT256_PNR_NETLIST:-$COMMITTED_NETLIST}"
-TRIAL=false
-[[ -z "${FFT256_PNR_NETLIST:-}" ]] || TRIAL=true
+KIND=revision  # or scratch or trial: what the route is collected as
+[[ -z "${FFT256_PNR_SCRATCH:-}" ]] || KIND=scratch
+[[ -z "${FFT256_PNR_NETLIST:-}" ]] || KIND=trial
+COLLECT_MODE=direct
 CAPACITY_ARGS=()
 if [[ -n "${FFT256_CAPACITY_WAIT_S:-}" ]]; then
     CAPACITY_ARGS=(--wait-for-capacity "$FFT256_CAPACITY_WAIT_S")
@@ -42,34 +61,27 @@ usage() {
     exit 2
 }
 
-check_out() {
-    local committed_out
-    OUT="$(realpath -m -- "$OUT")"
-    committed_out="$(realpath -m -- "$ROOT/layout/out")"
-    if [[ "$TRIAL" == true && "$OUT/" == "$committed_out/"* ]]; then
-        echo "error: set FFT256_PNR_OUT outside layout/out for a trial" >&2
-        exit 2
-    fi
-    if [[ -e "$OUT" && -n "$(ls -A "$OUT")" ]]; then
-        echo "error: $OUT is not empty; move the previous run aside first" >&2
+# klt installs artifacts in the stage on every attach. Lock its directory
+# before opening response.json and keep the descriptor until the shell exits,
+# including while collect reads, measures and copies the installed files.
+# revision.py takes the same lock when called on its own; here it is handed this
+# descriptor.
+lock_stage() {
+    exec {stage_lock}<"$STAGE"
+    flock -n "$stage_lock" || {
+        echo "error: cannot lock $STAGE; retry when the other submission or attachment finishes" >&2
         exit 1
-    fi
+    }
+}
+
+check_out() {
+    OUT="$(realpath -m -- "$OUT")"
+    python3 "$ROOT/layout/revision.py" available "$KIND" "$OUT"
 }
 
 collect() {
-    local run="$STAGE/.klt/place-and-route"
-    check_out
-    mkdir -p "$OUT"
-    # The stream as written is 139 MB, past GitHub's 100 MB per-file limit, so
-    # the committed form is the same stream gzip-compressed without a name or
-    # timestamp in the header; KLayout and klt read it directly.
-    cp "$run/$TOP.gds" "$OUT/$TOP.gds"
-    gzip -n "$OUT/$TOP.gds"
-    cp "$run/$TOP.v" "$OUT/$ASBUILT"
-    cp "$STAGE/response.json" "$OUT/pnr_response.json"
-    echo "gds: $OUT/$GDS"
-    echo "netlist: $OUT/$ASBUILT"
-    echo "response: $OUT/pnr_response.json"
+    # Fills $OUT in one rename, after any upload has succeeded.
+    python3 "$ROOT/layout/revision.py" collect "$STAGE" "$OUT" --lock-fd "$stage_lock" --mode "$COLLECT_MODE" --kind "$KIND"
 }
 
 case "$MODE" in
@@ -82,12 +94,25 @@ case "$MODE" in
             echo "error: $STAGE/.klt/place-and-route/par-submit.json is missing; pass the stage directory --submit-only printed" >&2
             exit 2
         }
-        if [[ -f "$STAGE/trial-output" ]]; then
-            TRIAL=true
-            OUT="${FFT256_PNR_OUT:-$(<"$STAGE/trial-output")}"
-        elif ! cmp -s "$STAGE/netlist.v" "$COMMITTED_NETLIST"; then
-            # Stages predating trial-output still carry their submitted input.
-            TRIAL=true
+        lock_stage
+        saved="$(python3 "$ROOT/layout/revision.py" kind "$STAGE")"
+        if [[ "$saved" == revision && "$KIND" != revision ]]; then
+            # A route of the design stays one however the checkout has changed:
+            # as a trial its stream would escape the size rule. collect checks
+            # the staged input against the commit.
+            echo "error: $STAGE was submitted as a route of the design; unset FFT256_PNR_NETLIST and FFT256_PNR_SCRATCH" >&2
+            exit 2
+        elif [[ -z "$saved" && "$KIND" == revision ]] && ! cmp -s "$STAGE/netlist.v" "$COMMITTED_NETLIST"; then
+            # A stage that saved no mode could be an old trial or a route of an
+            # earlier design. Do not guess.
+            echo "error: $STAGE does not say how it was submitted and its netlist is not the checkout's; to collect it as a trial set FFT256_PNR_NETLIST=$STAGE/netlist.v and FFT256_PNR_OUT" >&2
+            exit 2
+        fi
+        KIND="${saved:-$KIND}"
+        if [[ -z "${FFT256_PNR_OUT:-}" && -f "$STAGE/$KIND-output" ]]; then
+            OUT="$(<"$STAGE/$KIND-output")"
+            # A revision's is relative: it belongs to the checkout that collects.
+            [[ "$OUT" == /* ]] || OUT="$ROOT/$OUT"
         fi
         ;;
     *) usage ;;
@@ -95,7 +120,12 @@ esac
 check_out
 
 if [[ "$MODE" == --attach ]]; then
+    COLLECT_MODE=attach
     cd "$STAGE"
+    # klt merges what it receives into this directory. Move an earlier attach's
+    # files out first, or one that this attach does not deliver would pass for
+    # new. Only the latest set is kept.
+    python3 "$ROOT/layout/revision.py" set-aside "$STAGE" --lock-fd "$stage_lock"
     klt place-and-route pnr_request.json --backend batch \
         --attach .klt/place-and-route/par-submit.json \
         --format json >"$STAGE/response.json"
@@ -108,6 +138,8 @@ fi
 # inside it: stage the request and a copy of the netlist in a scratch dir.
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/fft256-pnr-stage.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
+# Before anything is in it: no one else may collect a stage that is being filled.
+lock_stage
 cp "$NETLIST" "$STAGE/netlist.v"
 python3 - "$ROOT/layout/pnr_request.json" "$STAGE/pnr_request.json" <<'PY'
 import json, sys
@@ -118,12 +150,19 @@ PY
 
 cd "$STAGE"
 if [[ "$MODE" == --submit-only ]]; then
+    # The stage stays locked until its local instructions are saved. Write
+    # them after klt uploads the request directory.
     klt place-and-route pnr_request.json --backend batch \
         --submit-only "${CAPACITY_ARGS[@]}" --format json >"$STAGE/submit.json"
-    trap - EXIT
-    if [[ "$TRIAL" == true ]]; then
-        printf '%s\n' "$OUT" > "$STAGE/trial-output"
+    # TMPDIR can be inside a checkout. Nothing in a stage is for Git.
+    echo '*' > "$STAGE/.gitignore"
+    if [[ "$KIND" == scratch && -n "${FFT256_PNR_SELECTION:-}" ]]; then
+        printf '%s\n' "$FFT256_PNR_SELECTION" > "$STAGE/verification.json"
     fi
+    # Another worktree may collect a revision, into its own layout/.
+    [[ "$KIND" != revision ]] || OUT="$(realpath -m --relative-to="$(realpath -- "$ROOT")" -- "$OUT")"
+    printf '%s\n' "$OUT" > "$STAGE/$KIND-output"
+    trap - EXIT
     python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("job:", d["job_id"])' "$STAGE/submit.json"
     echo "stage: $STAGE"
     exit 0

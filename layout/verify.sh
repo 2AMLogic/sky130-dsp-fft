@@ -1,45 +1,44 @@
 #!/usr/bin/env bash
 # Reproducibility check: re-run the flow into a scratch directory and compare
-# the regenerated stream's geometry digest with the committed one. Forwards
-# --submit-only / --attach STAGE_DIR to run.sh, so the second batch job can
-# also be collected from a later session; the regenerated run is kept under
-# FFT256_PNR_VERIFY_DIR (default: a fixed name under $TMPDIR).
+# the regenerated stream with the one the record selects, which is the stream
+# item 2 of manifests/sky130-dsp-fft.json attests (layout/revision.py preflight).
+#
+#   selected stream tracked in Git   the two geometry digests must be equal; the
+#                                    stream must be the one HEAD holds
+#   selected stream in the store     the regenerated raw stream must have the
+#                                    SHA-256 and size of the selected manifest
+#                                    entry: byte for byte, whatever its
+#                                    geometry. Nothing is fetched; the store
+#                                    is not contacted (issue #371).
+#
+# Either way the rerun counts only if its response reports a completed route of
+# the netlist the selected stream was routed from, as committed beside that
+# stream, and if the record still selects that stream when the job has ended.
+#
+# Forwards --submit-only / --attach STAGE_DIR to run.sh, so the second batch
+# job can also be collected from a later session. Attach requires the selection
+# saved by verify.sh --submit-only in that stage. The regenerated run is kept
+# under FFT256_PNR_VERIFY_DIR (default: a fixed name under $TMPDIR). The rerun
+# is a scratch collection: it stores nothing and writes nothing in the checkout.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="$ROOT/layout/out"
-GDS="fft256_stream.gds.gz"
 SCRATCH="${FFT256_PNR_VERIFY_DIR:-${TMPDIR:-/tmp}/fft256-pnr-regenerated}"
-
-[[ -f "$OUT/$GDS" ]] || { echo "error: $OUT/$GDS is missing" >&2; exit 1; }
-
-digest() {
-    klt stats --geometry-digest --format json "$1" \
-        | python3 -c 'import json, sys; print(json.load(sys.stdin)["geometry_digest"])'
-}
-
-# Attach reuses an already submitted job, so check that stage's input too.
-if [[ "${1:-}" == --attach && -n "${2:-}" ]] &&
-        ! cmp -s "$2/netlist.v" "$ROOT/netlist/fft256_stream.sky130_fd_sc_hd.v"; then
-    echo "error: verification requires a stage with the committed input netlist" >&2
-    exit 2
+# Keep the same paths for preflight, collection and comparison even if a
+# symlink such as "latest" is redirected while the job runs.
+RUN="$(realpath -m -- "$SCRATCH/run")"
+stage=()
+if [[ "${1:-}" == --attach && -n "${2:-}" ]]; then
+    stage=("$(realpath -m -- "$2")")
+    set -- --attach "${stage[0]}"
 fi
-FFT256_PNR_NETLIST='' FFT256_PNR_OUT="$SCRATCH/run" "$ROOT/layout/run.sh" "$@"
+SELECTION="$(python3 "$ROOT/layout/revision.py" preflight "${stage[@]}")"
+FFT256_PNR_NETLIST='' FFT256_PNR_SCRATCH=1 FFT256_PNR_OUT="$RUN" \
+    FFT256_PNR_SELECTION="$SELECTION" "$ROOT/layout/run.sh" "$@"
 
 if [[ "${1:-}" == --submit-only ]]; then
     echo "once that job ends, collect and compare it with: layout/verify.sh --attach STAGE_DIR"
     exit 0
 fi
-
-COMMITTED="$(digest "$OUT/$GDS")"
-REGENERATED="$(digest "$SCRATCH/run/$GDS")"
-sha256sum "$OUT/$GDS" "$SCRATCH/run/$GDS"
-echo "committed geometry digest:   $COMMITTED"
-echo "regenerated geometry digest: $REGENERATED"
-echo "the regenerated run is kept in $SCRATCH/run"
-
-if [[ "$REGENERATED" != "$COMMITTED" ]]; then
-    echo "error: the regenerated stream does not reproduce the committed geometry" >&2
-    exit 1
-fi
-echo "reproduced: the regenerated stream has the committed stream's geometry digest"
+echo "the regenerated run is kept in $RUN"
+python3 "$ROOT/layout/revision.py" compare "$SELECTION" "$RUN"

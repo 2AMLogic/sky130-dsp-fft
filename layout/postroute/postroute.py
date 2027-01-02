@@ -67,7 +67,7 @@ def require_committed(root, paths):
         want = output(["git", "-C", str(root), "rev-parse", "--verify", f"HEAD:{rel}"])
         if output(["git", "-C", str(root), "hash-object", "--no-filters", str(path)]) != want:
             die(f"{rel} differs from the committed file; restore it (git checkout HEAD -- {rel}) "
-                "and collect the rerun elsewhere with FFT256_PNR_OUT")
+                "and collect the rerun elsewhere with FFT256_PNR_SCRATCH=1 and FFT256_PNR_OUT")
 
 
 def pdk():

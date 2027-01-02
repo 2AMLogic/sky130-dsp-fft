@@ -124,5 +124,6 @@ layout/postroute/trial.py "$STAGE" "$WORK" \
 
 The stage records the trial output directory for `--attach` in a later shell.
 To collect elsewhere, set `FFT256_PNR_OUT` to another empty directory outside
-`layout/out`. The extraction work directory and evidence file must also be
-outside `layout/out`.
+`layout/out` and `layout/revisions`. A trial is never stored or published,
+whatever the size of its stream. The extraction work directory and evidence
+file must also be outside both.
