@@ -1,6 +1,7 @@
 """Exercise LVS report publication with a stub producer and real gzip reports."""
 
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -21,7 +22,10 @@ class TestLvsRunner(unittest.TestCase):
         self.root = Path(temporary.name)
         self.lvs = self.root / "lvs"
         self.lvs.mkdir()
-        shutil.copy2(ROOT / "lvs/run.sh", self.lvs / "run.sh")
+        for name in ("lvs/run.sh", "lvs/fft256_stream.lvs.request.json", "layout/revision.py"):
+            (self.root / name).parent.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / name, self.root / name)
+        self.select_tracked_stream()
         uvx = self.root / "uvx"
         uvx.write_text(
             '#!/bin/sh\nset -eu\n'
@@ -34,6 +38,25 @@ class TestLvsRunner(unittest.TestCase):
         self.report = self.lvs / REPORT
         self.original = gzip.compress(b'{"status":"match","power_connectivity":{"status":"match"}}')
         self.report.write_bytes(self.original)
+
+    def select_tracked_stream(self):
+        """A committed record whose item 2 selects a stream in layout/out."""
+        stream = "layout/out/fft256_stream.gds.gz"
+        (self.root / stream).parent.mkdir()
+        (self.root / stream).write_bytes(b"stream")
+        pin = f"sha256:{hashlib.sha256(b'stream').hexdigest()}"
+        (self.root / "manifests").mkdir()
+        for name, doc in (
+            ("layout/out/pnr_response.json", {"provenance": {"input": {"content_hash": pin}}}),
+            ("manifests/item2.json", {"provenance": {"input": {"path": stream, "content_hash": pin}}}),
+            ("manifests/sky130-dsp-fft.json",
+             {"evidence": {"2": {"file": "manifests/item2.json", "content_hash": pin}}}),
+        ):
+            (self.root / name).write_text(json.dumps(doc), encoding="utf-8")
+        git = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+               "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+        for args in (["init", "-q"], ["add", "layout", "manifests"], ["commit", "-qm", "a route"]):
+            subprocess.run(git + args, check=True)
 
     def run_lvs(self, verdicts, *, force=True, producer_exit=0):
         candidate = self.root / "candidate.gz"

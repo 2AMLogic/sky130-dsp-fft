@@ -45,70 +45,42 @@ jobs:
           "$RUNNER_TEMP/klt-0.8.0/bin/pip" install klayout-tools==0.8.0
 
       - name: Re-run klt signoff and compare against the committed record
-        run: |
-          set -uo pipefail
-          rc=0
-          klt signoff --manifest manifests/sky130-dsp-fft.json \
-                      --tiers-doc manifests/design-evidence-tiers.md \
-                      --format json > "$RUNNER_TEMP/fresh-signoff.json" || rc=$?
-          # Exit 0 = every T1 item met; 3 = the grader ran clean but at least
-          # one item is unmet. Both are valid runs. Anything else is a hard
-          # error (manifest/doc unreadable, cited evidence malformed).
-          if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
-            echo "::error::klt signoff exited $rc (expected 0 or 3): manifest, vendored tier doc, or cited evidence is broken"
-            exit 1
-          fi
-          if ! cmp -s "$RUNNER_TEMP/fresh-signoff.json" manifests/sky130-dsp-fft.signoff.json; then
-            echo "::error::Fresh klt signoff output differs from the committed record manifests/sky130-dsp-fft.signoff.json - the committed tier verdict is stale."
-            echo "Regenerate and commit the record in this same PR:"
-            echo "  klt signoff --manifest manifests/sky130-dsp-fft.json \\"
-            echo "      --tiers-doc manifests/design-evidence-tiers.md \\"
-            echo "      --format json > manifests/sky130-dsp-fft.signoff.json"
-            echo "---- diff (fresh vs committed), pretty-printed ----"
-            diff <(python3 -m json.tool "$RUNNER_TEMP/fresh-signoff.json") \
-                 <(python3 -m json.tool manifests/sky130-dsp-fft.signoff.json) || true
-            exit 1
-          fi
-          echo "Committed signoff record is fresh: it matches a fresh klt signoff run."
-          python3 -c "import json; d=json.load(open('manifests/sky130-dsp-fft.signoff.json')); print('tier verdict of record:', d['tier'], '(T1 items met: %d/%d)' % (d['t1_met_count'], d['t1_item_count']))"
+        # Tracked stream: graded with the vendored checklist. Store-held stream:
+        # graded offline with the checklist the grader ships. See manifests/check.py.
+        run: python3 manifests/check.py verdict --klt klt
 
       - name: Re-attest the cited T1 items 2, 9 and 10, and bind the item-3 DRC and item-11 ERC reports to the stream
         # Fails on drift: an edited inventory, hygiene file or hashed testbench, a
         # changed check outcome, or (item 2) a committed stream that no longer re-hashes
         # to the attested value. local_only checks are skipped here and carried with
         # their committed outcome; rtl-ci.yml runs lint and the benches it covers on this runner.
-        # Pair paths come from the block manifest and each attestation's own `source`,
-        # so a supersession repoints nothing in this file. Each item is checked by
-        # the pin its envelope was generated under: 0.8.0 for item 9, the grading
-        # pin for item 10 and for item 2 (a stream attestation: no inventory, the
-        # bound stream is the attestation's own `provenance.input.path`).
-        # Item 11's ERC report was produced under the grading pin, so its own
-        # --check (cheap mode: re-hash the stream, the spec and the deck) runs here.
+        # Each envelope is checked by the pin it was generated under: 0.8.0 for item 9,
+        # the grading pin for items 2 and 10 and for the ERC report, whose deck hash
+        # differs in other klt versions. File paths come from the block manifest, so a
+        # supersession repoints nothing in this file. A stream the artifact store holds
+        # is not read: its committed store verification is required instead. No PDK and
+        # no store access needed.
         run: |
-          set -e
-          for item in 9 10; do
-            att=$(python3 -c "import json,sys; print(json.load(open('manifests/sky130-dsp-fft.json'))['evidence'][sys.argv[1]]['file'])" "$item")
-            inv=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['source'])" "$att")
-            if [ "$item" = 9 ]; then
-              checker="$RUNNER_TEMP/klt-0.8.0/bin/klt"
-            else
-              checker=klt
-            fi
-            "$checker" signoff --attest "$item" --inventory "$inv" --check "$att"
-          done
-          att=$(python3 -c "import json,sys; print(json.load(open('manifests/sky130-dsp-fft.json'))['evidence']['2']['file'])")
-          stream=$(python3 -c "import json,sys; p=json.load(open(sys.argv[1]))['provenance']['input']['path']; print(p['path'] if isinstance(p, dict) else p)" "$att")
-          klt signoff --attest 2 --input "$stream" --check "$att"
-          # Item 3's grade compares the manifest pin with the DRC report only,
-          # so bind the report to the stream just re-attested. No PDK needed.
-          report=$(python3 -c "import json; print(json.load(open('manifests/sky130-dsp-fft.json'))['evidence']['3']['file'])")
-          checked=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['provenance']['input']['content_hash'])" "$report")
-          live="sha256:$(sha256sum "$stream" | cut -d' ' -f1)"
-          if [ "$checked" != "$live" ]; then
-            echo "::error::$report checked $checked but $stream is $live: re-run layout/drc.sh"
-            exit 1
-          fi
-          # Item 11's erc part: the manifest lists the compound citation, so pick
-          # the report by its kind's file suffix. No PDK needed (--deck is packaged).
-          erc=$(python3 -c "import json,sys; print(next(p['file'] for p in json.load(open('manifests/sky130-dsp-fft.json'))['evidence']['11'] if isinstance(p, dict) and p['file'].endswith('.erc.report.json.gz')))")
-          klt erc --check "$erc" --format json
+          python3 manifests/check.py evidence --klt klt \
+              --klt-item9 "$RUNNER_TEMP/klt-0.8.0/bin/klt" --klt-erc klt
+
+      - uses: actions/setup-python@v5
+        id: py-stored
+        with:
+          python-version: "3.12"
+          update-environment: false
+
+      - name: Grade a synthetic store-held revision offline (spec/test_stored_signoff.py)
+        # No release reads a committed store verification yet (0.10.18 does not), so
+        # this grader is pinned by commit and grades the fixture only. It needs
+        # Python 3.11 or newer.
+        env:
+          FFT256_ITEM9_KLT: ${{ runner.temp }}/klt-0.8.0/bin/klt
+          FFT256_STORED_KLT: ${{ runner.temp }}/klt-stored/bin/klt
+          PY_STORED: ${{ steps.py-stored.outputs.python-path }}
+        run: |
+          "$PY_STORED" -m venv "$RUNNER_TEMP/klt-stored"
+          "$RUNNER_TEMP/klt-stored/bin/pip" install \
+              "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@ea83103c79b1be03b3d9ed295555fed96c2718af"
+          FFT256_TRACKED_KLT="$(command -v klt)" \
+              python3 -I -m unittest discover -v -s spec -p test_stored_signoff.py

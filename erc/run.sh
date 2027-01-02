@@ -18,13 +18,19 @@
 # published only when every supply rule item 11 grades is clean and both
 # declared ties were checked; each failing report is kept in its own scratch
 # directory.
+#
+# The stream is the one item 2 of the block manifest selects. For a revision
+# under layout/revisions the P&R response and the report are the ones beside its
+# stream; if the artifact store holds the stream, the first two forms first
+# fetch and verify it (`klt` on PATH, KLT_ARTIFACT_BROKER) and stop if they cannot.
 set -eu
 cd "$(dirname "$0")/.."
 
 PIN="klayout-tools==0.10.0"
-STREAM=layout/out/fft256_stream.gds.gz
+STREAM=$(python3 layout/revision.py selected --field path)
 SPEC=erc/fft256_stream.erc.spec.json
 REPORT=erc/fft256_stream.erc.report.json.gz
+[ "${STREAM%/*}" = layout/out ] || REPORT="${STREAM%/*}/${REPORT##*/}"
 
 usage() {
     cat >&2 <<EOF
@@ -37,9 +43,12 @@ EOF
 }
 
 case "${1:-}" in
-    --check) exec uvx --from "$PIN" klt erc --check "$REPORT" --format json ;;
+    --check)
+        python3 layout/revision.py fetch > /dev/null
+        exec uvx --from "$PIN" klt erc --check "$REPORT" --format json
+        ;;
     --generate-spec)
-        exec uvx --from "$PIN" klt erc --pnr-response layout/out/pnr_response.json --format json
+        exec uvx --from "$PIN" klt erc --pnr-response "${STREAM%/*}/pnr_response.json" --format json
         ;;
     "") ;;
     *) usage ;;
@@ -49,6 +58,8 @@ if [ -e "$REPORT" ] && [ "${FFT256_ERC_FORCE:-0}" != 1 ]; then
     echo "error: $REPORT exists; move it aside or set FFT256_ERC_FORCE=1" >&2
     exit 1
 fi
+
+python3 layout/revision.py fetch > /dev/null
 
 tmpdir=$(mktemp -d erc/.run-erc.XXXXXX)
 candidate="$tmpdir/${REPORT##*/}"

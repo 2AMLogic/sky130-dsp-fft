@@ -12,9 +12,19 @@ the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
                                                one rename, as what STAGE_DIR was
                                                submitted for; a revision's stream
                                                over the Git limit is stored first
-    layout/revision.py selected                the stream item 2 of the block
+    layout/revision.py selected [--field F]    the stream item 2 of the block
                                                manifest selects and the netlist it
-                                               was routed from, as JSON
+                                               was routed from, as JSON, or one
+                                               field of it
+    layout/revision.py fetch                   put the selected stream at its path in
+                                               the checkout and print that path; one
+                                               the store holds is downloaded and
+                                               verified with `klt artifact get`
+    layout/revision.py request TEMPLATE        the klt request that runs TEMPLATE on
+                                               the selected stream; print its path
+    layout/revision.py custody                 refuse a stored selection without
+                                               committed evidence that the store
+                                               held its bytes; contacts nothing
     layout/revision.py preflight [STAGE_DIR]   same, checking the input and any
                                                submitted verification selection
     layout/revision.py compare SELECTION RUN   the rerun collected in RUN against
@@ -23,7 +33,8 @@ the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
 
 All need `git`. A `collect` that stores a stream needs `klt` and a broker
 (KLT_ARTIFACT_BROKER), and a `compare` with a stream tracked in Git needs `klt
-stats`; the rest read the checkout alone. Only that `collect` contacts a store.
+stats`. A `fetch` of a stored stream needs `klt` and the broker too. The rest
+read the checkout alone; only that `collect` and that `fetch` contact a store.
 `set-aside` and `collect` hold the stage's lock, the one layout/run.sh takes.
 Standard library only.
 """
@@ -553,6 +564,117 @@ def selected(root):
     return info
 
 
+# --- replay and custody ------------------------------------------------------
+
+def fetch(root):
+    """Put the selected stream at its path in the checkout; return the selection.
+
+    `selected` has already compared a stream Git holds with HEAD. One the store
+    holds is downloaded every time: a copy left by an earlier run says nothing
+    about the store. It replaces that copy only once it is verified, and no other
+    stream stands in for one that cannot be had.
+    """
+    root = root.resolve()
+    info = selected(root)
+    if info["storage"] != "store":
+        return info
+    path = inside(root, info["path"], "attested stream")
+    if git(root, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--", info["path"]):
+        die(f"{info['path']} is held by the store and tracked in Git too; remove it from Git")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # The name is one .gitignore covers, should a killed run leave it behind.
+    with tempfile.TemporaryDirectory(prefix=f".{path.name}.collecting.", dir=path.parent) as tmp:
+        copy = Path(tmp) / path.name
+        got = subprocess.run(
+            ["klt", "artifact", "get", f"{info['manifest']}#{info['path']}", "-o", str(copy), "--format", "json"],
+            cwd=root, capture_output=True, text=True)
+        if got.returncode:
+            sys.stderr.write(got.stderr or got.stdout)
+            die(f"klt artifact get exited {got.returncode}: {info['path']} was not fetched, and no other stream "
+                "is used in its place")
+        if not copy.is_file() or sha256(copy) != (info["sha256"], info["size"]):
+            die(f"klt artifact get did not deliver the bytes {info['manifest']} names for {info['path']}")
+        umask = os.umask(0)
+        os.umask(umask)
+        copy.chmod(0o666 & ~umask)
+        os.replace(copy, path)
+    if parse(got.stdout, "klt artifact get report").get("test_store"):
+        print("warning: fetched from a klt test store; a result on this stream is not evidence", file=sys.stderr)
+    return info
+
+
+# The fields of a klt request that name an input, relative to the request's directory.
+REQUEST_PATHS = (("file",), ("expect_rule_categories_file",), ("negative_control",),
+                 ("layout", "file"), ("reference", "netlist"))
+
+
+def request(root, template):
+    """The request that runs TEMPLATE on the selected stream, as a repo-relative path.
+
+    TEMPLATE is written for the route in layout/out and is used as it is for
+    that one. For any other the request is written beside the stream, with every
+    input named from there, and can be committed with the report it produces.
+    """
+    root = root.resolve()
+    info = selected(root)
+    stream = PurePosixPath(info["path"])
+    source = inside(root, template, "request template")
+    if stream.parent == PurePosixPath("layout/out"):
+        return template
+    here = root / stream.parent
+    moved = {root / f"layout/out/{TOP}.gds.gz": root / stream,
+             root / f"layout/out/{TOP}.asbuilt.v": here / f"{TOP}.asbuilt.v"}
+    doc = load(source, "request template")
+    for *parents, key in REQUEST_PATHS:
+        at = doc
+        for parent in parents:
+            at = at.get(parent) or {}
+        if key in at:
+            path = Path(os.path.normpath(source.parent / at[key]))
+            at[key] = Path(os.path.relpath(moved.get(path, path), here)).as_posix()
+    out = here / source.name
+    out.write_text(json.dumps(doc, indent=2) + "\n")
+    return out.relative_to(root).as_posix()
+
+
+def custody(root):
+    """Require committed evidence that the store held the selected stream.
+
+    That is the passing item 2 attestation of the stream, and the report of a
+    `klt artifact verify MANIFEST` against the store with an `ok` row for exactly
+    this entry. `selected` has already tied the block manifest's pin, the
+    attestation and the manifest entry to one digest. A matching summary or
+    rebuild, a `--local` or test-store run, or a public copy is not custody.
+    """
+    root = root.resolve()
+    info = selected(root)
+    if info["storage"] != "store":
+        return info
+    cite = record(root, info["commit"], BLOCK, "block manifest")["evidence"]["2"]
+    attestation = record(root, info["commit"], info["attestation"], "item 2 attestation")
+    made = attestation.get("attestation") or {}
+    checks = made.get("checks") or []
+    if (attestation.get("status") != "pass" or attestation.get("t1_item") != 2
+            or made.get("producer") != "klt signoff --attest"
+            or not checks or not all(isinstance(c, dict) and c.get("passed") is True for c in checks)
+            or checks[0].get("content_hash") != f"sha256:{info['sha256']}"):
+        die(f"{info['attestation']} is not a passing item 2 attestation of sha256:{info['sha256']}")
+    path = cite.get("artifact_verification")
+    if not path:
+        die(f"item 2 of {BLOCK} names no artifact_verification: nothing committed says the store held {info['path']}")
+    report = record(root, info["commit"], path, "store verification")
+    if report.get("mode") != "store" or report.get("test_store"):
+        die(f"{path} has mode {report.get('mode')!r}: only a verification against the store shows custody")
+    if report.get("manifest") != info["manifest"]:
+        die(f"{path} verified {report.get('manifest')!r} and not {info['manifest']}")
+    rows = report.get("entries")
+    rows = [r for r in rows if isinstance(r, dict) and r.get("name") == info["path"]] if isinstance(rows, list) else []
+    want = {"name": info["path"], "uri": info["uri"], "size": info["size"], "sha256": info["sha256"], "status": "ok"}
+    if "error" in report or rows != [want]:
+        die(f"{path} does not say the store held {info['path']} (sha256:{info['sha256']}, {info['size']} bytes)")
+    return dict(info, verification=path)
+
+
 def require_same_selection(selection, now):
     """Unrelated commits are fine. Every part of the selection must still agree."""
     if not isinstance(selection, dict) or not {"path", "sha256"} <= selection.keys():
@@ -651,7 +773,12 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--mode", choices=("direct", "attach"), default="direct")
     p.add_argument("--kind", choices=KINDS, help="for a stage that does not say; one that does must agree")
-    sub.add_parser("selected")
+    p = sub.add_parser("selected")
+    p.add_argument("--field")
+    sub.add_parser("fetch")
+    p = sub.add_parser("request")
+    p.add_argument("template")
+    sub.add_parser("custody")
     p = sub.add_parser("preflight")
     p.add_argument("stage", type=Path, nargs="?")
     p = sub.add_parser("compare")
@@ -680,7 +807,16 @@ def main():
         print(f"netlist: {out / TOP}.asbuilt.v")
         print(f"response: {out / 'pnr_response.json'}")
     elif args.verb == "selected":
-        print(json.dumps(selected(ROOT), indent=2))
+        info = selected(ROOT)
+        if args.field and args.field not in info:
+            die(f"the selection has no {args.field}", 2)
+        print(info[args.field] if args.field else json.dumps(info, indent=2))
+    elif args.verb == "fetch":
+        print(fetch(ROOT)["path"])
+    elif args.verb == "request":
+        print(request(ROOT, args.template))
+    elif args.verb == "custody":
+        print(json.dumps(custody(ROOT), indent=2))
     elif args.verb == "preflight":
         print(json.dumps(preflight(ROOT, args.stage)))
     else:

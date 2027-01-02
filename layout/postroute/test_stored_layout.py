@@ -1,7 +1,7 @@
-"""A stream over the Git limit: collection into the artifact store and the
-offline regeneration check (issue #371).
+"""A stream over the Git limit: collection into the artifact store, the offline
+regeneration check and the replays that fetch it (issue #371).
 
-Every case runs twice: against the stub `klt artifact put` of
+Every case runs twice: against the stub `klt artifact put` and `get` of
 test_route_runner.py, and against `klt artifact test-store`, the loopback
 stand-in the installed klt ships, when it has one. Neither is evidence storage,
 and no test reaches the fleet's broker.
@@ -30,6 +30,56 @@ def noise(size):
 
 
 STREAMS = (("compressible", bytes), ("incompressible", noise))
+
+# The pinned `klt` the replays start with uvx. It reads every input it is given,
+# logs the digests to $CHECKED and writes a passing report where one is asked for.
+# As the real client does, a batch run refuses an input Git does not track.
+STUB_UVX = r"""#!/usr/bin/env python3
+import gzip, hashlib, json, os, subprocess, sys
+from pathlib import Path
+argv = sys.argv[sys.argv.index("klt") + 1:]
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def after(flag):
+    return argv[argv.index(flag) + 1]
+verb, seen = argv[0], {"argv": argv}
+if verb == "lvs" and "--check" in argv:
+    seen["stream"] = sha(json.loads(gzip.decompress(Path(after("--check")).read_bytes()))["stream"])
+elif verb == "lvs":
+    request = json.loads(Path(argv[1]).read_text())
+    base = Path(argv[1]).parent
+    stream = os.path.relpath(base / request["layout"]["file"])
+    seen.update(stream=sha(stream), reference=sha(base / request["reference"]["netlist"]))
+    Path(after("-o")).write_bytes(gzip.compress(json.dumps(
+        {"stream": stream, "status": "match", "power_connectivity": {"status": "match"}}).encode()))
+elif verb == "erc" and "--check" in argv:
+    seen["stream"] = sha(json.loads(gzip.decompress(Path(after("--check")).read_bytes()))["stream"])
+elif verb == "erc" and "--pnr-response" in argv:
+    seen["response"] = after("--pnr-response")
+elif verb == "erc":
+    seen["stream"] = sha(argv[1])
+    ties = [f'erc.missing_tie:["{t["name"]}"]' for t in json.loads(Path(argv[2]).read_text())["ties"]]
+    Path(after("-o")).write_bytes(gzip.compress(json.dumps(
+        {"stream": argv[1], "erc_findings": [], "erc_coverage": {"checked": ties}}).encode()))
+elif verb == "signoff":
+    seen.update(stream=sha(after("--input")), attestation=after("--check"))
+elif verb == "drc" and "--check" in argv:
+    seen.update(stream=sha(argv[1]), report=after("--check"))
+elif verb == "drc":
+    request, root = json.loads(Path(argv[1]).read_text()), Path(after("--batch-root"))
+    tracked = subprocess.run(["git", "-C", str(root), "ls-files", "--full-name"], check=True,
+                             capture_output=True, text=True).stdout.splitlines()
+    top = Path(subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], check=True,
+                              capture_output=True, text=True).stdout.strip())
+    inputs = {k: (Path(argv[1]).parent / request[k]).resolve()
+              for k in ("file", "negative_control", "expect_rule_categories_file")}
+    for path in inputs.values():
+        assert path.is_relative_to(root.resolve()) and path.relative_to(top).as_posix() in tracked, path
+    seen.update(stream=sha(inputs["file"]), name=inputs["file"].relative_to(top).as_posix())
+    (Path(argv[1]).parent / request["output"]).write_text(json.dumps({"checked": seen["stream"]}))
+with open(os.environ["CHECKED"], "a") as log:
+    log.write(json.dumps(seen) + "\n")
+"""
 
 
 class StoredLayoutCases:
@@ -950,6 +1000,125 @@ class StoredLayoutCases:
         self.assertEqual(json.loads(self.invoke("revision.py", "selected").stdout)["storage"], "store")
 
 
+    # --- replay -------------------------------------------------------------
+
+    REPLAYS = (("attest.sh",), ("drc.sh",), ("drc.sh", "--check"), ("../lvs/run.sh",), ("../lvs/run.sh", "--check"),
+               ("../erc/run.sh",), ("../erc/run.sh", "--check"))
+
+    def add_replays(self):
+        for name in ("layout/attest.sh", "layout/drc.sh", "layout/drc-request.json", "layout/drc-negctl.gds",
+                     "layout/drc-rule-categories.txt", "lvs/run.sh", "lvs/fft256_stream.lvs.request.json",
+                     "erc/run.sh", "erc/fft256_stream.erc.spec.json"):
+            (self.root / name).parent.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / name, self.root / name)
+        shutil.copyfile(ROOT / ".gitignore", self.root / ".gitignore")
+        (self.root / f"layout/out/{TOP}.asbuilt.v").write_text("historical as-built\n")
+        uvx = self.root / "uvx"
+        uvx.write_text(STUB_UVX)
+        uvx.chmod(0o755)
+        self.checked = self.root / "checked"
+        self.git("add", "--", ".gitignore", "lvs", "erc")
+        self.git("add", "-f", "--", f"layout/out/{TOP}.asbuilt.v")
+        self.commit("the replays")
+
+    def replay(self, script, *args, **overrides):
+        """Run SCRIPT; return its result and what the pinned klt read, if it was started."""
+        self.checked.write_text("")
+        result = self.invoke(script, *args, CHECKED=str(self.checked), FFT256_ATTEST_KLT="", **overrides)
+        return result, [json.loads(line) for line in self.checked.read_text().splitlines()]
+
+    def select_for_replay(self, data):
+        self.add_replays()
+        out = self.publish_and_select(data)
+        attestation = json.loads((self.manifests / "item2-attestation.json").read_text())
+        attestation["provenance"]["klt_reinstall_spec"] = "klayout-tools==0.0.0"
+        (self.manifests / "item2-attestation.json").write_text(json.dumps(attestation))
+        self.commit("say what minted the attestation")
+        return out
+
+    def test_replays_read_the_selected_revision_while_the_historical_stream_is_there(self):
+        data = noise(LIMIT + 1)
+        out = self.select_for_replay(data)
+        digest = hashlib.sha256(data).hexdigest()
+        rel = out.relative_to(self.root).as_posix()
+        self.assertTrue(self.historical.is_file())
+        before = {k: v for k, v in self.tree().items() if not k.startswith(rel)}
+        for local in ("absent", "left by another run"):
+            for args in self.REPLAYS:
+                with self.subTest(args=args, local=local):
+                    stream = out / f"{TOP}.gds"
+                    stream.unlink(missing_ok=True)
+                    if local != "absent":
+                        stream.write_bytes(b"something else")
+                    self.calls.write_text("")
+                    result, [seen] = self.replay(*args, FFT256_LVS_FORCE="1", FFT256_ERC_FORCE="1")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(seen["stream"], digest)
+                    self.assertIn(f"artifact get {rel}/artifacts.manifest.json#{rel}/{TOP}.gds", self.calls.read_text())
+                    self.assertEqual(stream.read_bytes(), data)
+                    if args == ("../lvs/run.sh",):
+                        # Request and reference go with the stream.
+                        self.assertEqual(seen["reference"], hashlib.sha256((out / f"{TOP}.asbuilt.v").read_bytes()).hexdigest())
+                    if args == ("drc.sh",):
+                        self.assertEqual(seen["name"], f"{rel}/{TOP}.gds")
+        # Each report is beside the stream; the historical ones and their requests stay.
+        for name in ("drc-request.json", "drc-report.json", f"{TOP}.lvs.request.json", f"{TOP}.lvs.report.json.gz",
+                     f"{TOP}.erc.report.json.gz"):
+            self.assertTrue((out / name).is_file(), name)
+        self.assertEqual({k: v for k, v in self.tree().items() if not k.startswith(rel)}, before)
+        self.assertEqual(self.git("status", "--porcelain", "--", "lvs", "erc"), "")
+        self.assertEqual(list(self.root.glob("fft256-drc-tree.*")), [])
+        self.git("add", "--", "layout")
+        self.assertNotIn(f"{rel}/{TOP}.gds", self.git("ls-files").splitlines())
+        _, [seen] = self.replay("../erc/run.sh", "--generate-spec")
+        self.assertEqual(seen["response"], f"{rel}/pnr_response.json")
+
+    def test_replay_stops_when_the_store_does_not_deliver_the_selected_bytes(self):
+        data = noise(LIMIT + 1)
+        out = self.select_for_replay(data)
+        for args in self.REPLAYS:  # so that each --check has a report
+            result, _ = self.replay(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        before = self.tree()
+        stored = self.store / "objects" / self.entry(out)["uri"].removeprefix("artifact:")
+
+        def refused(label):
+            for args in self.REPLAYS:
+                with self.subTest(label, args=args):
+                    result, seen = self.replay(*args, FFT256_LVS_FORCE="1", FFT256_ERC_FORCE="1")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("klt artifact get", result.stderr)
+                    # A good copy from before, or the historical gzip, is no substitute.
+                    self.assertEqual(seen, [])
+                    self.assertEqual(self.tree(), before)
+
+        self.break_downloads()
+        refused("refused by the broker")
+        self.mend_downloads()
+        stored.write_bytes(data[:-1] + b"x")
+        refused("corrupt object")
+        stored.unlink()
+        refused("missing object")
+
+    def test_tracked_stream_is_replayed_without_the_store(self):
+        self.add_replays()
+        self.calls.write_text("")
+        digest = hashlib.sha256(self.historical.read_bytes()).hexdigest()
+        for args in self.REPLAYS[1:]:
+            with self.subTest(args=args):
+                result, [seen] = self.replay(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(seen["stream"], digest)
+        self.assertEqual(self.calls.read_text(), "")
+        for report in ("layout/drc-report.json", f"lvs/{TOP}.lvs.report.json.gz", f"erc/{TOP}.erc.report.json.gz"):
+            self.assertTrue((self.root / report).is_file(), report)
+        self.historical.write_bytes(b"rewritten")
+        for args in self.REPLAYS:
+            result, seen = self.replay(*args, FFT256_LVS_FORCE="1", FFT256_ERC_FORCE="1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(seen, [])
+
+
 class StubStore(StoredLayoutCases, RouteFixture):
     """The stub `klt artifact put`: runs wherever the flow scripts do."""
 
@@ -963,6 +1132,22 @@ class StubStore(StoredLayoutCases, RouteFixture):
         del self.store_env["STUB_PUT_FAIL"]
 
     stop_store = break_uploads
+
+    def break_downloads(self):
+        self.store_env["STUB_GET_FAIL"] = "1"
+
+    def mend_downloads(self):
+        del self.store_env["STUB_GET_FAIL"]
+
+    def test_bytes_klt_reports_as_verified_are_checked_again(self):
+        data = noise(LIMIT + 1)
+        out = self.publish_and_select(data)
+        stored = self.store / "objects" / self.entry(out)["uri"].removeprefix("artifact:")
+        stored.write_bytes(b"other bytes")
+        result = self.invoke("revision.py", "fetch", STUB_GET_UNCHECKED="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("did not deliver the bytes", result.stderr)
+        self.assertFalse((out / f"{TOP}.gds").exists())
 
 
 class TestStore(StoredLayoutCases, RouteFixture):
@@ -995,6 +1180,11 @@ class TestStore(StoredLayoutCases, RouteFixture):
 
     def mend_uploads(self):
         (self.store / "faults.json").unlink()
+
+    def break_downloads(self):
+        (self.store / "faults.json").write_text(json.dumps({"refuse": {"status": 403, "ops": ["get"]}}))
+
+    mend_downloads = mend_uploads
 
     def test_published_entry_verifies_against_the_store_and_is_marked_as_a_test(self):
         result, out = self.collect("r1", noise(LIMIT + 1))

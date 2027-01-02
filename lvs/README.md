@@ -82,6 +82,11 @@ FFT256_LVS_FORCE=1 ./lvs/run.sh  # fresh compare from a checkout with the cited 
 ./lvs/run.sh --check            # re-hash the cited inputs, library and deck
 ```
 
+Both read the stream item 2 of the block manifest selects. For a later revision
+the request, as-built netlist and report are the ones beside its stream, and a
+stream held in the artifact store is fetched and verified first
+([Replay](../layout/README.md#replay)).
+
 Use `./lvs/run.sh` if the report path is empty. A fresh run needs `python3`
 to read the report and publishes it only when both signal and power report
 `match`. A comparison that produces a failing report exits nonzero and prints

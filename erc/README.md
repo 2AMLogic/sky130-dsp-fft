@@ -136,6 +136,11 @@ empty layer, so the warnings do not touch the verdict.
 FFT256_ERC_FORCE=1 ./erc/run.sh # fresh check from a checkout with the cited report
 ```
 
+The stream is the one item 2 of the block manifest selects. For a later revision
+the P&R response and report are the ones beside its stream, and the first and
+third commands first fetch and verify a stream held in the artifact store
+([Replay](../layout/README.md#replay)).
+
 Use `./erc/run.sh` if the report path is empty. A fresh run needs `uvx`,
 `python3` to read the verdict and no PDK install (`--deck` resolves the
 curated registry from the klt package); it publishes the report only when

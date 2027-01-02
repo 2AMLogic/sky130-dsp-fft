@@ -19,15 +19,23 @@
 # The fresh compare is one single-threaded KLayout run: about 47 minutes on a
 # GitHub-hosted runner. Both signal and power must match to publish a report.
 # Each failing report is kept in its own scratch directory for diagnosis.
+#
+# The stream is the one item 2 of the block manifest selects. For the route in
+# layout/out that is the request and report in this directory. For a revision
+# under layout/revisions the as-built netlist, request and report are the ones
+# beside its stream; if the artifact store holds the stream, both forms first
+# fetch and verify it (`klt` on PATH, KLT_ARTIFACT_BROKER) and stop if they cannot.
 set -eu
 cd "$(dirname "$0")/.."
 
-REQUEST=lvs/fft256_stream.lvs.request.json
+STREAM=$(python3 layout/revision.py selected --field path)
 REPORT=lvs/fft256_stream.lvs.report.json.gz
+[ "${STREAM%/*}" = layout/out ] || REPORT="${STREAM%/*}/${REPORT##*/}"
 PIN="klayout-tools==0.10.12"
 export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
 
 if [ "${1:-}" = "--check" ]; then
+    python3 layout/revision.py fetch > /dev/null
     exec uvx --from "$PIN" klt lvs --check "$REPORT" --format json
 fi
 
@@ -35,6 +43,9 @@ if [ -e "$REPORT" ] && [ "${FFT256_LVS_FORCE:-0}" != 1 ]; then
     echo "error: $REPORT exists; move it aside or set FFT256_LVS_FORCE=1" >&2
     exit 1
 fi
+
+python3 layout/revision.py fetch > /dev/null
+REQUEST=$(python3 layout/revision.py request lvs/fft256_stream.lvs.request.json)
 
 tmpdir=$(mktemp -d lvs/.run-lvs.XXXXXX)
 candidate="$tmpdir/${REPORT##*/}"

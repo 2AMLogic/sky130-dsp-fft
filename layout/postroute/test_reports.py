@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -67,6 +67,13 @@ import gzip, hashlib, json, pathlib, sys
 if sys.argv[1:] == ["--version"]:
     print("klt 0.3")
     sys.exit()
+if sys.argv[1:3] == ["artifact", "get"]:
+    stored = pathlib.Path({fake!r}) / "stored"
+    if not stored.is_file():
+        sys.exit("broker_refused")
+    pathlib.Path(sys.argv[5]).write_bytes(stored.read_bytes())
+    print(json.dumps({{"status": "verified"}}))
+    sys.exit()
 data = pathlib.Path(sys.argv[-1]).read_bytes()
 if sys.argv[-1].endswith(".gz"):
     data = gzip.decompress(data)
@@ -92,12 +99,18 @@ class Reports(unittest.TestCase):
         self.write(self.root / "verification/toolchain.json", json.dumps({"pdk": PIN}))
         self.write(self.root / "layout/pnr_request.json", json.dumps({"netlist": "mapped.v", "seed": 1}))
         self.write(self.asbuilt, "module fft256_stream; endmodule\n")
-        self.write(baseline, json.dumps(self.response))
         self.gds.write_bytes(gzip.compress(b"stream\n", mtime=0))
-        git = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-               "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
-        for args in (["init", "-q"], ["add", "layout/out"], ["commit", "-qm", "route"]):
-            subprocess.run(git + args, check=True)
+        # Item 2 of the block manifest selects the route.
+        self.write(baseline, json.dumps({**self.response, "provenance": {"input": {
+            "content_hash": f"sha256:{'0' * 64}"}}}))
+        pin = f"sha256:{sha256(self.gds)}"
+        bound = {"path": f"layout/out/{TOP}.gds.gz", "content_hash": pin}
+        self.write(self.root / "manifests/item2.json", json.dumps({"provenance": {"input": bound}}))
+        self.write(self.root / "manifests/sky130-dsp-fft.json", json.dumps(
+            {"evidence": {"2": {"file": "manifests/item2.json", "content_hash": pin}}}))
+        self.git("init", "-q")
+        self.git("add", "layout/out", "manifests")
+        self.git("commit", "-qm", "route")
         self.committed_evidence = self.write(self.root / "layout/postroute/evidence.json", PREVIOUS)
         self.trial_evidence = self.write(self.tmp / "trial/evidence.json", PREVIOUS)
 
@@ -135,6 +148,36 @@ class Reports(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args], check=True)
+
+    def select_stored(self):
+        """A later revision whose stream the store holds, with the rerun of it in
+        the stage. The historical route stays in layout/out."""
+        run = self.root / "layout/revisions/r1"
+        name = f"layout/revisions/r1/{TOP}.gds"
+        stream = self.write(self.run_dir / f"{TOP}.gds", "the revision's stream\n")
+        self.write(self.fake / "stored", stream.read_text())
+        digest = sha256(stream)
+        entry = {"name": name, "sha256": digest, "size": stream.stat().st_size,
+                 "uri": f"artifact:evidence/fixture/{digest[:2]}/{digest}"}
+        asbuilt = self.write(run / f"{TOP}.asbuilt.v", "module fft256_stream; wire revised; endmodule\n")
+        self.write(self.run_dir / f"{TOP}.v", asbuilt.read_text())
+        self.write(run / "pnr_response.json", json.dumps(self.response))
+        self.write(run / "artifacts.manifest.json", json.dumps({"entries": [entry]}))
+        self.write(run / "summary.json", json.dumps({"stream": entry, "design": {
+            "netlist": {"sha256": sha256(self.mapped)}}}))
+        pin = f"sha256:{digest}"
+        self.write(self.root / "manifests/item2.json", json.dumps({"provenance": {"input": {
+            "path": {"path": name, "scope": "repo"}, "content_hash": pin}}}))
+        self.write(self.root / "manifests/sky130-dsp-fft.json", json.dumps({"evidence": {"2": {
+            "file": "manifests/item2.json", "content_hash": pin,
+            "artifact_manifest": "layout/revisions/r1/artifacts.manifest.json"}}}))
+        self.git("add", "layout/revisions", "manifests")
+        self.git("commit", "-qm", "select the revision")
+        return run, digest
+
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -151,8 +194,7 @@ class Reports(unittest.TestCase):
 
     def run_committed(self):
         argv = ["postroute.py", str(self.tmp / "stage"), str(self.work)]
-        with (patch.multiple(postroute, ROOT=self.root, ASBUILT=self.asbuilt, GDS=self.gds,
-                             BASELINE=self.root / "layout/out/pnr_response.json"),
+        with (patch.object(postroute, "ROOT", self.root),
               patch.object(sys, "argv", argv), redirect_stdout(io.StringIO())):
             postroute.main()
 
@@ -233,6 +275,56 @@ class Reports(unittest.TestCase):
             "corners": shared["corners"],
         })
         self.assertEqual(self.trial_evidence.read_text(), PREVIOUS)
+
+    def test_stored_revision_is_the_reference_once_it_is_selected(self):
+        run, digest = self.select_stored()
+        self.run_committed()
+        record = json.loads((run / "postroute-evidence.json").read_text())
+        self.assertEqual(record["identity"]["committed"],
+                         {"gds_sha256": digest, "gds_geometry_digest": digest,
+                          "asbuilt_netlist_sha256": sha256(run / f"{TOP}.asbuilt.v")})
+        self.assertEqual(record["netlist"]["file"], f"layout/revisions/r1/{TOP}.asbuilt.v")
+        self.assertEqual(record["coverage"], COVERAGE)
+        self.assertIn(f"read_verilog {{{run / f'{TOP}.asbuilt.v'}}}",
+                      (self.work / f"sta_{CORNERS[0]}.tcl").read_text())
+        self.assertEqual(sha256(run / f"{TOP}.gds"), digest)
+        # The record of the historical route is not this one's to replace.
+        self.assertEqual(self.committed_evidence.read_text(), PREVIOUS)
+
+    def test_stored_revision_is_refused_without_its_verified_bytes_or_references(self):
+        run, _ = self.select_stored()
+
+        def refused(message):
+            stderr = io.StringIO()
+            with redirect_stderr(stderr), self.assertRaises(SystemExit) as stop:
+                self.run_committed()
+            self.assertIn(message, stderr.getvalue() + str(stop.exception))
+            self.assertFalse((run / "postroute-evidence.json").exists())
+            self.assertFalse(self.work.exists() and list(self.work.iterdir()))
+
+        stored = self.fake / "stored"
+        good = stored.read_text()
+        # A rerun of the historical route matches what layout/out holds.
+        rerun = {name: (self.run_dir / f"{TOP}.{name}").read_text() for name in ("gds", "v")}
+        self.write(self.run_dir / f"{TOP}.gds", "stream\n")
+        refused("rerun gds_geometry_digest")
+        self.write(self.run_dir / f"{TOP}.gds", rerun["gds"])
+        self.write(self.run_dir / f"{TOP}.v", self.asbuilt.read_text())
+        refused("rerun asbuilt_netlist_sha256")
+        self.write(self.run_dir / f"{TOP}.v", rerun["v"])
+        stored.write_text("corrupt\n")
+        refused("did not deliver the bytes")
+        stored.unlink()
+        refused("klt artifact get exited")
+        stored.write_text(good)
+        asbuilt = run / f"{TOP}.asbuilt.v"
+        held = asbuilt.read_text()
+        asbuilt.write_text(held + "// edited\n")
+        refused("differs from the committed file")
+        asbuilt.write_text(held)
+        self.git("rm", "-q", "--cached", "--", f"layout/revisions/r1/{TOP}.asbuilt.v")
+        self.git("commit", "-qm", "as-built netlist not in Git")
+        refused("is not committed in Git")
 
     def test_trial_record(self):
         self.run_trial()

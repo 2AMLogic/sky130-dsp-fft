@@ -10,9 +10,11 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from postroute import ASBUILT, ROOT, TOP, output, pdk, sha256, write_json
+from postroute import ROOT, TOP, output, pdk, sha256, write_json
 
 SYNTH = ROOT / "netlist/fft256_stream.sky130_fd_sc_hd.v"
+# The proof is of this route, pinned by hash below, whichever one the record selects.
+ASBUILT = ROOT / f"layout/out/{TOP}.asbuilt.v"
 PINNED = {
     SYNTH: "5a441dc7fa126fbde406230b6f2e489f38d1a288bf9db2a2c649d577dac32185",
     ASBUILT: "7428a7b04394185afd914097231deda68cd7ef221621d258deaf3d3117b32718",
