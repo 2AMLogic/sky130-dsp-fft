@@ -200,6 +200,37 @@ class StoredLayoutCases:
         self.assertEqual(self.entry(r2)["name"], f"layout/revisions/r2/{TOP}.gds")
         self.assertNotEqual(self.entry(r2)["sha256"], self.entry(r1)["sha256"])
 
+    def test_destination_inside_another_run_is_refused(self):
+        first, r1 = self.collect("r1", bytes(LIMIT + 1))
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.commit("hold r1")
+        self.calls.unlink()
+        stage = self.submit(FFT256_PNR_OUT=self.layout / "revisions/r2")
+        self.calls.unlink()
+
+        def refused(label, *outs):
+            before = self.tree()
+            for out in outs:
+                for size in (LIMIT, LIMIT + 1):
+                    overrides = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(noise(size)))
+                    for args in (("--submit-only",), (), ("--attach", stage)):
+                        with self.subTest(label, out=out.name, size=size, args=args[:1]):
+                            result = self.invoke("run.sh", *args, **overrides)
+                            self.assertEqual(result.returncode, 1, result.stderr)
+                            self.assertIn("is inside the directory of another run", result.stderr)
+                            self.assertEqual(self.tree(), before)
+            self.assertFalse(self.calls.exists())
+
+        refused("on disk", self.out / "new", r1 / "sub", r1 / "a/b")
+        self.git("sparse-checkout", "set", "--cone", "layout/postroute", "netlist", "manifests")
+        self.assertFalse(r1.exists())
+        refused("in Git only", self.out / "new", r1 / "sub")
+        self.git("sparse-checkout", "disable")
+        # .gitignore hides everything below layout/out even when it holds no run.
+        self.git("rm", "-r", "-q", "--", "layout/out")
+        self.commit("drop the historical run")
+        refused("empty layout/out", self.out / "new")
+
     def test_collection_that_loses_the_race_leaves_the_winner_as_it_was(self):
         sizes = {"small": LIMIT, "large": LIMIT + 1}
         for loser, winner in (("small", "large"), ("large", "small"), ("small", "small"), ("large", "large")):

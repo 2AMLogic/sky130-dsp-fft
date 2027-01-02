@@ -199,7 +199,8 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
   stream will be stored.
 - **Revisions are append-only.** Each gets its own directory and its own
   manifest. A directory that holds a run is refused, whatever it holds, so
-  neither `out/` nor an earlier revision is written again. A name that `HEAD`
+  neither `out/` nor an earlier revision is written again. So is any directory
+  below `out/` or below one that holds a run. A name that `HEAD`
   or the index holds is refused too when the directory is not on disk, as in
   a sparse checkout. The name is checked before a job is submitted or attached
   and again just before the rename, so a commit that takes it during the

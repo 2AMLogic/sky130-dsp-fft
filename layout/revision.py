@@ -147,10 +147,11 @@ def stream_entry(manifest, manifest_path, name):
 # --- collection --------------------------------------------------------------
 
 def require_available(root, out):
-    """Refuse an OUT that holds a run: on disk, in the index or in HEAD.
+    """Refuse an OUT that holds a run, or is inside one: on disk, in the index or in HEAD.
 
     A sparse checkout leaves committed revisions off the disk, so an absent
-    directory does not say that its name is free.
+    directory does not say that its name is free. Below layout/out nothing is
+    free, run or no run: .gitignore hides all but that directory's own files.
     """
     held = None
     if out.exists() and not (out.is_dir() and not any(out.iterdir())):
@@ -160,6 +161,13 @@ def require_available(root, out):
         if git(root, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--",
                out.relative_to(root).as_posix()):
             held = "already holds a run in Git, though not on disk"
+        else:
+            # Every collected run has a response, whichever form its stream took.
+            responses = [p / "pnr_response.json" for p in out.parents if p.is_relative_to(root)]
+            if (root / "layout/out").resolve() in out.parents or any(p.exists() for p in responses) or git(
+                    root, "--literal-pathspecs", "ls-files", "--with-tree=HEAD", "--",
+                    *(p.relative_to(root).as_posix() for p in responses)):
+                held = "is inside the directory of another run"
     if held:
         die(f"{out} {held}, which is kept; collect a new revision into its own directory with FFT256_PNR_OUT")
 

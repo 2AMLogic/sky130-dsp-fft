@@ -112,8 +112,8 @@ class TrialDestinations(unittest.TestCase):
                     else:
                         latest.unlink()
                     moved.symlink_to(revision, target_is_directory=True)
-                    return {"pin": {"variant": "", "revision": ""}, "lefs": [], "rules": run / f"{trial.TOP}.def",
-                            "spef": run / f"{trial.TOP}.def", "corners": {},
+                    return {"tools": {}, "pdk": {}, "rc": {}, "spef": {}, "constraints": {},
+                            "corners": {},
                             "coverage": {"annotated": 1, "eligible": 1, "unannotated": 0,
                                          "opensta_partially_unannotated_drivers": 0,
                                          "opensta_unannotated_drivers_by_category": {
