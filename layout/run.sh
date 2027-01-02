@@ -64,6 +64,8 @@ usage() {
 # klt installs artifacts in the stage on every attach. Lock its directory
 # before opening response.json and keep the descriptor until the shell exits,
 # including while collect reads, measures and copies the installed files.
+# revision.py takes the same lock when called on its own; here it is handed this
+# descriptor.
 lock_stage() {
     exec {stage_lock}<"$STAGE"
     flock -n "$stage_lock" || {
@@ -79,7 +81,7 @@ check_out() {
 
 collect() {
     # Fills $OUT in one rename, after any upload has succeeded.
-    python3 "$ROOT/layout/revision.py" collect "$STAGE" "$OUT" --mode "$COLLECT_MODE" --kind "$KIND"
+    python3 "$ROOT/layout/revision.py" collect "$STAGE" "$OUT" --lock-fd "$stage_lock" --mode "$COLLECT_MODE" --kind "$KIND"
 }
 
 case "$MODE" in
@@ -123,7 +125,7 @@ if [[ "$MODE" == --attach ]]; then
     # klt merges what it receives into this directory. Move an earlier attach's
     # files out first, or one that this attach does not deliver would pass for
     # new. Only the latest set is kept.
-    python3 "$ROOT/layout/revision.py" set-aside "$STAGE"
+    python3 "$ROOT/layout/revision.py" set-aside "$STAGE" --lock-fd "$stage_lock"
     klt place-and-route pnr_request.json --backend batch \
         --attach .klt/place-and-route/par-submit.json \
         --format json >"$STAGE/response.json"
@@ -136,6 +138,8 @@ fi
 # inside it: stage the request and a copy of the netlist in a scratch dir.
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/fft256-pnr-stage.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
+# Before anything is in it: no one else may collect a stage that is being filled.
+lock_stage
 cp "$NETLIST" "$STAGE/netlist.v"
 python3 - "$ROOT/layout/pnr_request.json" "$STAGE/pnr_request.json" <<'PY'
 import json, sys
@@ -146,9 +150,8 @@ PY
 
 cd "$STAGE"
 if [[ "$MODE" == --submit-only ]]; then
-    # Keep the stage private until its local instructions are saved. Write
+    # The stage stays locked until its local instructions are saved. Write
     # them after klt uploads the request directory.
-    lock_stage
     klt place-and-route pnr_request.json --backend batch \
         --submit-only "${CAPACITY_ARGS[@]}" --format json >"$STAGE/submit.json"
     # TMPDIR can be inside a checkout. Nothing in a stage is for Git.

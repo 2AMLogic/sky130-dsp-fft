@@ -108,7 +108,7 @@ layout/verify.sh --attach "$STAGE"   # use the stage printed by verify.sh
 Both need `klt` on `PATH` and the sky130A PDK at the revision pinned in
 [`verification/toolchain.json`](../verification/toolchain.json) for local
 batch preflight. OpenROAD runs on the batch runner.
-Both scripts use `flock` for `--submit-only` and `--attach`.
+Both scripts use `flock`.
 `verify.sh` also needs `klt` 0.10.0 or newer for `klt stats --geometry-digest`.
 Neither target runs in CI. A run refuses to write into a directory that
 holds a run, on disk or in Git, and `out/` holds the committed one: a new
@@ -118,9 +118,10 @@ or overwritten. The detailed route can outlast a builder session. Poll the
 job id printed by `--submit-only` with
 `klt place-and-route <request> --job-status <job id>`. Keep the whole stage
 directory for collection in a later session. Each attach reinstalls the
-artifacts there, so the script locks the stage through collection. A second
-attach to a busy stage exits before writing anything. Retry it after the
-first finishes. `klt` merges what it receives into the files already there, so
+artifacts there, so the script locks the stage through collection, and
+`revision.py collect` and `set-aside` take the same lock when called directly. A
+second attach or collection of a busy stage exits before writing anything.
+Retry it after the first finishes. `klt` merges what it receives into the files already there, so
 each attach first moves those to the stage's `.klt/previous/`, which holds the
 latest set only. A file the job did not deliver is then missing, and the
 collection fails. No collection may write inside a `.klt` directory. A stage
@@ -182,7 +183,7 @@ trials may not write to. `run.sh` looks at the size of the stream as produced:
 | `artifacts.manifest.json` | a new `klt artifact` manifest for this revision with one entry: `name`, the path the stream would have had in the repo (`layout/revisions/<name>/fft256_stream.gds`), its raw `sha256`, `size`, `uri` and `media_type` |
 | `summary.json` | the design revision (commit, and the path and SHA-256 of the netlist and the request), the tool and PDK pins read from the P&R response, the command, and the checks that gated publication |
 | `fft256_stream.asbuilt.v`, `pnr_response.json` | as before |
-| `fft256_stream.gds`, `.gitignore` | a local copy of the stream for the checks that run next, and the rule that keeps it out of Git |
+| `fft256_stream.gds`, `.gitignore` | a local copy of the stream for the checks that run next, and the rule that keeps it out of Git. Neither file is committed: the rule ignores itself, so it stays beside the stream when another commit is checked out. The root `.gitignore` names the stream too |
 
 ```sh
 FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --submit-only
@@ -219,7 +220,7 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
   no store and are refused under `out/` and `revisions/` of any checkout.
   Collecting a route outside the checkout takes `FFT256_PNR_SCRATCH=1`.
   When the stream or the as-built netlist is over the limit as produced, a
-  `.gitignore` in the destination keeps that file out of `git add`.
+  `.gitignore` in the destination keeps that file, and itself, out of `git add`.
   A scratch submission saves its destination in `scratch-output`. Even
   `run.sh --attach` in a fresh shell keeps that stage in scratch mode.
   `postroute/trial.py` refuses a work directory or evidence file there too. It
@@ -268,7 +269,8 @@ digits. A missing or null digest fails verification.
 
 A stored selection is refused unless the block manifest's pin, the
 attestation's hash, the one manifest entry named by the attested path and the
-summary beside the manifest all agree, and the summary's netlist is the input
+summary beside the manifest all agree (a second entry of that name is refused,
+whatever it says), and the summary's netlist is the input
 the P&R response beside it names.
 
 For either kind, verification is refused before any job is submitted or
@@ -372,8 +374,8 @@ same request whose stream and as-built netlist are shown identical to the
 committed ones.
 
 ```sh
-export FFT256_PNR_OUT="$(mktemp -d)/run"    # both commands: layout/out stays as committed
-layout/run.sh --submit-only                 # prints $STAGE
+# A scratch run, outside the checkout. The stage remembers both settings.
+FFT256_PNR_SCRATCH=1 FFT256_PNR_OUT="$(mktemp -d)/run" layout/run.sh --submit-only   # prints $STAGE
 layout/run.sh --attach "$STAGE"
 layout/postroute/postroute.py "$STAGE" "$WORK"      # SPEF, three STA runs, three SDFs
 layout/postroute/smoke.py "$WORK" --corner tt_025C_1v80 --cycles 16

@@ -10,6 +10,7 @@ and no test reaches the fleet's broker.
 import gzip
 import hashlib
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -70,8 +71,9 @@ class StoredLayoutCases:
                      "artifact_manifest": f"{rel}/artifacts.manifest.json"},
                     f"{rel}/{TOP}.gds", f"sha256:{self.entry(out)['sha256']}")
         self.commit("select the stored revision")
-        # A clean checkout has no copy of a stream the store holds.
+        # A clean checkout has no copy of a stream the store holds, nor its rule.
         (out / f"{TOP}.gds").unlink()
+        (out / ".gitignore").unlink()
         return out
 
     # --- collection ---------------------------------------------------------
@@ -111,7 +113,7 @@ class StoredLayoutCases:
                     self.git("add", "--", "layout")
                     self.assertEqual(sorted(self.git("ls-files", "--", rel).splitlines()),
                                      sorted(f"{rel}/{name}" for name in (
-                                         ".gitignore", "artifacts.manifest.json", f"{TOP}.asbuilt.v",
+                                         "artifacts.manifest.json", f"{TOP}.asbuilt.v",
                                          "pnr_response.json", "summary.json")))
 
                     summary = json.loads((out / "summary.json").read_text())
@@ -270,6 +272,96 @@ class StoredLayoutCases:
         self.assertEqual((stage / "response.json").read_bytes(), (out / "pnr_response.json").read_bytes())
         self.assertEqual(self.entry(out)["sha256"], hashlib.sha256(data).hexdigest())
         self.assertFalse((out / f"{TOP}.gds.gz").exists())
+
+    def test_collector_called_directly_and_an_attach_exclude_each_other(self):
+        data = bytes(LIMIT + 1)
+        out = self.layout / "revisions/r1"
+        options = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(data))
+        stage = self.submit(**options)
+        self.break_uploads()
+        self.assertEqual(self.invoke("run.sh", "--attach", stage, **options).returncode, 1)
+        self.mend_uploads()
+        self.calls.unlink()
+        log = self.root / "refused.log"
+        collector = f"'{self.layout}/revision.py'"
+
+        def files():
+            return {p.relative_to(stage).as_posix(): p.read_bytes() for p in stage.rglob("*") if p.is_file()}
+
+        def refused(command):
+            """A hook that runs COMMAND and fails its caller unless it was refused."""
+            return f"timeout 10 {command} >>'{log}' 2>&1\ntest $? -eq 1 || exit 1"
+
+        before = files()
+        # The collector holds the stage: an attach may not reinstall the stream
+        # between the check of the response and the read of the stream, or later.
+        for hook in ("STUB_BEFORE_BUILD", "STUB_DURING_BUILD", "STUB_BEFORE_PUBLISH"):
+            with self.subTest("attach during a direct call", hook=hook):
+                log.write_text("")
+                result = self.invoke("revision.py", "collect", stage, out, **options,
+                                     **{hook: refused(f"'{self.layout}/run.sh' --attach '{stage}'")})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("cannot lock", log.read_text())
+                self.assertEqual(files(), before)
+                self.assertNotIn("--attach", self.calls.read_text())
+                self.assertEqual(self.entry(out)["sha256"], hashlib.sha256(data).hexdigest())
+                shutil.rmtree(out)
+        # run.sh holds it: neither direct call may read or move its files.
+        for mode, args in (("attach", ("--attach", stage)), ("direct", ())):
+            with self.subTest("direct calls during run.sh", mode=mode):
+                log.write_text("")
+                other = self.layout / "revisions/r2"
+                # The collector runs in the stage.
+                result = self.invoke("run.sh", *args, **options, STUB_DURING_BUILD="\n".join((
+                    refused(f"{collector} collect . '{other}' --kind revision"),
+                    refused(f"{collector} set-aside ."))))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(log.read_text().count("cannot lock"), 2)
+                self.assertFalse(other.exists())
+                self.assertEqual(self.entry(out)["sha256"], hashlib.sha256(data).hexdigest())
+                shutil.rmtree(out)
+        # A descriptor of something else is not the stage's lock.
+        fd = os.open(self.root, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        result = subprocess.run([self.layout / "revision.py", "set-aside", stage, "--lock-fd", str(fd)],
+                                pass_fds=(fd,), capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertTrue((stage / ".klt/place-and-route" / f"{TOP}.gds").is_file())
+
+    def test_local_copies_stay_out_of_git_when_another_commit_is_checked_out(self):
+        before = self.git("rev-parse", "HEAD")  # has no ignore rules at all
+        shutil.copyfile(ROOT / ".gitignore", self.root / ".gitignore")
+        self.git("add", "--", ".gitignore")
+        self.commit("the ignore rules of this repository")
+        rules = self.git("rev-parse", "HEAD")
+        data = bytes(LIMIT + 1)
+        copies = []
+        for name in ("r1", "group/r2"):
+            result, out = self.collect(name, data)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            copies.append(out / f"{TOP}.gds")
+        scratch = self.layout / "check/run"
+        options = dict(FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=scratch, STUB_STREAM=self.stream(data))
+        self.assertEqual(self.invoke("run.sh", **options).returncode, 0)
+        copies.append(scratch / f"{TOP}.gds.gz")
+        small, at_limit = self.collect("small", bytes(LIMIT))
+        self.assertEqual(small.returncode, 0, small.stderr)
+        self.commit("the collected runs")
+        held = self.git("ls-files", "--", "layout").splitlines()
+        rel = at_limit.relative_to(self.root).as_posix()
+        self.assertIn(f"{rel}/{TOP}.gds.gz", held)
+        for target in (rules, before):
+            with self.subTest(target="rules" if target == rules else "before the rules"):
+                self.git("checkout", "-q", "--detach", target)
+                self.git("add", "--", "layout")
+                self.assertTrue(all(copy.is_file() for copy in copies))
+                self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+                self.git("checkout", "-q", "main")
+        # A copy fetched into a fresh checkout has no rule beside it.
+        for copy in copies[:2]:
+            (copy.parent / ".gitignore").unlink()
+        self.git("add", "--", "layout")
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
 
     def test_committed_revision_absent_from_disk_keeps_its_name(self):
         out = self.publish_and_select(bytes(LIMIT + 1))
@@ -491,7 +583,7 @@ class StoredLayoutCases:
                 rel = out.relative_to(self.root).as_posix()
                 self.assertEqual(sorted(self.git("ls-files", "--", rel).splitlines()),
                                  sorted(f"{rel}/{name}" for name in (
-                                     ".gitignore", "artifacts.manifest.json", f"{TOP}.asbuilt.v",
+                                     "artifacts.manifest.json", f"{TOP}.asbuilt.v",
                                      "pnr_response.json", "summary.json")))
                 shutil.rmtree(scratch)
         # A collection beside the stage's own files outlives later attaches, and
@@ -725,6 +817,7 @@ class StoredLayoutCases:
         out = self.publish_and_select(data)
         # The ignored copy the collector leaves is at the attested path, with the attested bytes.
         (out / f"{TOP}.gds").write_bytes(data)
+        (out / ".gitignore").write_text(f"/.gitignore\n/{TOP}.gds\n")
         rerun = dict(STUB_STREAM=self.stream(data[:-1] + bytes([data[-1] ^ 1])), STUB_GEOMETRY=SAME_GEOMETRY)
         for mode in ("direct", "attach"):
             self.assertEqual(self.verify(mode, **rerun).returncode, 1)
@@ -838,6 +931,14 @@ class StoredLayoutCases:
                 refused("is not as HEAD holds it")
                 self.commit("damage")
                 refused(message)
+                self.git("reset", "-q", "--hard", "HEAD~1")
+        # A second row with the same digest and another size, in either order.
+        for order in (1, -1):
+            with self.subTest("same digest, another size", order=order):
+                edit(out / "artifacts.manifest.json", lambda d: d.update(
+                    entries=[d["entries"][0], dict(d["entries"][0], size=LIMIT + 11)][::order]))
+                self.commit("damage")
+                refused("more than once")
                 self.git("reset", "-q", "--hard", "HEAD~1")
         with self.subTest("the input netlist is the committed summary's"):
             self.committed.write_text("another netlist\n")

@@ -24,10 +24,12 @@ the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
 All need `git`. A `collect` that stores a stream needs `klt` and a broker
 (KLT_ARTIFACT_BROKER), and a `compare` with a stream tracked in Git needs `klt
 stats`; the rest read the checkout alone. Only that `collect` contacts a store.
+`set-aside` and `collect` hold the stage's lock, the one layout/run.sh takes.
 Standard library only.
 """
 
 import argparse
+import fcntl
 import gzip
 import hashlib
 import json
@@ -134,12 +136,13 @@ def record(root, commit, rel, what):
 
 
 def stream_entry(manifest, manifest_path, name):
-    """The one MANIFEST entry named NAME. Repeated entries of one digest count once."""
+    """The one MANIFEST entry named NAME. A second is refused even if it agrees in
+    part: which of them counts would depend on their order."""
     entries = manifest.get("entries") if isinstance(manifest, dict) else None
     if not isinstance(entries, list):
         die(f"{manifest_path} has no entries")
     found = [e for e in entries if isinstance(e, dict) and e.get("name") == name]
-    if len({e.get("sha256") for e in found}) != 1:
+    if len(found) != 1:
         die(f"{manifest_path} names {name} {'more than once' if found else 'nowhere'}")
     entry = found[0]
     digest, size, uri = entry.get("sha256"), entry.get("size"), entry.get("uri")
@@ -225,6 +228,23 @@ def settled_kind(stage, asked):
     return saved or asked
 
 
+def lock_stage(stage, fd):
+    """Hold STAGE's lock until this process exits, or refuse a stage in use.
+
+    Every attach rewrites the files a collection reads. FD is the descriptor on
+    which layout/run.sh already holds the lock: locking it again succeeds, and
+    takes the lock if the caller did not have it.
+    """
+    try:
+        if fd is None:
+            fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
+        elif not os.path.samestat(os.fstat(fd), os.stat(stage)):
+            die(f"descriptor {fd} is not {stage}", 2)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        die(f"cannot lock {stage}: {e.strerror}; retry when the other submission, attachment or collection finishes")
+
+
 def set_aside(stage):
     """Leave only the submission in STAGE's run directory; the rest goes to PREVIOUS.
 
@@ -277,6 +297,9 @@ def collect(root, stage, out, mode, asked):
     compared, not committed. One whose files are over the limit leaves a
     .gitignore for them, since OUT may be in this checkout or another.
 
+    The caller holds the stage's lock. The stream is measured, and then stored or
+    compressed, from one private copy.
+
     The stage's input, request and response are read once, and the commit is
     named once, so the checks and the summary describe one route.
     """
@@ -305,20 +328,23 @@ def collect(root, stage, out, mode, asked):
     try:
         shutil.copyfile(asbuilt, tmp / f"{TOP}.asbuilt.v")
         (tmp / "pnr_response.json").write_bytes(response_blob)
-        oversized = raw.stat().st_size > GIT_LIMIT_BYTES
+        stream = tmp / f"{TOP}.gds"
+        shutil.copyfile(raw, stream)
+        oversized = stream.stat().st_size > GIT_LIMIT_BYTES
         if revision and oversized:
-            summary = store(root, design, raw, tmp, out.relative_to(root), mode, response, checks)
+            summary = store(root, design, stream, tmp, out.relative_to(root), mode, response, checks)
         else:
             # gzip without a name or timestamp in the header, so the container
             # is as reproducible as the stream; KLayout and klt read it directly.
-            with open(raw, "rb") as src, open(tmp / f"{TOP}.gds.gz", "wb") as dst:
+            with open(stream, "rb") as src, open(tmp / f"{TOP}.gds.gz", "wb") as dst:
                 subprocess.run(["gzip", "-n"], stdin=src, stdout=dst, check=True)
+            stream.unlink()
             if not revision:
                 ignored = [f"{TOP}.gds.gz"] if oversized else []
                 if (tmp / f"{TOP}.asbuilt.v").stat().st_size > GIT_LIMIT_BYTES:
                     ignored.append(f"{TOP}.asbuilt.v")
                 if ignored:
-                    (tmp / ".gitignore").write_text("".join(f"/{name}\n" for name in ignored))
+                    ignore(tmp, *ignored)
         # mkdtemp keeps its directory private; a checkout does not.
         umask = os.umask(0)
         os.umask(umask)
@@ -346,6 +372,15 @@ def collect(root, stage, out, mode, asked):
     return summary
 
 
+def ignore(directory, *names):
+    """Keep NAMES in DIRECTORY out of Git, whatever commit is checked out later.
+
+    The rule covers its own file too. Once committed, it would go with the first
+    switch to a commit without it and leave the files it covered to `git add`.
+    """
+    (directory / ".gitignore").write_text("".join(f"/{name}\n" for name in (".gitignore", *names)))
+
+
 def check_design(checks, root, netlist, netlist_sha, request):
     """The design revision: the commit whose netlist and request were routed.
 
@@ -366,8 +401,8 @@ def check_design(checks, root, netlist, netlist_sha, request):
     }
 
 
-def store(root, design, raw, tmp, rel_out, mode, response, checks):
-    """Upload the stream RAW and write its manifest, summary and local copy into TMP."""
+def store(root, design, stream, tmp, rel_out, mode, response, checks):
+    """Upload STREAM, a file in TMP, and write its manifest and summary beside it."""
     provenance = response["provenance"]
     pdk = provenance.get("pdk") or {}
     deck = provenance.get("deck") or {}
@@ -376,8 +411,6 @@ def store(root, design, raw, tmp, rel_out, mode, response, checks):
             engine_version=response.get("engine_version"), klt_version=provenance.get("klt_version"),
             pdk=pdk.get("name"), pdk_version=pdk.get("version"))
 
-    stream = tmp / f"{TOP}.gds"
-    shutil.copyfile(raw, stream)
     digest, size = sha256(stream)
     name = (rel_out / stream.name).as_posix()
     # Run from the checkout so --repo defaults to its origin, as for any put.
@@ -396,7 +429,7 @@ def store(root, design, raw, tmp, rel_out, mode, response, checks):
             sha256=entry["sha256"], size=entry["size"], uri=entry["uri"], test_store=test_store)
 
     # The stream stays beside its manifest for the checks that read it, untracked.
-    (tmp / ".gitignore").write_text(f"/{stream.name}\n")
+    ignore(tmp, stream.name)
     remote = (response.get("environment") or {}).get("remote") or {}
     summary = {
         "schema": SUMMARY_SCHEMA,
@@ -610,10 +643,11 @@ def main():
     p.add_argument("out", type=Path)
     p = sub.add_parser("kind")
     p.add_argument("stage", type=Path)
-    p = sub.add_parser("set-aside")
-    p.add_argument("stage", type=Path)
-    p = sub.add_parser("collect")
-    p.add_argument("stage", type=Path)
+    locked = argparse.ArgumentParser(add_help=False)
+    locked.add_argument("stage", type=Path)
+    locked.add_argument("--lock-fd", type=int, help="inherited descriptor on which the caller locked the stage")
+    sub.add_parser("set-aside", parents=[locked])
+    p = sub.add_parser("collect", parents=[locked])
     p.add_argument("out", type=Path)
     p.add_argument("--mode", choices=("direct", "attach"), default="direct")
     p.add_argument("--kind", choices=KINDS, help="for a stage that does not say; one that does must agree")
@@ -630,9 +664,11 @@ def main():
     elif args.verb == "kind":
         print(saved_kind(args.stage) or "")
     elif args.verb == "set-aside":
+        lock_stage(args.stage, args.lock_fd)
         set_aside(args.stage)
     elif args.verb == "collect":
         out = args.out.resolve()
+        lock_stage(args.stage, args.lock_fd)
         summary = collect(ROOT, args.stage.resolve(), out, args.mode, args.kind)
         if summary:
             print(f"manifest: {summary['stream']['manifest']}")
