@@ -32,9 +32,9 @@ Environment: GEN_EXACT_ROWS=<file> (e.g. measurements/schedule-sweep.json)
 replaces the built-in list with every schedule row recorded in the file's
 first record (256-point, natural, pipeline 1) -- the issue #162 acceptance
 sweep; nothing in CI sets it.
-Environment: GEN_EXACT_PARAMS=<file> (issue #160) restricts the run to the
-single (256, natural) configuration and takes every parameter -- size,
-widths, output order, pipeline -- from that parameter file instead of
+Environment: GEN_EXACT_PARAMS=<file> (issue #160) restricts the run to a
+single configuration and takes every parameter -- size, widths, output
+order, pipeline -- from one snapshot of that parameter file instead of
 BASE/STAGE_WIDTHS: the decision-0006 candidate check, whose clean and
 perturbed runs are recorded in measurements/fft256-candidate.json, and the
 pipeline=2 check on rtl/params/fft256.pipeline2.params.
@@ -171,14 +171,32 @@ endmodule
 """
 
 
-def params_text(size, order, pipeline, widths=None, tw=None, over=None):
+class Config:
+    """Keep the exact bytes hashed by the model with their parsed settings."""
+
+    def __init__(self, raw, *, show_widths=False):
+        p = gen_params.parse_params(raw.decode("utf-8"))
+        self.raw = raw
+        self.params = p
+        self.label = (f"size={p['size']} order={p['output_order']} "
+                      f"pipeline={p['pipeline']}")
+        if p["complex_mult"] != "3mult":
+            self.label += f" {p['complex_mult']}"
+        if show_widths:
+            widths = ",".join(map(str, p["stage_widths"]))
+            self.label += f" widths={widths} tw={p['twiddle_width']}"
+
+
+def make_config(size, order, pipeline, widths=None, tw=None, over=None):
+    """Build a configuration for a built-in case or schedule row."""
     d = dict(BASE)
     d.update(size=size, output_order=order, pipeline=pipeline,
              stage_widths=widths if widths is not None else STAGE_WIDTHS[size])
     if tw is not None:
         d["twiddle_width"] = tw
     d.update(over or {})
-    return "".join("%s=%s\n" % kv for kv in d.items())
+    text = "".join("%s=%s\n" % kv for kv in d.items())
+    return Config(text.encode("utf-8"), show_widths=widths is not None)
 
 
 def run(cmd, cwd):
@@ -222,27 +240,6 @@ def run_bench(d, label, ncap, perturb=None, keep_unknown=False):
     return vals
 
 
-def config_text(size, order, pipeline, widths, tw, over):
-    """The parameter text of one configuration: the GEN_EXACT_PARAMS file's
-    when it is set, else built from the arguments."""
-    if PARAMS_FILE is not None:
-        return Path(PARAMS_FILE).read_text()
-    return params_text(size, order, pipeline, widths, tw, over)
-
-
-def label_of(text, widths, tw, data):
-    """A configuration's name in the output, read from its parameter text."""
-    p = gen_params.parse_params(text)
-    label = f"size={p['size']} order={p['output_order']} pipeline={p['pipeline']}"
-    if p["complex_mult"] != "3mult":
-        label += f" {p['complex_mult']}"
-    if widths is not None:
-        label += f" widths={widths} tw={tw}"
-    if data is not None:
-        label += " directed"
-    return label
-
-
 def early_decode_mutant(top):
     """The top with stage 5's next-count decode off by one (one count further
     ahead). Exits, without MISMATCH_TEXT, if there is no such decode."""
@@ -253,32 +250,31 @@ def early_decode_mutant(top):
     return top
 
 
-def simulate(text, label, size, data, perturb):
-    """Generate the RTL for one parameter text, simulate it in Icarus.
+def simulate(config, label, data, perturb):
+    """Generate the RTL for one configuration and simulate it in Icarus.
 
     Returns (model, captured) where captured is the DUT output stream as
     [(out_re, out_im), ...] in stream order. Exits non-zero on a compile or
     simulation failure or on a short capture, so a broken run never counts
     as a passing or "caught" one.
     """
-    n = size
+    p = config.params
+    n = p["size"]
     # A stream longer than the default stimulus (a record run) is graded whole.
     ncap = len(data) if len(data) > NFRAMES_FED * n else NFRAMES_GRADED * n
-    widths = gen_params.parse_params(text)
     with tempfile.TemporaryDirectory() as d:
         pf = Path(d) / "p.params"
-        pf.write_text(text)
+        pf.write_bytes(config.raw)
         model = fixedpoint_model.FixedPointFFT.from_file(pf)
-        for name, body in generate(dict(gen_params.parse_params(text),
-                                        _sha256=model.p.sha256)).items():
+        for name, body in generate(dict(p, _sha256=model.p.sha256)).items():
             if MUTANT and name == f"fft{n}.v":
                 body = early_decode_mutant(body)
             (Path(d) / name).write_text(body)
         (Path(d) / "in.txt").write_text(
             "".join("%d %d\n" % (int(z.real), int(z.imag)) for z in data))
         (Path(d) / "tb.v").write_text(
-            TB % dict(size=size, nfeed=len(data), ncap=ncap,
-                      iw=widths["input_width"], ow=widths["output_width"],
+            TB % dict(size=n, nfeed=len(data), ncap=ncap,
+                      iw=p["input_width"], ow=p["output_width"],
                       ndrain=NFRAMES_FED * n))
         vals = run_bench(d, label, ncap, perturb,
                          keep_unknown=MUTANT is not None)
@@ -287,35 +283,34 @@ def simulate(text, label, size, data, perturb):
             wrong.write_text("".join(
                 f"output_width={MODEL_OUTPUT_WIDTH}\n"
                 if line.startswith("output_width=") else line + "\n"
-                for line in text.splitlines()))
+                for line in config.raw.decode("utf-8").splitlines()))
             model = fixedpoint_model.FixedPointFFT.from_file(wrong)
     return model, vals
 
 
-def run_config(size, order, pipeline, perturb, widths=None, tw=None,
-               data=None, over=None):
+def run_config(config, perturb, data=None):
     """One configuration: simulate and compare bit-exactly. True on mismatch.
 
-    `data` overrides the random stimulus (the directed frames); `widths` /
-    `tw` override BASE for equal-width schedules and `over` any other
-    parameter (complex_mult). The captured stream is
-    compared component for component against the model, so the delayed
+    `data` overrides the random stimulus with directed frames. The captured
+    stream is compared component for component against the model, so the delayed
     difference branch of every butterfly, the twiddled samples and the
     final stage pair are all graded directly.
     """
-    n = size
+    n = config.params["size"]
     ncap = NFRAMES_GRADED * n
-    text = config_text(size, order, pipeline, widths, tw, over)
-    directed = data is not None
-    if not directed:
+    if perturb is not None:
+        perturb %= ncap
+    label = config.label
+    if data is None:
         rng = random.Random(7)
         # Scaled with the input width: +-8000 at 16 bits.
-        iw = gen_params.parse_params(text)["input_width"]
+        iw = config.params["input_width"]
         amp = RANDOM_AMPLITUDE_16 * 2**iw // 2**16
         data = [complex(rng.randint(-amp, amp), rng.randint(-amp, amp))
                 for _ in range(NFRAMES_FED * n)]
-    label = label_of(text, widths, tw, data if directed else None)
-    model, vals = simulate(text, label, n, data, perturb)
+    else:
+        label += " directed"
+    model, vals = simulate(config, label, data, perturb)
     frames_re = np.array([int(z.real) for z in data[:ncap]],
                          dtype=np.int64).reshape(NFRAMES_GRADED, n)
     frames_im = np.array([int(z.imag) for z in data[:ncap]],
@@ -406,10 +401,8 @@ def run_directed(perturb):
     failed = False
     for pipeline in (1, 2, 3, 4):
         for widths, tw in DIRECTED:
-            failed |= run_config(n, "natural", pipeline,
-                                 None if perturb is None
-                                 else perturb % (NFRAMES_GRADED * n),
-                                 widths, tw, data=data)
+            config = make_config(n, "natural", pipeline, widths, tw)
+            failed |= run_config(config, perturb, data=data)
     return failed
 
 
@@ -474,8 +467,8 @@ def run_cmul_unit():
     with tempfile.TemporaryDirectory() as d:
         # half bit/stage emits the reduction-capable fft_cmul (a stage B
         # with a drop feeds every multiplier instance's shared module text)
-        text = params_text(256, "natural", 1, "17,17,18,18,19,19,20,20", 16)
-        files = generate(dict(gen_params.parse_params(text), _sha256="0" * 64))
+        config = make_config(256, "natural", 1, "17,17,18,18,19,19,20,20", 16)
+        files = generate(dict(config.params, _sha256="0" * 64))
         # fft_enreg.v: the multiplier's enable distribution (issue #374),
         # emitted because the parameter text has a stall port
         for name in ("fft_cmul.v", "fft_rnd.v", "fft_enreg.v"):
@@ -505,11 +498,10 @@ def run_rows(path, perturb):
     failed = False
     for row in rows:
         print(row["name"], flush=True)
-        failed |= run_config(256, "natural", 1,
-                             None if perturb is None
-                             else perturb % (NFRAMES_GRADED * 256),
+        config = make_config(256, "natural", 1,
                              ",".join(map(str, row["stage_widths"])),
                              row["twiddle_width"])
+        failed |= run_config(config, perturb)
     if not failed:
         print(f"generated RTL matches the bit-accurate model exactly on all "
               f"{len(rows)} recorded sweep rows of {path}")
@@ -521,20 +513,18 @@ def _git(*args):
                           capture_output=True, text=True).stdout.strip()
 
 
-def run_record(path):
+def run_record(path, pfile, config):
     """Stream every spec vector set through the GEN_EXACT_PARAMS configuration,
     compare each output sample, and append the result, pass or fail, to `path`.
     True on mismatch."""
-    pfile = Path(PARAMS_FILE).resolve()
-    p = fixedpoint_model.load_params(pfile)
     frames = vectors.FRAMES_PER_SET
     stim = np.concatenate([
-        vectors.generate_frames(name, n=p.size, width=p.input_width,
-                                frames=frames)
+        vectors.generate_frames(name, n=config.params["size"],
+                                width=config.params["input_width"], frames=frames)
         for name in vectors.VECTOR_SETS])
     data = stim.reshape(-1).tolist()
-    model, vals = simulate(pfile.read_text(), f"record {pfile.name}", p.size,
-                           data, None)
+    model, vals = simulate(config, f"record {pfile.name}", data, None)
+    p = model.p
     res = model.run(np.rint(stim.real).astype(np.int64),
                     np.rint(stim.imag).astype(np.int64))
     want_re, want_im = res.re.reshape(-1), res.im.reshape(-1)
@@ -607,25 +597,21 @@ def main():
         if RECORD or MODEL_OUTPUT_WIDTH:
             sys.exit("GEN_EXACT_RECORD and GEN_EXACT_MODEL_OUTPUT_WIDTH "
                      "need GEN_EXACT_PARAMS")
-        configs = CONFIGS
+        configs = [make_config(*spec) for spec in CONFIGS]
     else:
+        if RECORD and (perturb is not None or MODEL_OUTPUT_WIDTH is not None):
+            sys.exit("a negative control writes no record")
+        pfile = Path(PARAMS_FILE).resolve()
+        config = Config(pfile.read_bytes())
         if RECORD:
-            if perturb is not None or MODEL_OUTPUT_WIDTH is not None:
-                sys.exit("a negative control writes no record")
-            if run_record(RECORD):
+            if run_record(RECORD, pfile, config):
                 sys.exit(1)
             return
-        d = gen_params.parse_params(Path(PARAMS_FILE).read_text())
-        configs = ((d["size"], d["output_order"], d["pipeline"],
-                    None, None, {}),)
-    if PARAMS_FILE is not None:
+        configs = [config]
         print(f"candidate parameter file: {PARAMS_FILE}")
     failed = False
-    for size, order, pipeline, widths, tw, over in configs:
-        failed |= run_config(size, order, pipeline,
-                             None if perturb is None
-                             else perturb % (NFRAMES_GRADED * size),
-                             widths, tw, over=over)
+    for config in configs:
+        failed |= run_config(config, perturb)
     if PARAMS_FILE is None:
         failed |= run_directed(perturb)
         if perturb is None:
@@ -637,8 +623,7 @@ def main():
                  "at every configuration")
     print(f"generated RTL matches the bit-accurate model exactly at all "
           f"{len(configs)} configurations: "
-          + ", ".join(label_of(config_text(*c), c[3], c[4], None)
-                      for c in configs))
+          + ", ".join(config.label for config in configs))
 
 
 if __name__ == "__main__":
