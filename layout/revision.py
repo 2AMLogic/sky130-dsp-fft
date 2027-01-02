@@ -10,8 +10,10 @@ the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
     layout/revision.py selected                the stream item 2 of the block
                                                manifest selects and the netlist it
                                                was routed from, as JSON
+    layout/revision.py preflight [STAGE_DIR]   same, checking the input and any
+                                               submitted verification selection
     layout/revision.py compare SELECTION RUN   the rerun collected in RUN against
-                                               SELECTION, the JSON `selected`
+                                               SELECTION, the JSON `preflight`
                                                printed before the rerun
 
 All need `git`. A `collect` that stores a stream needs `klt` and a broker
@@ -46,8 +48,9 @@ MEDIA_TYPE = "application/x-gdsii"
 SUMMARY_SCHEMA = "fft256.layout_revision/1"
 
 
-def die(msg):
-    sys.exit(f"error: {msg}")
+def die(msg, code=1):
+    print(f"error: {msg}", file=sys.stderr)
+    sys.exit(code)
 
 
 def sha256(path, opener=open):
@@ -392,27 +395,55 @@ def selected(root):
     return info
 
 
+def require_same_selection(selection, now):
+    """Unrelated commits are fine. Every part of the selection must still agree."""
+    if not isinstance(selection, dict) or not {"path", "sha256"} <= selection.keys():
+        die("invalid verification selection; submit again with layout/verify.sh --submit-only")
+    changed = sorted(k for k in {*now, *selection} - {"commit"} if now.get(k) != selection.get(k))
+    if changed:
+        die(f"the record selected {selection['path']} (sha256:{selection['sha256']}) before the rerun and now "
+            f"selects {now['path']} (sha256:{now['sha256']}); changed: {', '.join(changed)}. Verify again")
+
+
+def preflight(root, stage):
+    """Check the checkout and, on attach, the job submitted for this selection."""
+    current = selected(root)
+    want = current["netlist_sha256"]
+    if not (root / NETLIST).is_file() or sha256(root / NETLIST)[0] != want:
+        die(f"the selected stream was routed from a netlist with SHA-256 {want}, which {root / NETLIST} is not", 2)
+    if stage is not None:
+        if not (stage / "netlist.v").is_file() or sha256(stage / "netlist.v")[0] != want:
+            die("verification requires a stage with the selected stream's input netlist", 2)
+        saved = load(stage / "verification.json", "selection from layout/verify.sh --submit-only at")
+        require_same_selection(saved, current)
+    # Use the checked commit, never a commit supplied by the stage.
+    return current
+
+
 def geometry_digest(stream):
     run = subprocess.run(["klt", "stats", "--geometry-digest", "--format", "json", str(stream)],
                          capture_output=True, text=True)
     if run.returncode:
         sys.stderr.write(run.stderr)
         die(f"klt stats exited {run.returncode} on {stream}")
-    return json.loads(run.stdout)["geometry_digest"]
+    try:
+        report = json.loads(run.stdout)
+    except ValueError as e:
+        die(f"cannot read klt stats report for {stream}: {e}")
+    digest = report.get("geometry_digest") if isinstance(report, dict) else None
+    if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        die(f"klt stats returned no valid geometry_digest for {stream}")
+    return digest
 
 
 def compare(root, selection, run):
     """Exit status of the regeneration check of the rerun collected in RUN.
 
-    SELECTION is what `selected` answered before the rerun. The job may have
+    SELECTION is what `preflight` answered before the rerun. The job may have
     taken hours, so the record must still select that stream, whatever else has
     been committed since. Every value compared comes from SELECTION.
     """
-    now = selected(root)
-    changed = sorted(k for k in {*now, *selection} - {"commit"} if now.get(k) != selection.get(k))
-    if changed:
-        die(f"the record selected {selection['path']} (sha256:{selection['sha256']}) before the rerun and now "
-            f"selects {now['path']} (sha256:{now['sha256']}); changed: {', '.join(changed)}. Verify again")
+    require_same_selection(selection, selected(root))
     check_route([], load(run / "pnr_response.json", "P&R response"), selection["netlist_sha256"],
                 otherwise="the rerun says nothing about the selected stream")
     # A scratch collection is gzip-compressed whatever the size of its stream.
@@ -457,6 +488,8 @@ def main():
     p.add_argument("--mode", choices=("direct", "attach"), default="direct")
     p.add_argument("--scratch", action="store_true", help="a trial or a rerun: never a revision, never stored")
     sub.add_parser("selected")
+    p = sub.add_parser("preflight")
+    p.add_argument("stage", type=Path, nargs="?")
     p = sub.add_parser("compare")
     p.add_argument("selection", type=json.loads)
     p.add_argument("run", type=Path)
@@ -478,6 +511,8 @@ def main():
         print(f"response: {out / 'pnr_response.json'}")
     elif args.verb == "selected":
         print(json.dumps(selected(ROOT), indent=2))
+    elif args.verb == "preflight":
+        print(json.dumps(preflight(ROOT, args.stage)))
     else:
         sys.exit(compare(ROOT, args.selection, args.run))
 

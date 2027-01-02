@@ -25,7 +25,8 @@
 #                                 the design is a new revision,
 #                                 layout/revisions/NAME
 #   FFT256_PNR_SCRATCH=1          scratch collection (verify.sh sets it):
-#                                 nothing is stored or published
+#                                 nothing is stored or published. Like a trial,
+#                                 the stage remembers this on --attach.
 #   FFT256_CAPACITY_WAIT_S=N      wait up to N seconds for fleet capacity at
 #                                 launch, overriding the request's
 #                                 batch.capacity_wait_s
@@ -55,6 +56,17 @@ fi
 usage() {
     echo "usage: $0 [--submit-only | --attach STAGE_DIR]" >&2
     exit 2
+}
+
+# klt installs artifacts in the stage on every attach. Lock its directory
+# before opening response.json and keep the descriptor until the shell exits,
+# including while collect reads, measures and copies the installed files.
+lock_stage() {
+    exec {stage_lock}<"$STAGE"
+    flock -n "$stage_lock" || {
+        echo "error: cannot lock $STAGE; retry when the other submission or attachment finishes" >&2
+        exit 1
+    }
 }
 
 check_out() {
@@ -90,9 +102,16 @@ case "$MODE" in
             echo "error: $STAGE/.klt/place-and-route/par-submit.json is missing; pass the stage directory --submit-only printed" >&2
             exit 2
         }
+        lock_stage
         if [[ -f "$STAGE/trial-output" ]]; then
             TRIAL=true
             OUT="${FFT256_PNR_OUT:-$(<"$STAGE/trial-output")}"
+        elif [[ -f "$STAGE/scratch-output" ]]; then
+            SCRATCH=true
+            OUT="${FFT256_PNR_OUT:-$(<"$STAGE/scratch-output")}"
+        elif [[ -f "$STAGE/verification.json" ]]; then
+            # A missing destination cannot turn a verification into a revision.
+            SCRATCH=true
         elif ! cmp -s "$STAGE/netlist.v" "$COMMITTED_NETLIST"; then
             # Stages predating trial-output still carry their submitted input.
             TRIAL=true
@@ -127,12 +146,20 @@ PY
 
 cd "$STAGE"
 if [[ "$MODE" == --submit-only ]]; then
+    # Keep the stage private until its local instructions are saved. Write
+    # them after klt uploads the request directory.
+    lock_stage
     klt place-and-route pnr_request.json --backend batch \
         --submit-only "${CAPACITY_ARGS[@]}" --format json >"$STAGE/submit.json"
-    trap - EXIT
     if [[ "$TRIAL" == true ]]; then
         printf '%s\n' "$OUT" > "$STAGE/trial-output"
+    elif [[ "$SCRATCH" == true ]]; then
+        printf '%s\n' "$OUT" > "$STAGE/scratch-output"
+        if [[ -n "${FFT256_PNR_SELECTION:-}" ]]; then
+            printf '%s\n' "$FFT256_PNR_SELECTION" > "$STAGE/verification.json"
+        fi
     fi
+    trap - EXIT
     python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("job:", d["job_id"])' "$STAGE/submit.json"
     echo "stage: $STAGE"
     exit 0

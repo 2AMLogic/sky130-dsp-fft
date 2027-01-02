@@ -100,22 +100,27 @@ runner's `verilog_path` named.
 layout/run.sh             # floorplan to route; submits one batch job and waits for it
 layout/run.sh --submit-only   # launch and exit; prints the job id and the stage directory
 layout/run.sh --attach "$STAGE"   # later: wait for that job and collect it
-layout/verify.sh          # once out/fft256_stream.gds is committed; same three forms
+layout/verify.sh          # regenerate the selected stream and compare it
+layout/verify.sh --submit-only
+layout/verify.sh --attach "$STAGE"   # use the stage printed by verify.sh
 ```
 
 Both need `klt` on `PATH` and the sky130A PDK at the revision pinned in
 [`verification/toolchain.json`](../verification/toolchain.json) for local
 batch preflight. OpenROAD runs on the batch runner.
+Both scripts use `flock` for `--submit-only` and `--attach`.
 `verify.sh` also needs `klt` 0.10.0 or newer for `klt stats --geometry-digest`.
 Neither target runs in CI. A run refuses to write into a directory that
 holds a run, on disk or in Git, and `out/` holds the committed one: a new
 route of the design is collected as a new revision,
 `FFT256_PNR_OUT=layout/revisions/<name>`, and earlier outputs are never moved
-or overwritten. The detailed route takes longer than a builder session may last, so the submit/attach pair is the usual form: a job
-id read from `--submit-only` can be polled with
-`klt place-and-route <request> --job-status <job id>` and collected from any
-later session that holds the stage directory's
-`.klt/place-and-route/par-submit.json`.
+or overwritten. The detailed route can outlast a builder session. Poll the
+job id printed by `--submit-only` with
+`klt place-and-route <request> --job-status <job id>`. Keep the whole stage
+directory for collection in a later session. Each attach reinstalls the
+artifacts there, so the script locks the stage through collection. A second
+attach to a busy stage exits before writing anything. Retry it after the
+first finishes.
 
 The committed run's toolchain, read from its response: klt 0.10.0 on the
 runner (`klayout-tools==0.10.0`, client `0.10.14.dev85+g51dc5dd792de`,
@@ -192,6 +197,8 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
   (`FFT256_PNR_NETLIST`), the rerun `verify.sh` makes (`FFT256_PNR_SCRATCH`)
   and any collection outside the checkout keep the gzip form whatever the
   size, contact no store and are refused under `out/` and `revisions/`.
+  A scratch submission saves its destination in `scratch-output`. Even
+  `run.sh --attach` in a fresh shell keeps that stage in scratch mode.
   `postroute/trial.py` refuses a work directory or evidence file there too.
 - **Store access.** Collecting a stream over the limit needs
   `KLT_ARTIFACT_BROKER`. Nothing else in this section does.
@@ -210,13 +217,17 @@ the stream path from that attestation's `provenance.input.path`, and treats
 the stream as stored when the item 2 entry carries `artifact_manifest`. The
 historical gzip in `out/` plays no part once another stream is selected.
 
-The selection is read once, from the commit at `HEAD`, before the job. It
-includes the SHA-256 of the netlist the stream was routed from, and the checks
-before the job and the comparison after it all use it. A record file that
-differs on disk from the committed one is refused, so commit a new selection
-before verifying it. If the record selects something else when the job has
-ended, the rerun is not compared and the check fails; other commits made in the
-meantime do not matter.
+Before submission, `verify.sh` reads the selection from `HEAD`, including
+the SHA-256 of the netlist the stream was routed from. It refuses record
+files that differ from that commit. With `--submit-only`, the script saves
+the selection in the stage's `verification.json`. Verification requires
+that file on `--attach`, so submit a new verification job for stages that
+predate it. The selection must still match before attaching and again before
+comparison. Unrelated commits are fine.
+
+Collection and comparison use the same resolved path for
+`$FFT256_PNR_VERIFY_DIR/run`. Redirecting a parent symlink during the run
+cannot substitute a previous result.
 
 | Selected stream | Comparison | Input netlist named by | Reads |
 |---|---|---|---|
@@ -227,7 +238,9 @@ A selection without `artifact_manifest` is accepted only when `HEAD` holds the
 attested stream and the file on disk, the block manifest's pin and the
 attestation's hash all name those committed bytes. The local copy a stored
 revision leaves is ignored by Git, so losing the store reference stops the
-verification and does not fall back to geometry.
+verification and does not fall back to geometry. Both `klt stats` reports
+must provide a `geometry_digest` of the form `sha256:` followed by 64 hex
+digits. A missing or null digest fails verification.
 
 A stored selection is refused unless the block manifest's pin, the
 attestation's hash, the one manifest entry named by the attested path and the

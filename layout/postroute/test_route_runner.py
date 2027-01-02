@@ -12,6 +12,8 @@ from pathlib import Path
 
 from postroute import ROOT, TOP
 
+SAME_GEOMETRY = "sha256:" + "a" * 64
+
 # `klt artifact put` as the stub `klt` answers it when no real one is named:
 # one object under $STUB_STORE_DIR/objects/<key> and a one-entry manifest.
 STUB_PUT = r"""
@@ -91,7 +93,11 @@ class RouteFixture(unittest.TestCase):
 set -eu
 echo "$*" >> "$CALLS"
 if [ "$1" = stats ]; then
-    digest=${STUB_GEOMETRY:-$(gzip -dc "$5" | sha256sum | cut -d' ' -f1)}
+    if [ -n "${STUB_STATS:-}" ]; then
+        echo "$STUB_STATS"
+        exit 0
+    fi
+    digest=${STUB_GEOMETRY:-sha256:$(gzip -dc "$5" | sha256sum | cut -d' ' -f1)}
     printf '{"geometry_digest":"%s"}\\n' "$digest"
     exit 0
 fi
@@ -219,6 +225,10 @@ esac
         with self.subTest("expected netlist put into the stage of another route"):
             stage = self.submit(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out")
             shutil.copyfile(self.committed, stage / "netlist.v")
+            # Even copying a matching selection into the trial stage cannot
+            # change the input the batch job actually routed.
+            verification = self.submit("verify.sh", **overrides)
+            shutil.copyfile(verification / "verification.json", stage / "verification.json")
             result = self.invoke("verify.sh", "--attach", stage, **overrides,
                                  FFT256_PNR_VERIFY_DIR=tempfile.mkdtemp(dir=self.root, prefix="regenerated."))
             self.assertEqual(result.returncode, 1, result.stderr)
@@ -283,12 +293,26 @@ class RouteRunner(RouteFixture):
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("--attach", self.calls.read_text())
 
+    def test_verify_needs_the_selection_saved_at_submission(self):
+        self.track(b"stream\n")
+        stage = self.submit("verify.sh")
+        saved = stage / "verification.json"
+        saved.unlink()
+        for contents in (None, "{", "null", "{}"):
+            with self.subTest(contents=contents):
+                if contents is not None:
+                    saved.write_text(contents)
+                result = self.invoke("verify.sh", "--attach", stage)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("verify.sh --submit-only", result.stderr)
+                self.assertNotIn("--attach", self.calls.read_text())
+
     def test_tracked_stream_is_compared_by_geometry_not_by_bytes(self):
         self.track(b"stream written at 12:00\n")
         rerun = self.stream(b"stream written at 12:01\n")
         for mode in ("direct", "attach"):
             with self.subTest(mode=mode):
-                same = self.verify(mode, STUB_STREAM=rerun, STUB_GEOMETRY="sha256:same")
+                same = self.verify(mode, STUB_STREAM=rerun, STUB_GEOMETRY=SAME_GEOMETRY)
                 self.assertEqual(same.returncode, 0, same.stderr)
                 self.assertIn("reproduced: the regenerated stream has the committed stream's geometry", same.stdout)
                 # The stub digests the bytes unless told otherwise: the geometry has drifted.
@@ -296,13 +320,26 @@ class RouteRunner(RouteFixture):
                 self.assertEqual(drifted.returncode, 1, drifted.stderr)
                 self.assertIn("does not reproduce the committed geometry", drifted.stderr)
 
+    def test_unusable_geometry_digests_do_not_count_as_equal(self):
+        self.track(b"reference\n")
+        # klt stats can succeed and return null for an unavailable digest.
+        invalid = (None, 1, "", "sha256:same", "a" * 64, "sha256:" + "g" * 64)
+        reports = [{}] + [{"geometry_digest": value} for value in invalid]
+        for report in reports:
+            with self.subTest(report=report):
+                result = self.verify("direct", STUB_STATS=json.dumps(report))
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("geometry_digest", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertNotIn("reproduced", result.stdout)
+
     def test_rerun_that_did_not_route_the_expected_netlist_does_not_count(self):
         # The regenerated stream equals the tracked one throughout.
         self.track(b"stream\n")
         self.assert_only_a_route_of_the_expected_netlist_counts()
 
     def test_reference_stream_must_be_the_one_git_holds(self):
-        rerun = dict(STUB_GEOMETRY="sha256:same")
+        rerun = dict(STUB_GEOMETRY=SAME_GEOMETRY)
         stream = self.track(b"stream\n")
         rel = stream.relative_to(self.root).as_posix()
 
@@ -335,7 +372,7 @@ class RouteRunner(RouteFixture):
     def test_tracked_stream_is_verified_only_from_the_netlist_it_was_routed_from(self):
         # Geometry is equal throughout: a comment in the netlist does not move a shape.
         self.track(b"stream\n")
-        same = dict(STUB_GEOMETRY="sha256:same")
+        same = dict(STUB_GEOMETRY=SAME_GEOMETRY)
         original = self.committed.read_bytes()
         good = self.submit("verify.sh", **same)
         changed = original + b"// a comment\n"

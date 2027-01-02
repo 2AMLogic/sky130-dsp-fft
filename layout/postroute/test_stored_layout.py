@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 
 from postroute import TOP
-from test_route_runner import RouteFixture
+from test_route_runner import SAME_GEOMETRY, RouteFixture
 
 LIMIT = 5_000_000  # bytes as produced; one more goes to the store
 
@@ -223,6 +223,23 @@ class StoredLayoutCases:
                 self.assertEqual("artifacts.manifest.json" in held, winner == "large")
                 self.assertFalse(list(out.parent.glob(".*.collecting.*")))
 
+    def test_concurrent_attach_cannot_reinstall_artifacts_in_a_busy_stage(self):
+        data = bytes(LIMIT + 1)
+        out = self.layout / "revisions/r1"
+        options = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(data))
+        stage = self.submit(**options)
+        # The first attach has finished klt and is still reading the shared
+        # stage. A second one must stop before even truncating response.json.
+        log = self.root / "second-attach.log"
+        result = self.invoke("run.sh", "--attach", stage, **options, STUB_DURING_BUILD=(
+            f"timeout 10 '{self.layout}/run.sh' --attach '{stage}' >'{log}' 2>&1\ntest $? -eq 1"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("cannot lock", log.read_text())
+        self.assertEqual(self.calls.read_text().count("--attach"), 1)
+        self.assertEqual((stage / "response.json").read_bytes(), (out / "pnr_response.json").read_bytes())
+        self.assertEqual(self.entry(out)["sha256"], hashlib.sha256(data).hexdigest())
+        self.assertFalse((out / f"{TOP}.gds.gz").exists())
+
     def test_committed_revision_absent_from_disk_keeps_its_name(self):
         out = self.publish_and_select(bytes(LIMIT + 1))
         rel = out.relative_to(self.root).as_posix()
@@ -308,6 +325,84 @@ class StoredLayoutCases:
 
     # --- regeneration -------------------------------------------------------
 
+    def test_scratch_submission_stays_scratch_in_a_fresh_shell(self):
+        stream = self.stream(bytes(LIMIT + 1))
+        for script in ("run.sh", "verify.sh"):
+            with self.subTest(script=script):
+                scratch = self.root / script
+                if script == "verify.sh":
+                    stage = self.submit(script, FFT256_PNR_VERIFY_DIR=scratch)
+                else:
+                    stage = self.submit(script, FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=scratch / "run")
+                self.calls.unlink()
+                out = self.layout / "revisions" / script
+                result = self.invoke("run.sh", "--attach", stage, FFT256_PNR_OUT=out, STUB_STREAM=stream)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("scratch", result.stderr)
+                self.assertFalse(out.exists())
+                self.assertFalse(self.calls.exists())
+                result = self.invoke("run.sh", "--attach", stage, STUB_STREAM=stream)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((scratch / "run" / f"{TOP}.gds.gz").is_file())
+                self.assertNotIn("artifact", self.calls.read_text())
+                if script == "verify.sh":
+                    (stage / "scratch-output").unlink()
+                    self.calls.unlink()
+                    result = self.invoke("run.sh", "--attach", stage, FFT256_PNR_OUT=out, STUB_STREAM=stream)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertFalse(self.calls.exists())
+
+    def test_selection_is_preserved_between_submission_and_attach(self):
+        historical = self.git("rev-parse", "HEAD")
+        data = bytes(LIMIT + 1)
+        changed = data[:-1] + b"x"
+        self.publish_and_select(data)
+        r1 = self.git("rev-parse", "HEAD")
+        stage = self.submit("verify.sh")
+        self.publish_and_select(changed, "r2")
+        self.calls.unlink()
+        # Same netlist. The rerun would pass against r2 by bytes and the
+        # historical gzip by geometry, but was submitted to verify r1.
+        for target in (self.git("rev-parse", "HEAD"), historical):
+            with self.subTest(target=target):
+                self.git("checkout", "-q", "--detach", target)
+                result = self.invoke("verify.sh", "--attach", stage, STUB_STREAM=self.stream(changed),
+                                     STUB_GEOMETRY=SAME_GEOMETRY, FFT256_PNR_VERIFY_DIR=self.root / target)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("before the rerun and now selects", result.stderr)
+                self.assertNotIn("reproduced", result.stdout)
+                self.assertFalse(self.calls.exists())
+        self.git("checkout", "-q", "--detach", r1)
+        (self.layout / "note").write_text("unrelated change")
+        self.commit("keep the selection")
+        result = self.invoke("verify.sh", "--attach", stage, STUB_STREAM=self.stream(data))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("reproduced", result.stdout)
+
+    def test_redirected_scratch_parent_does_not_substitute_an_old_run(self):
+        data = bytes(LIMIT + 1)
+        self.publish_and_select(data)
+        old = self.root / "old"
+        result = self.invoke("verify.sh", FFT256_PNR_VERIFY_DIR=old, STUB_STREAM=self.stream(data))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        latest = self.root / "latest"
+        changed = data[:-1] + b"x"
+        for mode in ("direct", "attach"):
+            with self.subTest(mode=mode):
+                fresh = self.root / mode
+                fresh.mkdir()
+                latest.symlink_to(fresh, target_is_directory=True)
+                args = () if mode == "direct" else ("--attach", self.submit("verify.sh"))
+                result = self.invoke("verify.sh", *args, STUB_STREAM=self.stream(changed),
+                                     FFT256_PNR_VERIFY_DIR=latest,
+                                     STUB_DURING_BUILD=f"ln -sfn '{old}' '{latest}'")
+                self.assertEqual(latest.resolve(), old)
+                latest.unlink()
+                self.assertEqual(gzip.decompress((fresh / "run" / f"{TOP}.gds.gz").read_bytes()), changed)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("not byte for byte", result.stderr)
+                self.assertNotIn("reproduced", result.stdout)
+
     def test_regenerated_stream_is_compared_with_the_selected_entry_offline(self):
         data = noise(LIMIT + 1)
         self.publish_and_select(data)
@@ -338,7 +433,7 @@ class StoredLayoutCases:
         before = self.tree()
         for mode in ("direct", "attach"):
             with self.subTest(mode=mode):
-                result = self.verify(mode, STUB_STREAM=self.stream(changed), STUB_GEOMETRY="sha256:same")
+                result = self.verify(mode, STUB_STREAM=self.stream(changed), STUB_GEOMETRY=SAME_GEOMETRY)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("not byte for byte the entry layout/revisions/r1/artifacts.manifest.json names",
                               result.stderr)
@@ -356,7 +451,7 @@ class StoredLayoutCases:
         out = self.publish_and_select(data)
         # The ignored copy the collector leaves is at the attested path, with the attested bytes.
         (out / f"{TOP}.gds").write_bytes(data)
-        rerun = dict(STUB_STREAM=self.stream(data[:-1] + bytes([data[-1] ^ 1])), STUB_GEOMETRY="sha256:same")
+        rerun = dict(STUB_STREAM=self.stream(data[:-1] + bytes([data[-1] ^ 1])), STUB_GEOMETRY=SAME_GEOMETRY)
         for mode in ("direct", "attach"):
             self.assertEqual(self.verify(mode, **rerun).returncode, 1)
         stage = self.submit("verify.sh", **rerun)
@@ -392,7 +487,7 @@ class StoredLayoutCases:
                 for stream in (data, other):
                     with self.subTest(before=before, after=after, mode=mode, changed=stream is other):
                         self.git("checkout", "-q", "--detach", before)
-                        result = self.verify(mode, STUB_STREAM=self.stream(stream), STUB_GEOMETRY="sha256:same",
+                        result = self.verify(mode, STUB_STREAM=self.stream(stream), STUB_GEOMETRY=SAME_GEOMETRY,
                                              STUB_BEFORE_PUBLISH=f"git -C '{self.root}' checkout -q {after}")
                         self.assertEqual(self.git("rev-parse", "HEAD"), after)
                         self.assertEqual(result.returncode, 1, result.stderr)
@@ -405,7 +500,7 @@ class StoredLayoutCases:
             self.commit("something else")
             after = self.git("rev-parse", "HEAD")
             self.git("checkout", "-q", "--detach", before)
-            result = self.verify("attach", STUB_STREAM=self.stream(stream), STUB_GEOMETRY="sha256:same",
+            result = self.verify("attach", STUB_STREAM=self.stream(stream), STUB_GEOMETRY=SAME_GEOMETRY,
                                  STUB_BEFORE_PUBLISH=f"git -C '{self.root}' checkout -q {after}")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(self.git("rev-parse", "HEAD"), after)
