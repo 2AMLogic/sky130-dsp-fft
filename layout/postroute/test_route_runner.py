@@ -42,18 +42,25 @@ print(json.dumps({"schema_version": 1, "status": "stored", "manifest": args.mani
 """
 
 
-# Loaded by every python3 the flow starts: runs $STUB_BEFORE_PUBLISH once, just
-# before the rename that publishes $FFT256_PNR_OUT.
+# Loaded by every python3 the flow starts. Each hook is a shell command run once:
+# $STUB_DURING_BUILD when the stream is about to be compressed or uploaded, and
+# $STUB_BEFORE_PUBLISH just before the rename that publishes $FFT256_PNR_OUT.
 SITE_HOOK = r"""
 import os, subprocess
-rename = os.rename
-def hooked(src, dst, **kwargs):
+rename, run = os.rename, subprocess.run
+def hook(name):
+    command = os.environ.pop(name, None)
+    if command:
+        run(["sh", "-c", command], check=True)
+def hooked_rename(src, dst, **kwargs):
     if os.fspath(dst) == os.path.realpath(os.environ.get("FFT256_PNR_OUT", "")):
-        hook = os.environ.pop("STUB_BEFORE_PUBLISH", None)
-        if hook:
-            subprocess.run(["sh", "-c", hook], check=True)
+        hook("STUB_BEFORE_PUBLISH")
     return rename(src, dst, **kwargs)
-os.rename = hooked
+def hooked_run(argv, *args, **kwargs):
+    if argv[0] == "gzip" or argv[:3] == ["klt", "artifact", "put"]:
+        hook("STUB_DURING_BUILD")
+    return run(argv, *args, **kwargs)
+os.rename, subprocess.run = hooked_rename, hooked_run
 """
 
 
@@ -141,9 +148,13 @@ esac
         self.git("commit", "-q", "-m", message)
 
     def track(self, data):
-        """Commit DATA as the gzip-compressed stream of layout/out and select it."""
+        """Commit DATA as the gzip-compressed stream of layout/out, routed from the
+        committed netlist, and select it."""
         stream = self.out / f"{TOP}.gds.gz"
         stream.write_bytes(gzip.compress(data))
+        netlist = hashlib.sha256(self.committed.read_bytes()).hexdigest()
+        (self.out / "pnr_response.json").write_text(
+            json.dumps({"provenance": {"input": {"content_hash": f"sha256:{netlist}"}}}))
         self.select({"file": "manifests/item2-attestation.json"}, f"layout/out/{TOP}.gds.gz",
                     f"sha256:{hashlib.sha256(stream.read_bytes()).hexdigest()}")
         self.commit("a route tracked in Git")
@@ -188,7 +199,6 @@ esac
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         return name
-
 
     def assert_only_a_route_of_the_expected_netlist_counts(self, **overrides):
         """Whatever its stream equals, verify.sh judges a rerun by its response first."""
@@ -312,17 +322,61 @@ class RouteRunner(RouteFixture):
                 stream.write_bytes(tracked)
         with self.subTest("pinned to other bytes"):
             self.select({"file": "manifests/item2-attestation.json"}, rel, "sha256:" + "0" * 64)
+            refused("is not as HEAD holds it")
+            self.commit("a wrong pin")
             refused("block manifest pin")
-            self.git("checkout", "-q", "--", "manifests")
+            self.git("reset", "-q", "--hard", "HEAD~1")
         with self.subTest("staged, never committed"):
             self.git("rm", "-q", "--cached", "--", rel)
             self.git("commit", "-q", "-m", "a revision without this stream")
             self.git("add", "--", rel)
             refused("is not committed in Git")
 
+    def test_tracked_stream_is_verified_only_from_the_netlist_it_was_routed_from(self):
+        # Geometry is equal throughout: a comment in the netlist does not move a shape.
+        self.track(b"stream\n")
+        same = dict(STUB_GEOMETRY="sha256:same")
+        original = self.committed.read_bytes()
+        good = self.submit("verify.sh", **same)
+        changed = original + b"// a comment\n"
+        self.trial.write_bytes(changed)
+        stage = self.submit(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out")
+        self.calls.unlink()
+
+        def refused(message, *runs):
+            for args in runs:
+                with self.subTest(message, args=args):
+                    result = self.invoke("verify.sh", *args, **same)
+                    self.assertIn(result.returncode, (1, 2), result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertNotIn("reproduced", result.stdout)
+            self.assertFalse(self.calls.exists())
+
+        everything = (("--submit-only",), (), ("--attach", stage), ("--attach", good))
+        self.committed.write_bytes(changed)
+        refused("was routed from a netlist with SHA-256", *everything)
+        self.commit("the design moves on")
+        refused("was routed from a netlist with SHA-256", *everything)
+        self.committed.write_bytes(original)
+        refused("requires a stage with the selected stream's input netlist", ("--attach", stage))
+
+        # What the stream was routed from is what Git holds beside it, or nothing.
+        response = self.out / "pnr_response.json"
+        digest = hashlib.sha256(changed).hexdigest()
+        response.write_text(json.dumps({"provenance": {"input": {"content_hash": f"sha256:{digest}"}}}))
+        refused("pnr_response.json is not as HEAD holds it", *everything)
+        for content in ({}, {"input": None}, {"input": {"content_hash": "sha256:"}}):
+            response.write_text(json.dumps({"provenance": content}))
+            self.commit("a response without an input")
+            refused("names no input netlist", *everything)
+        self.git("rm", "-q", "--", "layout/out/pnr_response.json")
+        self.git("commit", "-q", "-m", "no response")
+        refused("pnr_response.json is not committed", *everything)
+
     def test_verify_needs_a_selected_stream(self):
         (self.manifests / "sky130-dsp-fft.json").write_text('{"evidence": {}}')
         (self.out / f"{TOP}.gds.gz").write_bytes(gzip.compress(b"stream\n"))
+        self.commit("no item 2")
         result = self.invoke("verify.sh", "--submit-only")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no layout is selected", result.stderr)

@@ -184,11 +184,15 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
   manifest. A directory that holds a run is refused, whatever it holds, so
   neither `out/` nor an earlier revision is written again. A name that `HEAD`
   or the index holds is refused too when the directory is not on disk, as in
-  a sparse checkout.
+  a sparse checkout. The name is checked before a job is submitted or attached
+  and again just before the rename, so a commit that takes it during the
+  upload wins. The uploaded object then stays in the store with no manifest
+  naming it.
 - **Trials and scratch runs publish nothing.** A trial
   (`FFT256_PNR_NETLIST`), the rerun `verify.sh` makes (`FFT256_PNR_SCRATCH`)
   and any collection outside the checkout keep the gzip form whatever the
   size, contact no store and are refused under `out/` and `revisions/`.
+  `postroute/trial.py` refuses a work directory or evidence file there too.
 - **Store access.** Collecting a stream over the limit needs
   `KLT_ARTIFACT_BROKER`. Nothing else in this section does.
 - A summary whose `stream_stored` check says `test_store: true` was published
@@ -206,10 +210,18 @@ the stream path from that attestation's `provenance.input.path`, and treats
 the stream as stored when the item 2 entry carries `artifact_manifest`. The
 historical gzip in `out/` plays no part once another stream is selected.
 
-| Selected stream | Comparison | Reads |
-|---|---|---|
-| tracked in Git | geometry digests (`klt stats --geometry-digest`) must be equal; other bytes may differ | the tracked stream |
-| held in the store | the regenerated raw stream must have the SHA-256 and size of the selected manifest entry, so one changed byte fails even when the geometry is equal | the committed manifest and summary only; no store, no broker |
+The selection is read once, from the commit at `HEAD`, before the job. It
+includes the SHA-256 of the netlist the stream was routed from, and the checks
+before the job and the comparison after it all use it. A record file that
+differs on disk from the committed one is refused, so commit a new selection
+before verifying it. If the record selects something else when the job has
+ended, the rerun is not compared and the check fails; other commits made in the
+meantime do not matter.
+
+| Selected stream | Comparison | Input netlist named by | Reads |
+|---|---|---|---|
+| tracked in Git | geometry digests (`klt stats --geometry-digest`) must be equal; other bytes may differ | `pnr_response.json` beside the stream | the committed stream and response |
+| held in the store | the regenerated raw stream must have the SHA-256 and size of the selected manifest entry, so one changed byte fails even when the geometry is equal | `summary.json` beside the manifest | the committed manifest and summary only; no store, no broker |
 
 A selection without `artifact_manifest` is accepted only when `HEAD` holds the
 attested stream and the file on disk, the block manifest's pin and the
@@ -219,9 +231,12 @@ verification and does not fall back to geometry.
 
 A stored selection is refused unless the block manifest's pin, the
 attestation's hash, the one manifest entry named by the attested path and the
-summary beside the manifest all agree. Verification is also refused, before
-any job is submitted or attached, when the committed netlist or the stage's
-`netlist.v` does not hash to the netlist the summary records.
+summary beside the manifest all agree.
+
+For either kind, verification is refused before any job is submitted or
+attached when the checkout's netlist or the stage's `netlist.v` is not the
+netlist the selected stream was routed from. Equal geometry does not make up
+for another input: a comment added to the netlist moves no shape.
 
 The stage's `netlist.v` can change after submission, so it does not show what
 the job routed. Before either comparison the rerun's `pnr_response.json` must

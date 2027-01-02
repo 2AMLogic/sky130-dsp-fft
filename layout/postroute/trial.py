@@ -7,9 +7,9 @@ postroute.py, and list its worst paths (issue #349). See layout/trial/README.md.
 STAGE_DIR is the directory a `FFT256_PNR_NETLIST=... layout/run.sh` trial staged
 and `--attach` collected. Its input netlist and completed batch response must
 both match SHA. Its request must match layout/pnr_request.json apart from the
-netlist name. Nothing under layout/out or
-layout/postroute/evidence.json is written; postroute.py's identity checks against
-the committed route are unchanged.
+netlist name. Nothing under layout/out or layout/revisions is written, nor is
+layout/postroute/evidence.json; postroute.py's identity checks against the
+committed route are unchanged.
 """
 
 import argparse
@@ -92,11 +92,12 @@ def main():
     args = ap.parse_args()
     work = args.work.resolve()
     evidence = args.evidence
-    out = (ROOT / "layout/out").resolve()
+    kept = [(ROOT / "layout" / name).resolve() for name in ("out", "revisions")]
     # publish() replaces a directory entry atomically. Protect both its parent
     # and the target of an existing evidence symlink.
-    if any(path.is_relative_to(out) for path in (work, evidence.parent.resolve(), evidence.resolve())):
-        die("trial work and evidence must be outside layout/out")
+    if any(path.is_relative_to(out) for out in kept
+           for path in (work, evidence.parent.resolve(), evidence.resolve())):
+        die("trial work and evidence must be outside layout/out and layout/revisions")
     if evidence.resolve() == (ROOT / "layout/postroute/evidence.json").resolve():
         die("a trial does not write the committed route's evidence")
     stage = args.stage.resolve()

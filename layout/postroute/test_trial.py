@@ -64,13 +64,41 @@ class CheckStage(unittest.TestCase):
 
 class TrialDestinations(unittest.TestCase):
     def test_protected_destinations_are_refused_before_writing(self):
+        for kept, held in (("out", "pnr_response.json"), ("revisions/r1", "artifacts.manifest.json")):
+            with self.subTest(kept=kept):
+                self.check_refused(kept, held)
+
+    def test_revision_directory_is_protected_before_it_exists_and_through_its_own_link(self):
+        for linked in (False, True):
+            with self.subTest(linked=linked), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "layout").mkdir()
+                revisions = root / "layout/revisions"
+                target = revisions
+                if linked:
+                    target = root / "elsewhere"
+                    target.mkdir()
+                    revisions.symlink_to(target, target_is_directory=True)
+                before = set(root.rglob("*"))
+                for path in (revisions, revisions / "r1/evidence.json", target / "r1/evidence.json"):
+                    for work, evidence in ((path, root / "evidence.json"), (root / "work", path)):
+                        self.refuse(root, work, evidence)
+                        self.assertEqual(set(root.rglob("*")), before)
+
+    def refuse(self, root, work, evidence):
+        argv = ["trial.py", str(root / "stage"), str(work), "--netlist-sha256", "0" * 64, "--evidence", str(evidence)]
+        with mock.patch.object(trial, "ROOT", root), mock.patch.object(sys, "argv", argv), \
+                self.assertRaisesRegex(SystemExit, "outside layout/out and layout/revisions|committed route's evidence"):
+            trial.main()
+
+    def check_refused(self, kept, held):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            out = root / "layout/out"
+            out = root / "layout" / kept
             out.mkdir(parents=True)
             alias = root / "alias"
             alias.symlink_to(out, target_is_directory=True)
-            response = out / "pnr_response.json"
+            response = out / held
             response.write_text("original")
             link_in_out = out / "link"
             link_in_out.symlink_to(root / "elsewhere.json")
@@ -81,19 +109,13 @@ class TrialDestinations(unittest.TestCase):
             cases = [(work, alias / response.name), (out, evidence),
                      (work, link_in_out), (work, link_to_response), (alias / "subdir", evidence),
                      (work, root / "layout/postroute/evidence.json")]
-            with mock.patch.object(trial, "ROOT", root):
-                for work_arg, evidence_arg in cases:
-                    with self.subTest(work=work_arg, evidence=evidence_arg):
-                        argv = ["trial.py", str(root / "stage"), str(work_arg),
-                                "--netlist-sha256", "0" * 64, "--evidence", str(evidence_arg)]
-                        with mock.patch.object(sys, "argv", argv), self.assertRaisesRegex(
-                            SystemExit, "outside layout/out|committed route's evidence"
-                        ):
-                            trial.main()
-                        self.assertEqual(response.read_text(), "original")
-                        self.assertEqual(set(out.iterdir()), {response, link_in_out})
-                        self.assertFalse(work.exists())
-                        self.assertFalse(evidence.exists())
+            for work_arg, evidence_arg in cases:
+                with self.subTest(work=work_arg, evidence=evidence_arg):
+                    self.refuse(root, work_arg, evidence_arg)
+                    self.assertEqual(response.read_text(), "original")
+                    self.assertEqual(set(out.iterdir()), {response, link_in_out})
+                    self.assertFalse(work.exists())
+                    self.assertFalse(evidence.exists())
 
 
 class Paths(unittest.TestCase):

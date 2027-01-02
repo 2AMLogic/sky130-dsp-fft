@@ -61,9 +61,9 @@ class StoredLayoutCases:
         [entry] = json.loads((out / "artifacts.manifest.json").read_text())["entries"]
         return entry
 
-    def publish_and_select(self, data):
-        """Store DATA as revision r1, make it the record's stream and commit it."""
-        result, out = self.collect("r1", data)
+    def publish_and_select(self, data, revision="r1"):
+        """Store DATA as REVISION, make it the record's stream and commit it."""
+        result, out = self.collect(revision, data)
         self.assertEqual(result.returncode, 0, result.stderr)
         rel = out.relative_to(self.root).as_posix()
         self.select({"file": "manifests/item2-attestation.json",
@@ -257,6 +257,27 @@ class StoredLayoutCases:
         result, _ = self.collect("r", noise(LIMIT + 1))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_name_committed_while_the_revision_is_built_is_kept(self):
+        free = self.git("rev-parse", "HEAD")
+        out = self.publish_and_select(bytes(LIMIT + 1))
+        reserved = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "--detach", free)
+        self.git("sparse-checkout", "set", "--cone", "layout/postroute", "netlist", "manifests")
+        for size in (LIMIT, LIMIT + 1):
+            self.git("checkout", "-q", free)
+            overrides = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(noise(size)))
+            stage = self.submit(**overrides)
+            for args in ((), ("--attach", stage)):
+                with self.subTest(size=size, args=args[:1]):
+                    self.git("checkout", "-q", free)
+                    result = self.invoke("run.sh", *args, **overrides,
+                                         STUB_DURING_BUILD=f"git -C '{self.root}' checkout -q {reserved}")
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("already holds a run in Git, though not on disk", result.stderr)
+                    self.assertEqual(self.git("rev-parse", "HEAD"), reserved)
+                    self.assertFalse(out.parent.exists())
+                    self.assertEqual(self.git("status", "--porcelain", "--", "layout", "manifests", "netlist"), "")
+
     def test_trial_and_scratch_collections_store_and_publish_nothing(self):
         stream = self.stream(bytes(LIMIT + 1))
         outside = tempfile.TemporaryDirectory()
@@ -354,6 +375,41 @@ class StoredLayoutCases:
                 self.assertNotIn("reproduced", result.stdout)
         self.assertFalse(self.calls.exists())
 
+    def test_selection_that_changes_during_the_rerun_is_not_verified(self):
+        historical = self.git("rev-parse", "HEAD")
+        data = noise(LIMIT + 1)
+        other = data[:-1] + bytes([data[-1] ^ 1])
+        self.publish_and_select(data)
+        r1 = self.git("rev-parse", "HEAD")
+        self.committed.write_text("a later netlist\n")
+        self.commit("the design moves on")
+        self.publish_and_select(other, "r2")
+        r2 = self.git("rev-parse", "HEAD")
+        # Each rerun routes the netlist of the selection it started from, and its
+        # geometry never differs. Its bytes are the ones either selection names.
+        for before, after in ((historical, r1), (r1, r2), (r1, historical), (r2, r1)):
+            for mode in ("direct", "attach"):
+                for stream in (data, other):
+                    with self.subTest(before=before, after=after, mode=mode, changed=stream is other):
+                        self.git("checkout", "-q", "--detach", before)
+                        result = self.verify(mode, STUB_STREAM=self.stream(stream), STUB_GEOMETRY="sha256:same",
+                                             STUB_BEFORE_PUBLISH=f"git -C '{self.root}' checkout -q {after}")
+                        self.assertEqual(self.git("rev-parse", "HEAD"), after)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn("before the rerun and now selects", result.stderr)
+                        self.assertNotIn("reproduced", result.stdout)
+        # A commit that leaves the selection alone does not cost the rerun.
+        for before, stream in ((historical, data), (r1, data)):
+            self.git("checkout", "-q", "--detach", before)
+            (self.layout / "note").write_text(before)
+            self.commit("something else")
+            after = self.git("rev-parse", "HEAD")
+            self.git("checkout", "-q", "--detach", before)
+            result = self.verify("attach", STUB_STREAM=self.stream(stream), STUB_GEOMETRY="sha256:same",
+                                 STUB_BEFORE_PUBLISH=f"git -C '{self.root}' checkout -q {after}")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.git("rev-parse", "HEAD"), after)
+
     def test_stage_routed_from_another_netlist_is_rejected(self):
         self.publish_and_select(bytes(LIMIT + 1))
         stage = self.submit(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out")
@@ -388,21 +444,34 @@ class StoredLayoutCases:
             "more than once": lambda: edit(out / "artifacts.manifest.json", lambda d: d["entries"].append(
                 dict(d["entries"][0], sha256="1" * 64))),
             "stream.sha256": lambda: edit(out / "summary.json", lambda d: d["stream"].update(sha256="1" * 64)),
-            "cannot read revision summary": (out / "summary.json").unlink,
-            "cannot read artifact manifest": (out / "artifacts.manifest.json").unlink,
+            "revision summary layout/revisions/r1/summary.json is not committed": (out / "summary.json").unlink,
+            "artifact manifest layout/revisions/r1/artifacts.manifest.json is not committed":
+                (out / "artifacts.manifest.json").unlink,
             "outside the checkout": lambda: edit(block, lambda d: d["evidence"]["2"].update(
                 artifact_manifest="../elsewhere.json")),
         }
         self.calls.unlink()
+
+        def refused(message):
+            # The historical gzip is present throughout and is never what gets compared.
+            for script, args in (("revision.py", ("selected",)), ("verify.sh", ()), ("verify.sh", ("--submit-only",))):
+                result = self.invoke(script, *args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+
         for message, damage in cases.items():
             with self.subTest(message):
                 damage()
-                # The historical gzip is present throughout and is never what gets compared.
-                for script, args in (("revision.py", ("selected",)), ("verify.sh", ()), ("verify.sh", ("--submit-only",))):
-                    result = self.invoke(script, *args)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(message, result.stderr)
-                self.git("checkout", "-q", "--", "layout", "manifests")
+                refused("is not as HEAD holds it")
+                self.commit("damage")
+                refused(message)
+                self.git("reset", "-q", "--hard", "HEAD~1")
+        with self.subTest("the input netlist is the committed summary's"):
+            self.committed.write_text("another netlist\n")
+            edit(out / "summary.json", lambda d: d["design"]["netlist"].update(
+                sha256=hashlib.sha256(self.committed.read_bytes()).hexdigest()))
+            refused("summary.json is not as HEAD holds it")
+            self.git("checkout", "-q", "--", "layout", "netlist")
         self.assertFalse(self.calls.exists())
         self.assertEqual(json.loads(self.invoke("revision.py", "selected").stdout)["storage"], "store")
 

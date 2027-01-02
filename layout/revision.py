@@ -7,16 +7,17 @@ the record selects (issue #371). See layout/README.md, "Streams over 5 MB".
     layout/revision.py collect STAGE_DIR OUT   write OUT from STAGE_DIR's route in
                                                one rename; a revision's stream over
                                                the Git limit is stored first
-    layout/revision.py selected [--field F]    the stream item 2 of the block
-                                               manifest selects
-    layout/revision.py routed RUN_DIR SHA256   refuse a collected run whose response
-                                               names another input netlist
-    layout/revision.py compare REGENERATED     regenerated stream (.gds or .gds.gz)
-                                               against the selected store entry
+    layout/revision.py selected                the stream item 2 of the block
+                                               manifest selects and the netlist it
+                                               was routed from, as JSON
+    layout/revision.py compare SELECTION RUN   the rerun collected in RUN against
+                                               SELECTION, the JSON `selected`
+                                               printed before the rerun
 
-All but `routed` need `git`. Only a `collect` that stores a stream needs `klt`
-and a broker (KLT_ARTIFACT_BROKER); the rest read the checkout alone and contact
-nothing. Standard library only.
+All need `git`. A `collect` that stores a stream needs `klt` and a broker
+(KLT_ARTIFACT_BROKER), and a `compare` with a stream tracked in Git needs `klt
+stats`; the rest read the checkout alone. Only that `collect` contacts a store.
+Standard library only.
 """
 
 import argparse
@@ -24,11 +25,12 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 TOP = "fft256_stream"
@@ -88,9 +90,29 @@ def committed(root, commit, path):
     return None if run.returncode else run.stdout
 
 
-def stream_entry(manifest_path, name):
-    """The one manifest entry named NAME. Repeated entries of one digest count once."""
-    manifest = load(manifest_path, "artifact manifest")
+def record(root, commit, rel, what):
+    """The JSON object COMMIT holds at REL.
+
+    The working copy must hold the same bytes: an edit that is not committed
+    neither counts as the record nor is passed over in silence.
+    """
+    path = inside(root, rel, what)
+    blob = committed(root, commit, rel)
+    if blob is None:
+        die(f"{what} {rel} is not committed in Git")
+    if not path.is_file() or path.read_bytes() != blob:
+        die(f"{what} {rel} is not as HEAD holds it; commit or restore it")
+    try:
+        doc = json.loads(blob)
+    except ValueError as e:
+        die(f"cannot read {what} {rel}: {e}")
+    if not isinstance(doc, dict):
+        die(f"{what} {rel} is not a JSON object")
+    return doc
+
+
+def stream_entry(manifest, manifest_path, name):
+    """The one MANIFEST entry named NAME. Repeated entries of one digest count once."""
     entries = manifest.get("entries") if isinstance(manifest, dict) else None
     if not isinstance(entries, list):
         die(f"{manifest_path} has no entries")
@@ -131,6 +153,11 @@ def checked(checks, name, passed, otherwise="nothing was published", **detail):
         die(f"{name} failed ({json.dumps(detail, sort_keys=True)}); {otherwise}")
 
 
+def routed_input(response):
+    """The content hash of the netlist a P&R response says was routed, if it does."""
+    return ((response.get("provenance") or {}).get("input") or {}).get("content_hash")
+
+
 def check_route(checks, response, netlist_sha, otherwise="nothing was published"):
     """The response is of a completed route of the netlist with NETLIST_SHA.
 
@@ -140,7 +167,7 @@ def check_route(checks, response, netlist_sha, otherwise="nothing was published"
     checked(checks, "route_completed",
             response.get("status") == "ok" and response.get("stage_reached") == "route",
             otherwise, status=response.get("status"), stage_reached=response.get("stage_reached"))
-    routed = ((response.get("provenance") or {}).get("input") or {}).get("content_hash")
+    routed = routed_input(response)
     checked(checks, "response_names_staged_netlist", routed == f"sha256:{netlist_sha}",
             otherwise, staged=f"sha256:{netlist_sha}", response=routed)
 
@@ -184,6 +211,9 @@ def collect(root, stage, out, mode, scratch):
         umask = os.umask(0)
         os.umask(umask)
         tmp.chmod(0o777 & ~umask)
+        # The upload can take long enough for HEAD or the index to take OUT's
+        # name, which a sparse checkout does not show on disk.
+        require_available(root, out)
         # Until here OUT is absent or empty, and a failure leaves it so. The
         # rename fails if another collection has filled OUT in the meantime.
         try:
@@ -237,7 +267,7 @@ def store(root, stage, raw, tmp, rel_out, mode, response, checks):
         sys.stderr.write(put.stderr)
         die(f"klt artifact put exited {put.returncode}: the stream is not stored and nothing was published")
     report = json.loads(put.stdout)
-    entry = stream_entry(tmp / MANIFEST, name)
+    entry = stream_entry(load(tmp / MANIFEST, "artifact manifest"), tmp / MANIFEST, name)
     test_store = bool(report.get("test_store"))
     checked(checks, "stream_stored",
             (entry["sha256"], entry["size"], entry.get("media_type")) == (digest, size, MEDIA_TYPE),
@@ -298,26 +328,30 @@ def store(root, stage, raw, tmp, rel_out, mode, response, checks):
 def selected(root):
     """Describe the stream item 2 of the block manifest selects.
 
+    Everything is read from one commit, so the stream, its digest and the
+    netlist it was routed from belong to one selection.
+
     The weaker, geometry comparison is only for a stream Git itself holds. An
     item 2 entry without `artifact_manifest` is not enough to say so: a stored
     revision leaves an ignored copy of its stream at the attested path.
     """
     root = root.resolve()
-    cite = (load(root / BLOCK, "block manifest").get("evidence") or {}).get("2")
+    commit = git(root, "rev-parse", "--verify", "HEAD")
+    cite = (record(root, commit, BLOCK, "block manifest").get("evidence") or {}).get("2")
     if not isinstance(cite, dict) or "file" not in cite:
         die(f"{BLOCK} cites no item 2 attestation, so no layout is selected")
-    attestation = load(inside(root, cite["file"], "item 2 attestation"), "item 2 attestation")
+    attestation = record(root, commit, cite["file"], "item 2 attestation")
     try:
         bound = attestation["provenance"]["input"]
         path = bound["path"]["path"] if isinstance(bound["path"], dict) else bound["path"]
     except (KeyError, TypeError):
         die(f"{cite['file']} binds no stream (provenance.input.path)")
     stream_path = inside(root, path, "attested stream")
-    info = {"storage": "git", "path": path, "attestation": cite["file"]}
+    info = {"commit": commit, "storage": "git", "path": path, "attestation": cite["file"]}
     pins = (("block manifest pin", cite.get("content_hash")),
             (f"{cite['file']} content_hash", bound.get("content_hash")))
     if "artifact_manifest" not in cite:
-        blob = committed(root, "HEAD", path)
+        blob = committed(root, commit, path)
         if blob is None:
             die(f"{path} is not committed in Git, and item 2 of {BLOCK} names no artifact_manifest that holds it")
         if not stream_path.is_file():
@@ -326,48 +360,89 @@ def selected(root):
         for what, value in (*pins, (path, f"sha256:{sha256(stream_path)[0]}")):
             if value != f"sha256:{info['sha256']}":
                 die(f"{what} {value} is not the committed stream's sha256:{info['sha256']}")
+        # The response committed with the stream says what it was routed from.
+        response_path = (PurePosixPath(path).parent / "pnr_response.json").as_posix()
+        routed = routed_input(record(root, commit, response_path, "P&R response"))
+        if not (isinstance(routed, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", routed)):
+            die(f"{response_path} names no input netlist (provenance.input.content_hash)")
+        info.update(response=response_path, netlist_sha256=routed.removeprefix("sha256:"))
         return info
 
-    manifest = inside(root, cite["artifact_manifest"], "artifact_manifest")
+    manifest_path = cite["artifact_manifest"]
+    manifest = record(root, commit, manifest_path, "artifact manifest")
     if cite.get("artifact_member", path) != path:
         die(f"artifact_member {cite['artifact_member']} is not the attested stream {path}")
-    entry = stream_entry(manifest, path)
+    entry = stream_entry(manifest, manifest_path, path)
     pin = f"sha256:{entry['sha256']}"
     for what, value in pins:
         if value != pin:
             die(f"{what} {value} is not the selected entry's {pin}")
-    summary_path = manifest.parent / SUMMARY
-    summary = load(summary_path, "revision summary")
+    summary_path = (PurePosixPath(manifest_path).parent / SUMMARY).as_posix()
+    summary = record(root, commit, summary_path, "revision summary")
     stream = summary.get("stream") or {}
     for key in ("name", "sha256", "size", "uri"):
         if stream.get(key) != entry[key]:
             die(f"{summary_path} stream.{key} {stream.get(key)!r} is not the manifest entry's {entry[key]!r}")
     try:
-        netlist = summary["design"]["netlist"]
-        netlist_path, netlist_sha = netlist["path"], netlist["sha256"]
+        netlist_sha = summary["design"]["netlist"]["sha256"]
     except (KeyError, TypeError):
         die(f"{summary_path} records no input netlist")
-    info.update(storage="store", manifest=cite["artifact_manifest"],
-                summary=summary_path.relative_to(root).as_posix(),
-                sha256=entry["sha256"], size=entry["size"], uri=entry["uri"],
-                netlist_path=netlist_path, netlist_sha256=netlist_sha)
+    info.update(storage="store", manifest=manifest_path, summary=summary_path,
+                sha256=entry["sha256"], size=entry["size"], uri=entry["uri"], netlist_sha256=netlist_sha)
     return info
 
 
-def compare(root, regenerated):
-    """Exit status of the offline regeneration check of a store-held stream."""
-    info = selected(root)
-    if info["storage"] != "store":
-        die(f"{info['path']} is tracked in Git; layout/verify.sh compares its geometry digest")
-    opener = gzip.open if regenerated.name.endswith(".gz") else open
-    digest, size = sha256(regenerated, opener)
-    print(f"selected entry:     sha256:{info['sha256']}  {info['size']} bytes  {info['path']}")
-    print(f"regenerated stream: sha256:{digest}  {size} bytes  {regenerated}")
-    if (digest, size) != (info["sha256"], info["size"]):
-        print(f"error: the regenerated stream is not byte for byte the entry {info['manifest']} names",
-              file=sys.stderr)
+def geometry_digest(stream):
+    run = subprocess.run(["klt", "stats", "--geometry-digest", "--format", "json", str(stream)],
+                         capture_output=True, text=True)
+    if run.returncode:
+        sys.stderr.write(run.stderr)
+        die(f"klt stats exited {run.returncode} on {stream}")
+    return json.loads(run.stdout)["geometry_digest"]
+
+
+def compare(root, selection, run):
+    """Exit status of the regeneration check of the rerun collected in RUN.
+
+    SELECTION is what `selected` answered before the rerun. The job may have
+    taken hours, so the record must still select that stream, whatever else has
+    been committed since. Every value compared comes from SELECTION.
+    """
+    now = selected(root)
+    changed = sorted(k for k in {*now, *selection} - {"commit"} if now.get(k) != selection.get(k))
+    if changed:
+        die(f"the record selected {selection['path']} (sha256:{selection['sha256']}) before the rerun and now "
+            f"selects {now['path']} (sha256:{now['sha256']}); changed: {', '.join(changed)}. Verify again")
+    check_route([], load(run / "pnr_response.json", "P&R response"), selection["netlist_sha256"],
+                otherwise="the rerun says nothing about the selected stream")
+    # A scratch collection is gzip-compressed whatever the size of its stream.
+    regenerated = run / f"{TOP}.gds.gz"
+
+    if selection["storage"] == "store":
+        digest, size = sha256(regenerated, gzip.open)
+        print(f"selected entry:     sha256:{selection['sha256']}  {selection['size']} bytes  {selection['path']}")
+        print(f"regenerated stream: sha256:{digest}  {size} bytes  {regenerated}")
+        if (digest, size) != (selection["sha256"], selection["size"]):
+            print(f"error: the regenerated stream is not byte for byte the entry {selection['manifest']} names",
+                  file=sys.stderr)
+            return 1
+        print("reproduced: the regenerated stream has the selected entry's SHA-256 and size")
+        return 0
+
+    # Read from the selected commit: the file on disk can change at any time.
+    with tempfile.TemporaryDirectory() as tmp:
+        reference = Path(tmp) / PurePosixPath(selection["path"]).name
+        reference.write_bytes(committed(root, selection["commit"], selection["path"]))
+        want = geometry_digest(reference)
+    got = geometry_digest(regenerated)
+    print(f"committed stream:   sha256:{selection['sha256']}  {selection['path']}")
+    print(f"regenerated stream: sha256:{sha256(regenerated)[0]}  {regenerated}")
+    print(f"committed geometry digest:   {want}")
+    print(f"regenerated geometry digest: {got}")
+    if got != want:
+        print("error: the regenerated stream does not reproduce the committed geometry", file=sys.stderr)
         return 1
-    print("reproduced: the regenerated stream has the selected entry's SHA-256 and size")
+    print("reproduced: the regenerated stream has the committed stream's geometry digest")
     return 0
 
 
@@ -381,13 +456,10 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--mode", choices=("direct", "attach"), default="direct")
     p.add_argument("--scratch", action="store_true", help="a trial or a rerun: never a revision, never stored")
-    p = sub.add_parser("selected")
-    p.add_argument("--field")
-    p = sub.add_parser("routed")
-    p.add_argument("run", type=Path)
-    p.add_argument("netlist_sha256")
+    sub.add_parser("selected")
     p = sub.add_parser("compare")
-    p.add_argument("regenerated", type=Path)
+    p.add_argument("selection", type=json.loads)
+    p.add_argument("run", type=Path)
     args = ap.parse_args()
 
     if args.verb == "available":
@@ -405,18 +477,9 @@ def main():
         print(f"netlist: {out / TOP}.asbuilt.v")
         print(f"response: {out / 'pnr_response.json'}")
     elif args.verb == "selected":
-        info = selected(ROOT)
-        if args.field is None:
-            print(json.dumps(info, indent=2))
-        elif args.field not in info:
-            die(f"the selected stream has no {args.field}")
-        else:
-            print(info[args.field])
-    elif args.verb == "routed":
-        check_route([], load(args.run / "pnr_response.json", "P&R response"), args.netlist_sha256,
-                    otherwise="the rerun says nothing about the selected stream")
+        print(json.dumps(selected(ROOT), indent=2))
     else:
-        sys.exit(compare(ROOT, args.regenerated))
+        sys.exit(compare(ROOT, args.selection, args.run))
 
 
 if __name__ == "__main__":
