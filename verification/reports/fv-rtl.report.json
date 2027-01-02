@@ -13,43 +13,43 @@
       "name": "model_no_overflow",
       "status": "passed",
       "sim_time_ns": 0.0,
-      "real_time_s": 0.991
+      "real_time_s": 0.203
     },
     {
       "name": "back_to_back_full_sets",
       "status": "passed",
       "sim_time_ns": 1045080.0,
-      "real_time_s": 104.618
+      "real_time_s": 86.267
     },
     {
       "name": "input_stalls",
       "status": "passed",
       "sim_time_ns": 103340.00000000012,
-      "real_time_s": 6.198
+      "real_time_s": 6.066
     },
     {
       "name": "output_stalls",
       "status": "passed",
       "sim_time_ns": 123990.0,
-      "real_time_s": 6.808
+      "real_time_s": 5.037
     },
     {
       "name": "both_stalls_random",
       "status": "passed",
       "sim_time_ns": 128560.0,
-      "real_time_s": 6.371
+      "real_time_s": 6.029
     },
     {
       "name": "long_idle_and_blocked_tail",
       "status": "passed",
       "sim_time_ns": 370010.0,
-      "real_time_s": 8.93
+      "real_time_s": 10.568
     },
     {
       "name": "reset_mid_frame",
       "status": "passed",
       "sim_time_ns": 38170.0,
-      "real_time_s": 2.605
+      "real_time_s": 2.323
     }
   ],
   "coverage": null,

@@ -196,6 +196,26 @@ class FixedPointModel(unittest.TestCase):
             "schedule-sweep.json stays unrounded")
         assert rounded["overflow_components"] == raw["overflow_components"]
 
+    def test_overflow_total_grows_by_each_runs_own_count(self):
+        """`run()` adds its batch's overflow count to the model's live `Stats`.
+
+        The streaming bench (verification/test_fft256_stream.py) shares one
+        model across vector sets and reads a set's count as the growth of the
+        total across that set's own run, with no reset in between.
+        """
+        mod = model(TEMPLATE)
+        hot = vectors.generate_swept_frames(vectors.VECTOR_SETS["random50"], 1.00, frames=20)
+        cool = vectors.generate_frames("random50", frames=20)
+        growth = []
+        for frames in (hot, cool, hot):
+            before = sum(mod.stats.overflow)
+            res = mod.run(frames.real.astype(np.int64), frames.imag.astype(np.int64))
+            growth.append(sum(res.stats.overflow) - before)
+        assert growth[0] > 0, "full-scale frames reported no overflow"
+        assert growth[1] == 0, f"a quiet set's count depends on the run before it: {growth}"
+        assert growth[2] == growth[0], (
+            f"the same frames counted differently after earlier runs on a shared model: {growth}")
+
     def test_cli_labels_simulated_and_prints_config(self):
         with tempfile.TemporaryDirectory() as d:
             path = write_params(TEMPLATE, d)
