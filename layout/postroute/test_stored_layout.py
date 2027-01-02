@@ -1,0 +1,402 @@
+"""A stream over the Git limit: collection into the artifact store and the
+offline regeneration check (issue #371).
+
+Every case runs twice: against the stub `klt artifact put` of
+test_route_runner.py, and against `klt artifact test-store`, the loopback
+stand-in the installed klt ships, when it has one. Neither is evidence storage,
+and no test reaches the fleet's broker.
+"""
+
+import gzip
+import hashlib
+import json
+import random
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from postroute import TOP
+from test_route_runner import RouteFixture
+
+LIMIT = 5_000_000  # bytes as produced; one more goes to the store
+
+
+def noise(size):
+    """Bytes gzip cannot shrink, the same on every run."""
+    return random.Random(371).randbytes(size)
+
+
+STREAMS = (("compressible", bytes), ("incompressible", noise))
+
+
+class StoredLayoutCases:
+    """Mixed into a RouteFixture that provides start_store / break_uploads / mend_uploads."""
+
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = Path(tmp.name)
+        self.start_store()
+        # The historical stream of an earlier route, tracked in Git.
+        self.historical = self.out / f"{TOP}.gds.gz"
+        self.historical.write_bytes(gzip.compress(b"historical stream\n"))
+        self.git("init", "-q", "-b", "main")
+        self.git("remote", "add", "origin", "https://github.com/fixture/sky130-dsp-fft.git")
+        self.commit("the design and its earlier route")
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", "-C", str(self.root), "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+             "-c", "commit.gpgsign=false", *args],
+            env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"},
+            check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, message):
+        self.git("add", "--", "layout", "manifests", "netlist")
+        self.git("commit", "-q", "-m", message)
+
+    def tree(self):
+        """Every file of the committed directories, by content."""
+        return {p.relative_to(self.root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                for top in ("layout", "manifests", "netlist")
+                for p in sorted((self.root / top).rglob("*")) if p.is_file()}
+
+    def collect(self, revision, data, mode="attach", **overrides):
+        out = self.root / "layout/revisions" / revision
+        overrides = dict(overrides, FFT256_PNR_OUT=out, STUB_STREAM=self.stream(data))
+        if mode == "direct":
+            return self.invoke("run.sh", **overrides), out
+        return self.invoke("run.sh", "--attach", self.submit(**overrides), **overrides), out
+
+    def entry(self, out):
+        [entry] = json.loads((out / "artifacts.manifest.json").read_text())["entries"]
+        return entry
+
+    def publish_and_select(self, data):
+        """Store DATA as revision r1, make it the record's stream and commit it."""
+        result, out = self.collect("r1", data)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rel = out.relative_to(self.root).as_posix()
+        self.select({"file": "manifests/item2-attestation.json",
+                     "artifact_manifest": f"{rel}/artifacts.manifest.json"},
+                    f"{rel}/{TOP}.gds", f"sha256:{self.entry(out)['sha256']}")
+        self.commit("select the stored revision")
+        # A clean checkout has no copy of a stream the store holds.
+        (out / f"{TOP}.gds").unlink()
+        return out
+
+    # --- collection ---------------------------------------------------------
+
+    def test_stream_at_the_limit_stays_eligible_for_git(self):
+        for label, make in STREAMS:
+            with self.subTest(stream=label):
+                data = make(LIMIT)
+                result, out = self.collect(f"at-limit-{label}", data)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(sorted(p.name for p in out.iterdir()),
+                                 [f"{TOP}.asbuilt.v", f"{TOP}.gds.gz", "pnr_response.json"])
+                self.assertEqual(gzip.decompress((out / f"{TOP}.gds.gz").read_bytes()), data)
+        self.assertNotIn("artifact", self.calls.read_text())
+
+    def test_stream_one_byte_over_the_limit_is_stored_under_a_new_manifest(self):
+        for mode in ("direct", "attach"):
+            for label, make in STREAMS:
+                with self.subTest(mode=mode, stream=label):
+                    data = make(LIMIT + 1)
+                    digest = hashlib.sha256(data).hexdigest()
+                    result, out = self.collect(f"{mode}-{label}", data, mode)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    rel = out.relative_to(self.root).as_posix()
+
+                    # However well it compresses, no gzip of it is left to commit.
+                    self.assertFalse(list(out.glob("*.gz")))
+                    entry = self.entry(out)
+                    self.assertEqual({k: entry[k] for k in ("name", "sha256", "size", "media_type")},
+                                     {"name": f"{rel}/{TOP}.gds", "sha256": digest, "size": LIMIT + 1,
+                                      "media_type": "application/x-gdsii"})
+                    self.assertEqual(entry["uri"], f"artifact:evidence/fixture__sky130-dsp-fft/{digest[:2]}/{digest}")
+                    self.assertEqual((self.store / "objects" / entry["uri"].removeprefix("artifact:")).read_bytes(), data)
+
+                    # Git is offered the manifest, the summary and the small neighbours, not the stream.
+                    self.assertEqual((out / f"{TOP}.gds").read_bytes(), data)
+                    self.git("add", "--", "layout")
+                    self.assertEqual(sorted(self.git("ls-files", "--", rel).splitlines()),
+                                     sorted(f"{rel}/{name}" for name in (
+                                         ".gitignore", "artifacts.manifest.json", f"{TOP}.asbuilt.v",
+                                         "pnr_response.json", "summary.json")))
+
+                    summary = json.loads((out / "summary.json").read_text())
+                    netlist = hashlib.sha256(self.committed.read_bytes()).hexdigest()
+                    self.assertEqual(summary["design"]["commit"], self.git("rev-parse", "HEAD"))
+                    self.assertEqual(summary["design"]["netlist"],
+                                     {"path": f"netlist/{TOP}.sky130_fd_sc_hd.v", "sha256": netlist})
+                    self.assertEqual(summary["design"]["request"]["path"], "layout/pnr_request.json")
+                    self.assertEqual({k: summary["stream"][k] for k in ("manifest", "name", "sha256", "size", "uri", "media_type")},
+                                     {"manifest": f"{rel}/artifacts.manifest.json",
+                                      **{k: entry[k] for k in ("name", "sha256", "size", "uri", "media_type")}})
+                    self.assertEqual(summary["tools"]["engine_version"], "stub-engine")
+                    self.assertEqual(summary["tools"]["klt_version"], "0.0.0+runner")
+                    self.assertEqual(summary["tools"]["collector_klt_version"], entry["producer"]["version"])
+                    self.assertEqual(summary["pdk"], {"name": "sky130A", "version": "stub-pdk",
+                                                      "deck": {"name": "stub-lib", "content_hash": "sha256:lib"}})
+                    self.assertEqual(summary["command"]["argv"],
+                                     ["layout/run.sh"] + (["--attach", "STAGE_DIR"] if mode == "attach" else []))
+                    self.assertEqual(summary["command"]["env"], {"FFT256_PNR_OUT": rel})
+                    self.assertEqual([c["check"] for c in summary["checks"] if c["passed"]],
+                                     ["route_completed", "response_names_staged_netlist", "netlist_is_committed",
+                                      "request_is_committed", "pins_recorded", "stream_stored"])
+                    self.assertEqual(len(summary["checks"]), 6)
+
+    def test_failed_upload_publishes_nothing_and_the_stage_collects_once_the_store_answers(self):
+        data = bytes(LIMIT + 1)
+        out = self.root / "layout/revisions/r1"
+        overrides = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(data))
+        stage = self.submit(**overrides)
+        before = self.tree()
+        self.break_uploads()
+        for mode, args in (("attach", ("--attach", stage)), ("direct", ())):
+            with self.subTest(mode=mode):
+                result = self.invoke("run.sh", *args, **overrides)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("nothing was published", result.stderr)
+                self.assertFalse((self.layout / "revisions").exists())
+                self.assertEqual(self.tree(), before)
+        self.mend_uploads()
+        result = self.invoke("run.sh", "--attach", stage, **overrides)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.entry(out)["sha256"], hashlib.sha256(data).hexdigest())
+
+    def test_route_that_fails_a_check_is_not_uploaded_or_published(self):
+        out = self.root / "layout/revisions/r1"
+        overrides = dict(FFT256_PNR_OUT=out, STUB_STREAM=self.stream(bytes(LIMIT + 1)))
+        stage = self.submit(**overrides)
+
+        def refused(check, **extra):
+            result = self.invoke("run.sh", "--attach", stage, **overrides, **extra)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(f"{check} failed", result.stderr)
+            self.assertFalse((self.layout / "revisions").exists())
+
+        refused("route_completed", STUB_STATUS="failed")
+        refused("response_names_staged_netlist", STUB_INPUT_SUFFIX="0")
+        # The netlist that was routed is not the one the recorded commit holds.
+        self.git("rm", "-q", "--cached", "--", f"netlist/{TOP}.sky130_fd_sc_hd.v")
+        self.git("commit", "-q", "-m", "a revision without this netlist")
+        refused("netlist_is_committed")
+        self.assertNotIn("artifact", self.calls.read_text())
+
+    def test_a_new_revision_leaves_earlier_manifests_and_outputs_as_they_were(self):
+        first, r1 = self.collect("r1", bytes(LIMIT + 1))
+        self.assertEqual(first.returncode, 0, first.stderr)
+        before = self.tree()
+        # A directory that holds a run is not collected into again, whatever it holds.
+        for held in (self.out, r1):
+            with self.subTest(held=held.name):
+                overrides = dict(FFT256_PNR_OUT=held, STUB_STREAM=self.stream(noise(LIMIT + 1)))
+                for args in (("--submit-only",), ()):
+                    result = self.invoke("run.sh", *args, **overrides)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("already holds a run", result.stderr)
+                self.assertEqual(self.tree(), before)
+        second, r2 = self.collect("r2", noise(LIMIT + 1))
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual({k: v for k, v in self.tree().items() if not k.startswith("layout/revisions/r2/")}, before)
+        self.assertEqual(self.entry(r2)["name"], f"layout/revisions/r2/{TOP}.gds")
+        self.assertNotEqual(self.entry(r2)["sha256"], self.entry(r1)["sha256"])
+
+    def test_trial_and_scratch_collections_store_and_publish_nothing(self):
+        stream = self.stream(bytes(LIMIT + 1))
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        before = self.tree()
+        cases = {
+            "trial": dict(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out"),
+            "scratch": dict(FFT256_PNR_SCRATCH="1", FFT256_PNR_OUT=self.root / "scratch-out"),
+            "outside the checkout": dict(FFT256_PNR_OUT=Path(outside.name) / "run"),
+        }
+        for label, overrides in cases.items():
+            with self.subTest(label):
+                overrides = dict(overrides, STUB_STREAM=stream)
+                result = self.invoke("run.sh", "--attach", self.submit(**overrides), **overrides)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(sorted(p.name for p in Path(overrides["FFT256_PNR_OUT"]).iterdir()),
+                                 [f"{TOP}.asbuilt.v", f"{TOP}.gds.gz", "pnr_response.json"])
+        self.assertNotIn("artifact", self.calls.read_text())
+        self.assertEqual(self.tree(), before)
+        self.assertFalse(list((self.store / "objects").rglob("*")) if (self.store / "objects").exists() else [])
+        # Neither may be collected where committed runs are kept.
+        self.calls.unlink()
+        for overrides in (dict(FFT256_PNR_NETLIST=self.trial), dict(FFT256_PNR_SCRATCH="1")):
+            for kept in ("layout/out/x", "layout/revisions/x"):
+                result = self.invoke("run.sh", "--submit-only", FFT256_PNR_OUT=kept, **overrides)
+                self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertFalse(self.calls.exists())
+
+    # --- regeneration -------------------------------------------------------
+
+    def test_regenerated_stream_is_compared_with_the_selected_entry_offline(self):
+        data = noise(LIMIT + 1)
+        self.publish_and_select(data)
+        self.stop_store()
+        self.calls.unlink()
+        before = self.tree()
+        for mode in ("direct", "attach"):
+            with self.subTest(mode=mode):
+                # Equal bytes pass although the stub reports another geometry for each stream.
+                result = self.verify(mode, STUB_STREAM=self.stream(data))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("reproduced: the regenerated stream has the selected entry's SHA-256 and size",
+                              result.stdout)
+        calls = self.calls.read_text()
+        self.assertNotIn("artifact", calls)
+        self.assertNotIn("stats", calls)
+        # The rerun is scratch: the checkout is as it was committed.
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.git("status", "--porcelain", "--", "layout", "manifests", "netlist"), "")
+
+    def test_one_changed_byte_fails_even_with_equal_geometry(self):
+        data = noise(LIMIT + 1)
+        self.publish_and_select(data)
+        changed = data[:-1] + bytes([data[-1] ^ 1])
+        # The historical gzip holds exactly the changed bytes: it is not the selection.
+        self.historical.write_bytes(gzip.compress(changed))
+        self.commit("an earlier route that the rerun happens to equal")
+        before = self.tree()
+        for mode in ("direct", "attach"):
+            with self.subTest(mode=mode):
+                result = self.verify(mode, STUB_STREAM=self.stream(changed), STUB_GEOMETRY="sha256:same")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("not byte for byte the entry layout/revisions/r1/artifacts.manifest.json names",
+                              result.stderr)
+                self.assertNotIn("reproduced", result.stdout)
+        self.assertEqual(self.tree(), before)
+
+    def test_stage_routed_from_another_netlist_is_rejected(self):
+        self.publish_and_select(bytes(LIMIT + 1))
+        stage = self.submit(FFT256_PNR_NETLIST=self.trial, FFT256_PNR_OUT=self.root / "trial-out")
+        self.calls.unlink()
+        result = self.invoke("verify.sh", "--attach", stage)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("input netlist", result.stderr)
+        # The design has moved on since the selected revision was routed.
+        self.committed.write_text("a later netlist\n")
+        for args in (("--submit-only",), ()):
+            result = self.invoke("verify.sh", *args)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("was routed from a netlist with SHA-256", result.stderr)
+        self.assertFalse(self.calls.exists())
+
+    def test_selection_that_does_not_hold_together_is_refused(self):
+        out = self.publish_and_select(bytes(LIMIT + 1))
+        block = self.manifests / "sky130-dsp-fft.json"
+        attestation = self.manifests / "item2-attestation.json"
+
+        def edit(path, change):
+            doc = json.loads(path.read_text())
+            change(doc)
+            path.write_text(json.dumps(doc))
+
+        stale = "sha256:" + "0" * 64
+        cases = {
+            "block manifest pin": lambda: edit(block, lambda d: d["evidence"]["2"].update(content_hash=stale)),
+            "content_hash": lambda: edit(attestation, lambda d: d["provenance"]["input"].update(content_hash=stale)),
+            "artifact_member": lambda: edit(block, lambda d: d["evidence"]["2"].update(artifact_member="other.gds")),
+            "nowhere": lambda: edit(out / "artifacts.manifest.json", lambda d: d["entries"][0].update(name="other.gds")),
+            "more than once": lambda: edit(out / "artifacts.manifest.json", lambda d: d["entries"].append(
+                dict(d["entries"][0], sha256="1" * 64))),
+            "stream.sha256": lambda: edit(out / "summary.json", lambda d: d["stream"].update(sha256="1" * 64)),
+            "cannot read revision summary": (out / "summary.json").unlink,
+            "cannot read artifact manifest": (out / "artifacts.manifest.json").unlink,
+            "outside the checkout": lambda: edit(block, lambda d: d["evidence"]["2"].update(
+                artifact_manifest="../elsewhere.json")),
+        }
+        self.calls.unlink()
+        for message, damage in cases.items():
+            with self.subTest(message):
+                damage()
+                # The historical gzip is present throughout and is never what gets compared.
+                for script, args in (("revision.py", ("selected",)), ("verify.sh", ()), ("verify.sh", ("--submit-only",))):
+                    result = self.invoke(script, *args)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                self.git("checkout", "-q", "--", "layout", "manifests")
+        self.assertFalse(self.calls.exists())
+        self.assertEqual(json.loads(self.invoke("revision.py", "selected").stdout)["storage"], "store")
+
+
+class StubStore(StoredLayoutCases, RouteFixture):
+    """The stub `klt artifact put`: runs wherever the flow scripts do."""
+
+    def start_store(self):
+        self.store_env = {"STUB_STORE_DIR": str(self.store)}
+
+    def break_uploads(self):
+        self.store_env["STUB_PUT_FAIL"] = "1"
+
+    def mend_uploads(self):
+        del self.store_env["STUB_PUT_FAIL"]
+
+    stop_store = break_uploads
+
+
+class TestStore(StoredLayoutCases, RouteFixture):
+    """The installed klt's own client against its loopback test store."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.real_klt = shutil.which("klt")
+        if not cls.real_klt or subprocess.run([cls.real_klt, "artifact", "test-store", "--help"],
+                                              capture_output=True).returncode:
+            raise unittest.SkipTest("the installed klt has no `klt artifact test-store`")
+
+    def start_store(self):
+        self.server = subprocess.Popen(
+            [self.real_klt, "artifact", "test-store", "--dir", str(self.store), "--format", "json"],
+            stdout=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop_store)
+        serving = json.loads(self.server.stdout.readline())
+        self.assertTrue(serving["test_store"])
+        self.store_env = {"REAL_KLT": self.real_klt, "KLT_ARTIFACT_BROKER": serving["broker"]}
+
+    def stop_store(self):
+        if self.server.poll() is None:
+            self.server.terminate()
+            self.server.wait(timeout=30)
+        self.server.stdout.close()
+
+    def break_uploads(self):
+        (self.store / "faults.json").write_text(json.dumps({"refuse": {"status": 403, "ops": ["put"]}}))
+
+    def mend_uploads(self):
+        (self.store / "faults.json").unlink()
+
+    def test_published_entry_verifies_against_the_store_and_is_marked_as_a_test(self):
+        result, out = self.collect("r1", noise(LIMIT + 1))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not evidence", result.stderr)
+        [stored] = [c for c in json.loads((out / "summary.json").read_text())["checks"] if c["check"] == "stream_stored"]
+        self.assertTrue(stored["test_store"])
+        rel = out.relative_to(self.root).as_posix()
+
+        def verify():
+            return subprocess.run(
+                [self.real_klt, "artifact", "verify", f"{rel}/artifacts.manifest.json", "--format", "json"],
+                cwd=self.root, capture_output=True, text=True,
+                env={"PATH": "/usr/bin:/bin", "KLT_ARTIFACT_BROKER": self.store_env["KLT_ARTIFACT_BROKER"]})
+
+        report = verify()
+        self.assertEqual(report.returncode, 0, report.stderr)
+        verified = json.loads(report.stdout)
+        self.assertEqual((verified["status"], verified["mode"]), ("ok", "test_store"))
+        self.assertEqual(verified["entries"][0]["name"], f"{rel}/{TOP}.gds")
+        # A corrupted object is caught by the store-backed check, which the offline one cannot see.
+        stored_object = self.store / "objects" / self.entry(out)["uri"].removeprefix("artifact:")
+        stored_object.write_bytes(bytes(LIMIT + 1))
+        self.assertEqual(verify().returncode, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

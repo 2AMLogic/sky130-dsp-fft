@@ -35,8 +35,9 @@ minutes of detailed routing (below).
 | File | Role |
 |---|---|
 | [`pnr_request.json`](pnr_request.json) | the `klt place-and-route` request |
-| [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds.gz`, the as-built `out/fft256_stream.asbuilt.v` and `out/pnr_response.json`. `run.sh --submit-only` launches and exits at once, keeping the stage directory it prints; `run.sh --attach <stage>` waits for that job and collects it. `--resume` is refused on the batch backend |
-| [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the geometry digests of the two streams; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
+| [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds.gz`, the as-built `out/fft256_stream.asbuilt.v` and `out/pnr_response.json`. `run.sh --submit-only` launches and exits at once, keeping the stage directory it prints; `run.sh --attach <stage>` waits for that job and collects it. `--resume` is refused on the batch backend. A stream over 5 MB as produced goes to the artifact store instead of the checkout ([below](#streams-over-5-mb)) |
+| [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the regenerated stream with the one the record selects, by geometry digest when that stream is tracked in Git and by SHA-256 when it is held in the store; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
+| [`revision.py`](revision.py) | which stream the record selects (item 2 of the block manifest), and the publication of a stream too large for Git: the upload, the per-revision manifest and its summary ([below](#streams-over-5-mb)) |
 | [`trial/`](trial/README.md) | trial routes of other netlists (`FFT256_PNR_NETLIST` on `run.sh`, [`postroute/trial.py`](postroute/trial.py)); not evidence for any manifest item |
 | [`postroute/`](postroute/postroute.py) | extracted parasitics, three-corner STA, SDF export and the SDF smoke bench ([below](#extracted-parasitics-and-sdf)) |
 | [`postroute/equiv.py`](postroute/equiv.py) | register and output equivalence of the synthesis input and the as-built netlist ([proof and replay](#synthesized-to-routed-logic-equivalence)) |
@@ -53,10 +54,13 @@ as evidence. The checkpoints, generated Tcl, metrics, reports and engine logs
 a run writes beside them are gitignored scratch (`.gitignore`).
 
 The stream is committed gzip-compressed: as written it is 139,486,064 bytes,
-past GitHub's 100 MB per-file limit, and `run.sh` rewrites it with `gzip -n`
+past GitHub's 100 MB per-file limit, and `run.sh` rewrote it with `gzip -n`
 (no name or timestamp in the header, so the container is deterministic too).
 KLayout and `klt` read a `.gds.gz` directly; `layout/out/fft256_stream.gds.gz`
 is the stream `klt stats`, `klt signoff --attest 2` and `verify.sh` open.
+That route was collected before the 5 MB rule. It stays as committed; a
+stream of that size collected today goes to the artifact store
+([Streams over 5 MB](#streams-over-5-mb)).
 
 `run.sh` changes to a `mktemp -d` scratch directory holding the request and a
 copy of the netlist before calling `klt`, because the batch backend uploads
@@ -103,8 +107,10 @@ Both need `klt` on `PATH` and the sky130A PDK at the revision pinned in
 [`verification/toolchain.json`](../verification/toolchain.json) for local
 batch preflight. OpenROAD runs on the batch runner.
 `verify.sh` also needs `klt` 0.10.0 or newer for `klt stats --geometry-digest`.
-Neither target runs in CI. A run refuses to write into a non-empty `out/`;
-move the previous run aside first. The detailed route takes longer than a
+Neither target runs in CI. A run refuses to write into a directory that
+holds a run, and `out/` holds the committed one: a new route of the design is
+collected as a new revision, `FFT256_PNR_OUT=layout/revisions/<name>`, and
+earlier outputs are never moved or overwritten. The detailed route takes longer than a
 builder session may last, so the submit/attach pair is the usual form: a job
 id read from `--submit-only` can be polled with
 `klt place-and-route <request> --job-status <job id>` and collected from any
@@ -119,6 +125,104 @@ hash equal to the submitter's (`sha256:8e78e144…`). The response of a run
 records its own toolchain under `provenance` and `engine_version`. The
 2026-12-06 local run used klt `0.10.1.dev698+g98f7b7999690`, OpenROAD
 `26Q3-1510-g6cb3f2b704` and KLayout 0.30.13.
+
+## Streams over 5 MB
+
+A generated file larger than 5 MB as produced is held in the artifact store
+and not in Git (fleet rule of 2027-01-01, issue #371). For the routed stream
+the size that counts is the file `klt place-and-route` wrote: 5,000,000 bytes
+is still eligible for Git and 5,000,001 is not. Compressing the stream does
+not move it back under the limit (5,000,001 zero bytes gzip to under 5 kB and
+are stored all the same), and neither does splitting it or Git LFS.
+
+The committed route predates the rule. `out/fft256_stream.gds.gz`, the
+records that cite it and the history that holds it are unchanged, and it is
+still the stream the block manifest selects. **No stream of this block has
+been stored yet.** What follows was exercised on disposable Git fixtures with
+a stub route, a stub `klt artifact put` and `klt artifact test-store`, klt's
+loopback stand-in for the store
+([`postroute/test_stored_layout.py`](postroute/test_stored_layout.py)); none
+of those runs is evidence that the fleet store holds anything.
+
+### Collection
+
+`run.sh` looks at the size of the stream as produced when it collects a route
+of the committed netlist into a directory of this checkout:
+
+| Stream as produced | What the directory receives |
+|---|---|
+| 5,000,000 bytes or fewer | `fft256_stream.gds.gz` (`gzip -n`), `fft256_stream.asbuilt.v` and `pnr_response.json`, as before |
+| more | the stream is uploaded with `klt artifact put`, and the directory receives the files below |
+
+| File | Content |
+|---|---|
+| `artifacts.manifest.json` | a new `klt artifact` manifest for this revision with one entry: `name`, the path the stream would have had in the repo (`layout/revisions/<name>/fft256_stream.gds`), its raw `sha256`, `size`, `uri` and `media_type` |
+| `summary.json` | the design revision (commit, and the path and SHA-256 of the netlist and the request), the tool and PDK pins read from the P&R response, the command, and the checks that gated publication |
+| `fft256_stream.asbuilt.v`, `pnr_response.json` | as before |
+| `fft256_stream.gds`, `.gitignore` | a local copy of the stream for the checks that run next, and the rule that keeps it out of Git |
+
+```sh
+FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --submit-only
+FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
+```
+
+- **The upload comes first.** `revision.py publish` checks that the route
+  finished (`status: ok`, `stage_reached: route`), that the response names
+  the staged netlist, that the staged netlist and request are the ones the
+  current commit holds, and that the response carries its tool and PDK pins.
+  Then it uploads. The directory is created by one rename after all of that,
+  so a refused or failed upload exits non-zero and leaves the checkout as it
+  was: no manifest, no summary, no partial directory. Once the store answers,
+  the same `--attach` collects. A blocking `run.sh` removes its stage when it
+  fails, so use the submit/attach pair for a route whose stream will be
+  stored.
+- **Revisions are append-only.** Each gets its own directory and its own
+  manifest. A directory that holds a run is refused, whatever it holds, so
+  neither `out/` nor an earlier revision is written again.
+- **Trials and scratch runs publish nothing.** A trial
+  (`FFT256_PNR_NETLIST`), the rerun `verify.sh` makes (`FFT256_PNR_SCRATCH`)
+  and any collection outside the checkout keep the gzip form whatever the
+  size, contact no store and are refused under `out/` and `revisions/`.
+- **Store access.** Collecting a stream over the limit needs
+  `KLT_ARTIFACT_BROKER`. Nothing else in this section does.
+- A summary whose `stream_stored` check says `test_store: true` was published
+  to a test store. It is not a revision of this block.
+- The as-built netlist of the committed route is 12,028,758 bytes, over the
+  same limit. `run.sh` stores the stream only and says so on stderr when the
+  as-built netlist is over it too; where the next one is kept is not settled
+  here.
+
+### Regeneration
+
+`verify.sh` compares its rerun with the stream the record selects:
+`revision.py selected` reads item 2 of `manifests/sky130-dsp-fft.json`, takes
+the stream path from that attestation's `provenance.input.path`, and treats
+the stream as stored when the item 2 entry carries `artifact_manifest`. The
+historical gzip in `out/` plays no part once another stream is selected.
+
+| Selected stream | Comparison | Reads |
+|---|---|---|
+| tracked in Git | geometry digests (`klt stats --geometry-digest`) must be equal; other bytes may differ | the tracked stream |
+| held in the store | the regenerated raw stream must have the SHA-256 and size of the selected manifest entry, so one changed byte fails even when the geometry is equal | the committed manifest and summary only; no store, no broker |
+
+A stored selection is refused unless the block manifest's pin, the
+attestation's hash, the one manifest entry named by the attested path and the
+summary beside the manifest all agree. Verification is also refused, before
+any job is submitted or attached, when the committed netlist or the stage's
+`netlist.v` does not hash to the netlist the summary records. The rerun is a
+scratch collection and leaves the checkout untouched.
+
+A matching regeneration shows that the flow reproduces the bytes the entry
+names. It does not show that the store holds them: that takes a store-backed
+`klt artifact verify`, which the collector does not run or record.
+
+### What still reads the tracked stream
+
+`drc.sh`, `lvs/run.sh`, `erc/run.sh`, `postroute/postroute.py`,
+`spec/test_signoff_record.py` and `.github/workflows/signoff.yml` open
+`out/fft256_stream.gds.gz` by path, and the grader pinned there cannot grade
+a stored stream. Selecting a stored revision in the block manifest therefore
+waits on the signoff and replay parts of issue #371.
 
 ## Synthesized-to-routed logic equivalence
 
