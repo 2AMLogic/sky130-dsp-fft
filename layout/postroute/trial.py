@@ -21,8 +21,7 @@ from pathlib import Path
 import postroute
 from postroute import ROOT, TOP, die, sha256
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from revision import in_kept  # noqa: E402  the rule the collector keeps revisions by
+from revision import in_kept  # the rule the collector keeps revisions by; postroute put it on the path
 
 # The five worst max paths with distinct endpoints, then the worst path of each
 # endpoint class of timing/probe-paths.sh.

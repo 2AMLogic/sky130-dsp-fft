@@ -1,6 +1,7 @@
 """Exercise LVS report publication with a stub producer and real gzip reports."""
 
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -21,7 +22,10 @@ class TestLvsRunner(unittest.TestCase):
         self.root = Path(temporary.name)
         self.lvs = self.root / "lvs"
         self.lvs.mkdir()
-        shutil.copy2(ROOT / "lvs/run.sh", self.lvs / "run.sh")
+        for name in ("lvs/run.sh", "lvs/fft256_stream.lvs.request.json", "layout/revision.py"):
+            (self.root / name).parent.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / name, self.root / name)
+        self.select_tracked_stream()
         uvx = self.root / "uvx"
         uvx.write_text(
             '#!/bin/sh\nset -eu\n'
@@ -35,8 +39,31 @@ class TestLvsRunner(unittest.TestCase):
         self.original = gzip.compress(b'{"status":"match","power_connectivity":{"status":"match"}}')
         self.report.write_bytes(self.original)
 
-    def run_lvs(self, verdicts, *, force=True, producer_exit=0):
+    def select_tracked_stream(self):
+        """A committed record whose item 2 selects a stream in layout/out."""
+        stream = "layout/out/fft256_stream.gds.gz"
+        (self.root / stream).parent.mkdir()
+        (self.root / stream).write_bytes(b"stream")
+        (self.root / "layout/out/fft256_stream.asbuilt.v").write_bytes(b"as-built")
+        pin = f"sha256:{hashlib.sha256(b'stream').hexdigest()}"
+        (self.root / "manifests").mkdir()
+        for name, doc in (
+            ("layout/out/pnr_response.json", {"provenance": {"input": {"content_hash": pin}}}),
+            ("manifests/item2.json", {"provenance": {"input": {"path": stream, "content_hash": pin}}}),
+            ("manifests/sky130-dsp-fft.json",
+             {"evidence": {"2": {"file": "manifests/item2.json", "content_hash": pin}}}),
+        ):
+            (self.root / name).write_text(json.dumps(doc), encoding="utf-8")
+        git = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+               "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+        for args in (["init", "-q"], ["add", "layout", "manifests"], ["commit", "-qm", "a route"]):
+            subprocess.run(git + args, check=True)
+
+    def run_lvs(self, verdicts, *, force=True, producer_exit=0, layout=b"stream", reference=b"as-built"):
         candidate = self.root / "candidate.gz"
+        read = hashlib.sha256(layout).hexdigest()
+        verdicts = {**verdicts, "reference": {}, "provenance": {"input": {"content_hash": f"sha256:{read}"}},
+                    "environment": {"layout_sha256": read, "reference_sha256": hashlib.sha256(reference).hexdigest()}}
         candidate.write_bytes(gzip.compress(json.dumps(verdicts).encode("utf-8")))
         result = subprocess.run(
             [self.lvs / "run.sh"],
@@ -86,6 +113,15 @@ class TestLvsRunner(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.report.read_bytes(), candidate)
         self.assertFalse(list(self.lvs.glob(".run-lvs.*")))
+
+    def test_match_of_other_inputs_cannot_replace_the_report(self):
+        verdicts = {"status": "match", "power_connectivity": {"status": "match"}}
+        for other in ({"layout": b"another stream"}, {"reference": b"another as-built"}):
+            with self.subTest(other=other):
+                result, _ = self.run_lvs(verdicts, **other)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("report kept at", result.stderr)
+                self.assertEqual(self.report.read_bytes(), self.original)
 
     def test_passing_report_can_be_created_without_force(self):
         self.report.unlink()

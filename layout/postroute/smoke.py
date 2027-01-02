@@ -21,7 +21,10 @@ The record is only written by the process that simulated: it writes the request
 and stages the bench and netlist, which must match the extraction record's
 netlist hash, so a record cannot describe inputs other than the compiled ones.
 
-Writes layout/postroute/smoke.json. Needs `klt` and Icarus 13 on PATH.
+The netlist and extraction record are those of the route item 2 of the block
+manifest selects; its stream is not read. Writes layout/postroute/smoke.json for
+the route in layout/out, and postroute-smoke.json beside the stream for a later
+revision. Needs `klt` and Icarus 13 on PATH.
 """
 
 import argparse
@@ -34,7 +37,7 @@ import sys
 import time
 from pathlib import Path
 
-from postroute import ASBUILT, CORNERS, TOP, output, pdk, sha256, write_json
+from postroute import CORNERS, ROOT, TOP, output, pdk, require_selected, selected_route, sha256, write_json
 
 HERE = Path(__file__).resolve().parent
 
@@ -148,7 +151,7 @@ exit "$status"
 """
 
 
-def simulate(run, sdf, cycles, netlist_sha):
+def simulate(run, asbuilt, sdf, cycles, netlist_sha):
     """Run `klt` on freshly staged inputs. Returns the tool versions, the exit
     status of each `vvp` bench run and the wall time in seconds."""
     run.mkdir(exist_ok=True)
@@ -168,14 +171,14 @@ def simulate(run, sdf, cycles, netlist_sha):
     tools = {"klt": output(["klt", "--version"]).split()[-1],
              "icarus": output(["iverilog", "-V"]).split("\n")[0]}
     shutil.copy(HERE / "tb_sdf_smoke.v", run / "tb_sdf_smoke.v")
-    staged_netlist = run / ASBUILT.name
-    shutil.copy(ASBUILT, staged_netlist)
+    staged_netlist = run / asbuilt.name
+    shutil.copy(asbuilt, staged_netlist)
     require_netlist(staged_netlist, netlist_sha)
     _, base = pdk()
     vdir = base / "libs.ref/sky130_fd_sc_hd/verilog"
     request = {
         "engine": "icarus",
-        "sources": ["tb_sdf_smoke.v", ASBUILT.name, str(vdir / "primitives.v"),
+        "sources": ["tb_sdf_smoke.v", asbuilt.name, str(vdir / "primitives.v"),
                     str(vdir / "sky130_fd_sc_hd.v")],
         "hdl_toplevel": TOP,
         "testbench": {"verilog_top": "tb_sdf_smoke", "dut_instance": "tb_sdf_smoke.dut",
@@ -203,17 +206,18 @@ def main():
     run = work / "smoke"
     corner, cycles = args.corner, args.cycles
     sdf = work / f"{TOP}.{corner}.sdf"
-    evidence = json.loads((HERE / "evidence.json").read_text())
+    route = selected_route(ROOT)
+    evidence = json.loads(route.evidence.read_text())
     sdf_sha = evidence["corners"][corner]["sdf_sha256"]
     netlist_sha = evidence["netlist"]["sha256"]
     if sha256(sdf) != sdf_sha:
         sys.exit(f"error: {sdf.name} does not match the SDF hash in evidence.json")
-    require_netlist(ASBUILT, netlist_sha)
+    require_netlist(route.asbuilt, netlist_sha)
     bench_sha = sha256(HERE / "tb_sdf_smoke.v")
-    tools, statuses, elapsed = simulate(run, sdf, cycles, netlist_sha)
+    tools, statuses, elapsed = simulate(run, route.asbuilt, sdf, cycles, netlist_sha)
     out = run / ".klt/functional-verification"
     # What was compiled and annotated must still be the hashed inputs.
-    staged_netlist = run / ASBUILT.name
+    staged_netlist = run / route.asbuilt.name
     require_netlist(staged_netlist, netlist_sha)
     for ran, want in ((out / "klt_sdf_snapshot.sdf", sdf_sha),
                       (run / "tb_sdf_smoke.v", bench_sha)):
@@ -262,7 +266,8 @@ def main():
     }
     if not record["pass_marker_seen"] or not record["clk_to_ocnt0_ns"]:
         sys.exit(f"error: smoke failed: {json.dumps(record)}")
-    write_json(HERE / "smoke.json", record)
+    require_selected(ROOT, route)
+    write_json(route.smoke, record)
     print(json.dumps(record, indent=2))
 
 

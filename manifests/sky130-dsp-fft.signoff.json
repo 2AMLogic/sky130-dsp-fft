@@ -401,29 +401,29 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "manifests/item10-attestation-38.json",
+        "file": "manifests/item10-attestation-39.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:05141c99e1cb2a67264722bb24921cc29c4588759e49fdca755b634395694be3",
+        "content_hash": "sha256:f3f3a291f4c89502e7b12df2ad3c61a1f21504c83b27f4ce16f08a37bb0e85fe",
         "input_verified": true,
         "exit_status": 0,
         "artifact_binding": {
           "t1_item": 10,
           "path": {
-            "path": "manifests/item10-inventory-38.json",
+            "path": "manifests/item10-inventory-39.json",
             "scope": "repo"
           },
-          "content_hash": "sha256:05141c99e1cb2a67264722bb24921cc29c4588759e49fdca755b634395694be3",
+          "content_hash": "sha256:f3f3a291f4c89502e7b12df2ad3c61a1f21504c83b27f4ce16f08a37bb0e85fe",
           "input_verified": true,
           "summary": "T1 item 10 (Repo hygiene): 14/14 attestation checks passed (klt signoff --attest)",
-          "source": "manifests/item10-inventory-38.json",
+          "source": "manifests/item10-inventory-39.json",
           "attestation": {
             "producer": "klt signoff --attest",
             "inventory_schema_version": 1,
             "check_count": 14,
             "passed_count": 14,
-            "description": "Supersedes manifests/item10-inventory-37.json and manifests/item10-attestation-37.json because verification/README.md describes the gen-unit emission baseline and enable-distribution checks of issue #374, and measurements/fft256-smoke.json gains the smoke record of the RTL generated after that change."
+            "description": "Supersedes manifests/item10-inventory-38.json and manifests/item10-attestation-38.json because .github/workflows/signoff.yml runs its checks through manifests/check.py and grades a synthetic store-held revision (issue #371)."
           }
         }
       }

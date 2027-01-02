@@ -21,6 +21,8 @@ rather than read by hand.
   here, and regenerate the record in the same PR.
 - **`sky130-dsp-fft.signoff.json`**: **the verdict of record**, the committed
   output of the command below. Never hand-edit it.
+- **`check.py`**: the checks `signoff.yml` runs on that record and the evidence
+  it cites. They follow the stream item 2 selects.
 
 ## Regenerate
 
@@ -31,8 +33,8 @@ uvx --from "klayout-tools==0.10.0" klt signoff \
     --format json > manifests/sky130-dsp-fft.signoff.json
 ```
 
-Item 10 is cited from `item10-attestation-38.json`, generated from
-`item10-inventory-38.json` (generate, `git add` the new pair, then re-grade:
+Item 10 is cited from `item10-attestation-39.json`, generated from
+`item10-inventory-39.json` (generate, `git add` the new pair, then re-grade:
 the grader reads an untracked inventory as `unverifiable_provenance`; run
 `--check` last, since
 any edit to the inventory or an inventoried file changes the recorded hashes).
@@ -40,7 +42,7 @@ any edit to the inventory or an inventoried file changes the recorded hashes).
 the version number elsewhere.** The root `README.md` Reproduce row deliberately
 points at this section instead of naming a file, so it does not go stale at the
 next supersession, and `.github/workflows/signoff.yml` copies no pair either:
-its re-attest step reads each attestation's path from `sky130-dsp-fft.json`'s
+`check.py` reads each attestation's path from `sky130-dsp-fft.json`'s
 `evidence` map and the inventory path from that attestation's own `source`
 (and item 2's stream from its attestation's `provenance.input.path`), so a
 supersession of item 2, 9 or 10 edits the manifest and not the workflow.
@@ -56,11 +58,11 @@ a new superseding pair:
 
 ```console
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-38.json \
-    -o manifests/item10-attestation-38.json
+    --inventory manifests/item10-inventory-39.json \
+    -o manifests/item10-attestation-39.json
 uvx --from "klayout-tools==0.10.0" klt signoff --attest 10 \
-    --inventory manifests/item10-inventory-38.json \
-    --check manifests/item10-attestation-38.json
+    --inventory manifests/item10-inventory-39.json \
+    --check manifests/item10-attestation-39.json
 ```
 
 Item 10's `checks[]` run at mint time and gate the envelope. When the edit
@@ -91,7 +93,67 @@ freshness flags its inventory records (see "Current verdict" below).
 [`.github/workflows/signoff.yml`](../.github/workflows/signoff.yml) re-runs the
 command above on every push to `main` and every pull request, and
 byte-compares the fresh output against the committed record. A manifest
-change without a regenerated record fails the build.
+change without a regenerated record fails the build. Both of its checks run
+locally too, with a klt of each pin:
+
+```console
+manifests/check.py verdict  --klt KLT_0_10_0
+manifests/check.py evidence --klt KLT_0_10_0 --klt-item9 KLT_0_8_0 --klt-erc KLT_0_10_0
+```
+
+## A stream in the artifact store
+
+The record today selects a stream tracked in Git. A revision whose stream is
+over 5 MB is held in the artifact store
+([`layout/README.md`](../layout/README.md#streams-over-5-mb)), and its item 2
+entry names two more committed files:
+
+```json
+"2": {
+  "file": "<item 2 attestation>",
+  "content_hash": "sha256:<raw stream>",
+  "artifact_manifest": "layout/revisions/<name>/artifacts.manifest.json",
+  "artifact_verification": "<klt artifact verify report>"
+}
+```
+
+CI grades such a record with the stream absent and without store access.
+`check.py evidence` requires the [custody evidence](../layout/README.md#custody)
+instead of re-attesting the stream. For either kind of stream it compares every pin
+and report of items 3, 4 and 11 with the selected digest, so a stale one fails even
+after the verdict is regenerated. It still re-hashes the ERC spec and deck.
+`check.py verdict` requires item 2 of a stored stream to be `met`, and its citation
+to say `content_hash_basis:
+"artifact_verification"` and `layout_read: false`, with both `input_verified`
+fields `null`: it discloses a verification made earlier and is not a statement
+that the store has the stream now.
+
+**No released klt can grade this yet.** 0.10.0 gives item 2 `unmet` /
+`unverifiable_provenance`, and 0.10.18, the latest release on 2027-01-02, does
+not read `artifact_verification` either. The path is tested on a synthetic
+revision ([`spec/test_stored_signoff.py`](../spec/test_stored_signoff.py)) with
+the grader pinned to
+[`klayout-tools@ea83103c`](https://github.com/2AMLogic/klayout-tools/blob/ea83103c79b1be03b3d9ed295555fed96c2718af/docs/cli/signoff.md#grading-a-store-held-layout-offline),
+which needs Python 3.11 or newer. Before the record selects a stored stream:
+
+1. **Confirm that a release supports it**, and move the grading pin and the
+   workflow's Python to it.
+2. On a host with store access, mint and check the item 2 attestation from the
+   raw stream with that pin, run `klt artifact verify MANIFEST --format json`
+   from the repository root, and commit both with the new item 2 entry. Use the
+   same manifest path in the entry and in the command.
+3. Run the [replays](../layout/README.md#replay), which write the revision's DRC,
+   LVS and ERC reports, and cite them for items 3, 4 and 11.
+4. Keep `--klt-erc` at the pin that produced the cited ERC report. The deck
+   differs between klt versions: `ea83103c` reads the committed 0.10.0 report as
+   `drifted`. Item 9 keeps 0.8.0 for the same kind of reason.
+5. Remove the local copy of the stream, then regenerate the verdict without
+   `--tiers-doc` and with `KLT_TIERS_DOC` unset, so that the grader uses the
+   checklist it ships. `check.py` compares the verdict's checklist hash with
+   that one. `design-evidence-tiers.md` stays as the historical copy.
+6. Supersede the affected inventories and attestations and the verdict in the
+   same pull request, and
+   [publish the stream](../layout/README.md#public-download).
 
 ## Current verdict
 

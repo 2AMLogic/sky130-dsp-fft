@@ -37,7 +37,8 @@ minutes of detailed routing (below).
 | [`pnr_request.json`](pnr_request.json) | the `klt place-and-route` request |
 | [`run.sh`](run.sh) | stages the request and a copy of the netlist in a scratch directory (the batch backend uploads the request's directory), submits it with `klt place-and-route --backend batch`, and collects `out/fft256_stream.gds.gz`, the as-built `out/fft256_stream.asbuilt.v` and `out/pnr_response.json`. `run.sh --submit-only` launches and exits at once, keeping the stage directory it prints; `run.sh --attach <stage>` waits for that job and collects it. `--resume` is refused on the batch backend. A stream over 5 MB as produced goes to the artifact store instead of the checkout ([below](#streams-over-5-mb)) |
 | [`verify.sh`](verify.sh) | the reproducibility check: re-runs the flow into a scratch directory and compares the regenerated stream with the one the record selects, by geometry digest when that stream is tracked in Git and by SHA-256 when it is held in the store; forwards `--submit-only` / `--attach <stage>` to `run.sh` |
-| [`revision.py`](revision.py) | the collection of a finished route, including the upload, per-revision manifest and summary of a stream too large for Git, and which stream the record selects (item 2 of the block manifest) ([below](#streams-over-5-mb)) |
+| [`revision.py`](revision.py) | the collection of a finished route, including the upload, per-revision manifest and summary of a stream too large for Git, and which stream the record selects (item 2 of the block manifest), its download and its custody check ([below](#streams-over-5-mb)) |
+| [`attest.sh`](attest.sh) | re-runs the item 2 attestation's checks on the selected stream ([below](#replay)) |
 | [`trial/`](trial/README.md) | trial routes of other netlists (`FFT256_PNR_NETLIST` on `run.sh`, [`postroute/trial.py`](postroute/trial.py)); not evidence for any manifest item |
 | [`postroute/`](postroute/postroute.py) | extracted parasitics, three-corner STA, SDF export and the SDF smoke bench ([below](#extracted-parasitics-and-sdf)) |
 | [`postroute/equiv.py`](postroute/equiv.py) | register and output equivalence of the synthesis input and the as-built netlist ([proof and replay](#synthesized-to-routed-logic-equivalence)) |
@@ -163,7 +164,9 @@ still the stream the block manifest selects. **No stream of this block has
 been stored yet.** What follows was exercised on disposable Git fixtures with
 a stub route, a stub `klt artifact put` and `klt artifact test-store`, klt's
 loopback stand-in for the store
-([`postroute/test_stored_layout.py`](postroute/test_stored_layout.py)); none
+([`postroute/test_stored_layout.py`](postroute/test_stored_layout.py)), and on
+a synthetic revision for grading
+([`spec/test_stored_signoff.py`](../spec/test_stored_signoff.py)); none
 of those runs is evidence that the fleet store holds anything.
 
 ### Collection
@@ -226,7 +229,8 @@ FFT256_PNR_OUT=layout/revisions/<name> layout/run.sh --attach "$STAGE"
   `postroute/trial.py` refuses a work directory or evidence file there too. It
   resolves the evidence directory once and checks it again before writing.
 - **Store access.** Collecting a stream over the limit needs
-  `KLT_ARTIFACT_BROKER`. Nothing else in this section does.
+  `KLT_ARTIFACT_BROKER`. So do the [replays](#replay) of a stored stream;
+  regeneration and the custody check do not.
 - A summary whose `stream_stored` check says `test_store: true` was published
   to a test store. It is not a revision of this block.
 - The as-built netlist of the committed route is 12,028,758 bytes, over the
@@ -285,15 +289,96 @@ input. The rerun is a scratch collection and leaves the checkout untouched.
 
 A matching regeneration shows that the flow reproduces the bytes the entry
 names. It does not show that the store holds them: that takes a store-backed
-`klt artifact verify`, which the collector does not run or record.
+`klt artifact verify` ([Custody](#custody)), which the collector does not run or
+record.
 
-### What still reads the tracked stream
+### Custody
 
-`drc.sh`, `lvs/run.sh`, `erc/run.sh`, `postroute/postroute.py`,
-`spec/test_signoff_record.py` and `.github/workflows/signoff.yml` open
-`out/fft256_stream.gds.gz` by path, and the grader pinned there cannot grade
-a stored stream. Selecting a stored revision in the block manifest therefore
-waits on the signoff and replay parts of issue #371.
+Custody is the claim that the store holds the selected stream. It rests on four
+committed files that name one SHA-256: the block manifest's item 2 entry, a
+passing item 2 attestation, the artifact manifest, and the JSON report of
+`klt artifact verify MANIFEST` run against the store. That report must have
+`mode: "store"` and one `ok` row with the entry's name, URI, size and SHA-256. Its
+status and counts must follow from its rows; rows of other entries may have
+failed. The attestation must hold all three stream checks, passed.
+
+`layout/revision.py custody` checks this from `HEAD` and contacts nothing. It
+refuses missing or untracked files, a failed attestation, a row for another
+entry or digest, and a report from `--local` or a klt test store. A matching
+`summary.json`, a byte-identical rebuild (`verify.sh`) or a public copy does not
+establish custody. CI runs the check through
+[`manifests/check.py`](../manifests/check.py), and a grader that supports
+store-held layouts applies the same rule
+([`manifests/README.md`](../manifests/README.md#a-stream-in-the-artifact-store)).
+
+### Replay
+
+Every script that reads the routed stream reads the one item 2 selects:
+
+| Command | Selected stream held in the store | Report of a revision |
+|---|---|---|
+| `layout/attest.sh` | fetched; **needs store access** | none; checks the item 2 attestation |
+| `layout/drc.sh`, `layout/drc.sh --check` | fetched; **needs store access** | `drc-report.json` |
+| `lvs/run.sh`, `lvs/run.sh --check` | fetched; **needs store access** | `fft256_stream.lvs.report.json.gz` |
+| `erc/run.sh`, `erc/run.sh --check` | fetched; **needs store access** | `fft256_stream.erc.report.json.gz` |
+| `layout/postroute/postroute.py` | fetched; **needs store access** | `postroute-evidence.json` |
+| `layout/postroute/smoke.py`, `erc/run.sh --generate-spec` | not read | `postroute-smoke.json`; none |
+| `layout/verify.sh`, `layout/revision.py custody`, `manifests/check.py` | not read | none |
+
+Store access means `klt` on `PATH` and `KLT_ARTIFACT_BROKER`. Each fetch is
+`klt artifact get MANIFEST#NAME`, whose output is hashed once more and moved to
+the stream's own path, where Git ignores it. It runs every time, over any copy
+left there. If the store refuses, or the object is missing or corrupt, the
+command stops before its check starts. It does not use the old copy or the
+historical gzip.
+
+Each script reads the selection once, when it starts, and stops if the record has
+moved to another stream before the check runs or before its report is published.
+A report is published, and `--check` accepts one, only if the input hashes it
+records are those of the selected stream (for LVS, of the as-built netlist beside
+it too). A fetch refuses a stream path redirected by a symbolic link.
+
+A tracked stream needs no store. `revision.py` compares it with `HEAD` and the
+record's pins first. The historical route, `out/fft256_stream.gds.gz`, keeps its
+reports and requests where they are. Any other route's reports go beside its stream, as do the DRC and LVS
+requests `revision.py request` derives from the committed ones, so no earlier
+report is overwritten. Like `verify.sh`, these scripts read the selection from
+`HEAD`: commit the block manifest and attestation first.
+
+- **DRC size limit.** The batch client uploads Git-tracked files only, so
+  `drc.sh` gives it a throwaway repository with the stream and the other inputs.
+  klt refuses an upload over 64 MiB uncompressed, which a stream the size of the
+  committed route (139 MB raw) exceeds. For one that large, publish the
+  uncompressed stream first (below) and set `FFT256_DRC_STREAM_URL` to its
+  download URL. The request then names that URL and the selection's SHA-256, and
+  the runner downloads the stream and hashes it before DRC starts
+  ([klayout-tools#12363](https://github.com/2AMLogic/klayout-tools/issues/12363)).
+  This form uses the 0.10.18 client. Without the URL, `drc.sh` stops before
+  submitting. Only the packaging has been tried, offline: no job has run from a URL.
+- **As-built netlist.** LVS and the post-route checks need the one beside the
+  stream, and `postroute.py` and CI need it committed. Where one over 5 MB is
+  kept is still open.
+- `postroute/equiv.py` is not a stream check. It proves the route in `out/`,
+  pinned by hash, whatever is selected.
+
+### Public download
+
+This repository is public and the artifact store is not. The first change that
+selects a stored stream must therefore also publish that stream:
+
+1. Attach it to a GitHub release of this repository, compressed if useful. A
+   stream over 64 MiB also needs an uncompressed asset, which DRC reads. The
+   release packaging is issue #370; use it rather than a second packer.
+2. State the SHA-256 of the **uncompressed** stream with the asset. Download the
+   published asset, decompress it, and check that its SHA-256 and size are those
+   of the entry in `artifacts.manifest.json`.
+3. Link the asset from the root [`README.md`](../README.md).
+4. Make any preview image of that layout from the asset.
+
+Publication and custody are separate. The asset is not evidence that the store
+holds the stream, and a store verification does not show that the public can
+download it. Nothing has been published yet, because no stored stream is
+selected.
 
 ## Synthesized-to-routed logic equivalence
 
@@ -383,8 +468,8 @@ layout/postroute/smoke.py "$WORK" --corner tt_025C_1v80 --cycles 16
 
 `$WORK` is any scratch directory. [`postroute.py`](postroute/postroute.py)
 refuses a rerun whose GDS geometry digest or as-built netlist SHA-256 differs
-from the committed one (and first requires the three `layout/out` files to be
-the blobs at `HEAD`), extracts `$STAGE/.klt/place-and-route/fft256_stream.def`
+from those of the selected route (and first requires the three `layout/out` files to be
+the blobs at `HEAD`; a [stored revision's](#replay) stream is fetched and verified instead), extracts `$STAGE/.klt/place-and-route/fft256_stream.def`
 with OpenRCX, then for each corner links the **committed** as-built netlist,
 reads the SPEF, times it and writes `fft256_stream.<corner>.sdf`. Its record is
 [`postroute/evidence.json`](postroute/evidence.json): identities, input hashes,

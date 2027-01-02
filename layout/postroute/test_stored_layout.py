@@ -1,7 +1,7 @@
-"""A stream over the Git limit: collection into the artifact store and the
-offline regeneration check (issue #371).
+"""A stream over the Git limit: collection into the artifact store, the offline
+regeneration check and the replays that fetch it (issue #371).
 
-Every case runs twice: against the stub `klt artifact put` of
+Every case runs twice: against the stub `klt artifact put` and `get` of
 test_route_runner.py, and against `klt artifact test-store`, the loopback
 stand-in the installed klt ships, when it has one. Neither is evidence storage,
 and no test reaches the fleet's broker.
@@ -30,6 +30,67 @@ def noise(size):
 
 
 STREAMS = (("compressible", bytes), ("incompressible", noise))
+
+# The pinned `klt` the replays start with uvx. It reads every input it is given,
+# logs the digests to $CHECKED and writes a passing report where one is asked for.
+# As the real client does, a batch run refuses an input Git does not track.
+STUB_UVX = r"""#!/usr/bin/env python3
+import gzip, hashlib, json, os, subprocess, sys
+from pathlib import Path
+argv = sys.argv[sys.argv.index("klt") + 1:]
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def after(flag):
+    return argv[argv.index(flag) + 1]
+def reads(digest, **more):
+    return {"provenance": {"input": {"content_hash": f"sha256:{digest}"}}, **more}
+if os.environ.get("STUB_DURING_RUN"):
+    subprocess.run(["sh", "-c", os.environ["STUB_DURING_RUN"]], check=True)
+verb, seen = argv[0], {"argv": argv}
+if verb == "lvs" and "--check" in argv:
+    seen.update(stream=sha(after("--layout")), reference=sha(after("--reference")))
+elif verb == "lvs":
+    request = json.loads(Path(argv[1]).read_text())
+    base = Path(argv[1]).parent
+    stream = os.path.relpath(base / request["layout"]["file"])
+    seen.update(stream=sha(stream), reference=sha(base / request["reference"]["netlist"]))
+    Path(after("-o")).write_bytes(gzip.compress(json.dumps(
+        reads(seen["stream"], status="match", power_connectivity={"status": "match"}, reference={}, environment={
+            "layout_sha256": seen["stream"], "reference_sha256": seen["reference"]})).encode()))
+elif verb == "erc" and "--check" in argv:
+    seen["stream"] = sha(json.loads(gzip.decompress(Path(after("--check")).read_bytes()))["stream"])
+elif verb == "erc" and "--pnr-response" in argv:
+    seen["response"] = after("--pnr-response")
+elif verb == "erc":
+    seen["stream"] = sha(argv[1])
+    ties = [f'erc.missing_tie:["{t["name"]}"]' for t in json.loads(Path(argv[2]).read_text())["ties"]]
+    Path(after("-o")).write_bytes(gzip.compress(json.dumps(
+        reads(seen["stream"], stream=argv[1], erc_findings=[], erc_coverage={"checked": ties})).encode()))
+elif verb == "signoff":
+    seen.update(stream=sha(after("--input")), attestation=after("--check"))
+elif verb == "drc" and "--check" in argv:
+    seen.update(stream=sha(argv[1]), report=after("--check"))
+elif verb == "drc":
+    request, root = json.loads(Path(argv[1]).read_text()), Path(after("--batch-root"))
+    tracked = subprocess.run(["git", "-C", str(root), "ls-files", "--full-name"], check=True,
+                             capture_output=True, text=True).stdout.splitlines()
+    top = Path(subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], check=True,
+                              capture_output=True, text=True).stdout.strip())
+    url = request["file"] if "://" in request["file"] else None
+    inputs = {k: (Path(argv[1]).parent / request[k]).resolve()
+              for k in ("file", "negative_control", "expect_rule_categories_file") if not (url and k == "file")}
+    for path in inputs.values():
+        assert path.is_relative_to(root.resolve()) and path.relative_to(top).as_posix() in tracked, path
+    seen.update(uploaded=sum((top / name).stat().st_size for name in tracked), url=url,
+                client=sys.argv[sys.argv.index("--from") + 1])
+    if url:
+        seen["stream"] = request["expect_input_hash"].removeprefix("sha256:")
+    else:
+        seen.update(stream=sha(inputs["file"]), name=inputs["file"].relative_to(top).as_posix())
+    (Path(argv[1]).parent / request["output"]).write_text(json.dumps(reads(seen["stream"])))
+with open(os.environ["CHECKED"], "a") as log:
+    log.write(json.dumps(seen) + "\n")
+"""
 
 
 class StoredLayoutCases:
@@ -950,6 +1011,259 @@ class StoredLayoutCases:
         self.assertEqual(json.loads(self.invoke("revision.py", "selected").stdout)["storage"], "store")
 
 
+    # --- replay -------------------------------------------------------------
+
+    REPLAYS = (("attest.sh",), ("drc.sh",), ("drc.sh", "--check"), ("../lvs/run.sh",), ("../lvs/run.sh", "--check"),
+               ("../erc/run.sh",), ("../erc/run.sh", "--check"))
+
+    def add_replays(self):
+        for name in ("layout/attest.sh", "layout/drc.sh", "layout/drc-request.json", "layout/drc-negctl.gds",
+                     "layout/drc-rule-categories.txt", "lvs/run.sh", "lvs/fft256_stream.lvs.request.json",
+                     "erc/run.sh", "erc/fft256_stream.erc.spec.json"):
+            (self.root / name).parent.mkdir(exist_ok=True)
+            shutil.copy2(ROOT / name, self.root / name)
+        shutil.copyfile(ROOT / ".gitignore", self.root / ".gitignore")
+        (self.root / f"layout/out/{TOP}.asbuilt.v").write_text("historical as-built\n")
+        uvx = self.root / "uvx"
+        uvx.write_text(STUB_UVX)
+        uvx.chmod(0o755)
+        self.checked = self.root / "checked"
+        self.git("add", "--", ".gitignore", "lvs", "erc")
+        self.git("add", "-f", "--", f"layout/out/{TOP}.asbuilt.v")
+        self.commit("the replays")
+
+    def replay(self, script, *args, **overrides):
+        """Run SCRIPT; return its result and what the pinned klt read, if it was started."""
+        self.checked.write_text("")
+        result = self.invoke(script, *args, CHECKED=str(self.checked), FFT256_ATTEST_KLT="", **overrides)
+        return result, [json.loads(line) for line in self.checked.read_text().splitlines()]
+
+    def select_for_replay(self, data):
+        self.add_replays()
+        out = self.publish_and_select(data)
+        attestation = json.loads((self.manifests / "item2-attestation.json").read_text())
+        attestation["provenance"]["klt_reinstall_spec"] = "klayout-tools==0.0.0"
+        (self.manifests / "item2-attestation.json").write_text(json.dumps(attestation))
+        self.commit("say what minted the attestation")
+        return out
+
+    def test_replays_read_the_selected_revision_while_the_historical_stream_is_there(self):
+        data = noise(LIMIT + 1)
+        out = self.select_for_replay(data)
+        digest = hashlib.sha256(data).hexdigest()
+        rel = out.relative_to(self.root).as_posix()
+        self.assertTrue(self.historical.is_file())
+        before = {k: v for k, v in self.tree().items() if not k.startswith(rel)}
+        for local in ("absent", "left by another run"):
+            for args in self.REPLAYS:
+                with self.subTest(args=args, local=local):
+                    stream = out / f"{TOP}.gds"
+                    stream.unlink(missing_ok=True)
+                    if local != "absent":
+                        stream.write_bytes(b"something else")
+                    self.calls.write_text("")
+                    result, [seen] = self.replay(*args, FFT256_LVS_FORCE="1", FFT256_ERC_FORCE="1")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(seen["stream"], digest)
+                    self.assertIn(f"artifact get {rel}/artifacts.manifest.json#{rel}/{TOP}.gds", self.calls.read_text())
+                    self.assertEqual(stream.read_bytes(), data)
+                    if args[0] == "../lvs/run.sh":
+                        # Request and reference go with the stream.
+                        self.assertEqual(seen["reference"], hashlib.sha256((out / f"{TOP}.asbuilt.v").read_bytes()).hexdigest())
+                    if args == ("drc.sh",):
+                        self.assertEqual(seen["name"], f"{rel}/{TOP}.gds")
+        # Each report is beside the stream; the historical ones and their requests stay.
+        for name in ("drc-request.json", "drc-report.json", f"{TOP}.lvs.request.json", f"{TOP}.lvs.report.json.gz",
+                     f"{TOP}.erc.report.json.gz"):
+            self.assertTrue((out / name).is_file(), name)
+        self.assertEqual({k: v for k, v in self.tree().items() if not k.startswith(rel)}, before)
+        self.assertEqual(self.git("status", "--porcelain", "--", "lvs", "erc"), "")
+        self.assertEqual(list(self.root.glob("fft256-drc-tree.*")), [])
+        self.git("add", "--", "layout")
+        self.assertNotIn(f"{rel}/{TOP}.gds", self.git("ls-files").splitlines())
+        _, [seen] = self.replay("../erc/run.sh", "--generate-spec")
+        self.assertEqual(seen["response"], f"{rel}/pnr_response.json")
+
+    def test_replay_stops_when_the_store_does_not_deliver_the_selected_bytes(self):
+        data = noise(LIMIT + 1)
+        out = self.select_for_replay(data)
+        for args in self.REPLAYS:  # so that each --check has a report
+            result, _ = self.replay(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        before = self.tree()
+        stored = self.store / "objects" / self.entry(out)["uri"].removeprefix("artifact:")
+
+        def refused(label):
+            for args in self.REPLAYS:
+                with self.subTest(label, args=args):
+                    result, seen = self.replay(*args, FFT256_LVS_FORCE="1", FFT256_ERC_FORCE="1")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("klt artifact get", result.stderr)
+                    # A good copy from before, or the historical gzip, is no substitute.
+                    self.assertEqual(seen, [])
+                    self.assertEqual(self.tree(), before)
+
+        self.break_downloads()
+        refused("refused by the broker")
+        self.mend_downloads()
+        stored.write_bytes(data[:-1] + b"x")
+        refused("corrupt object")
+        stored.unlink()
+        refused("missing object")
+
+    CHECKS = tuple(args for args in REPLAYS if args[-1] == "--check")
+    FRESH = tuple(args for args in REPLAYS if len(args) == 1 and args[0] != "attest.sh")
+    REPORTS = ("drc-report.json", f"{TOP}.lvs.report.json.gz", f"{TOP}.erc.report.json.gz")
+
+    def test_check_refuses_a_report_of_the_historical_route_beside_the_selected_stream(self):
+        self.add_replays()
+        for args in self.FRESH:
+            self.assertEqual(self.replay(*args)[0].returncode, 0)
+        historical = (self.layout, self.root / "lvs", self.root / "erc")
+        held = [(top / name).read_bytes() for top, name in zip(historical, self.REPORTS)]
+        out = self.publish_and_select(noise(LIMIT + 1))
+        for name, blob in zip(self.REPORTS, held):
+            (out / name).write_bytes(blob)
+        for args in self.CHECKS:
+            with self.subTest(args=args):
+                result, seen = self.replay(*args)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("read the stream", result.stderr)
+                self.assertEqual(seen, [])
+        # The right stream against another as-built netlist is not the route either.
+        self.assertEqual(self.replay("../lvs/run.sh", FFT256_LVS_FORCE="1")[0].returncode, 0)
+        (out / f"{TOP}.asbuilt.v").write_text("another as-built\n")
+        result, seen = self.replay("../lvs/run.sh", "--check")
+        self.assertEqual((result.returncode, seen), (1, []))
+        self.assertIn("read the reference netlist", result.stderr)
+
+    def test_selection_that_changes_during_a_replay_publishes_nothing(self):
+        self.add_replays()
+        historical = self.git("rev-parse", "HEAD")
+        out = self.publish_and_select(noise(LIMIT + 1))
+        selected = self.git("rev-parse", "HEAD")
+        # Keep the revision's files: only the record moves.
+        switch = (f"git -C '{self.root}' -c core.hooksPath=/dev/null update-ref HEAD {historical} && "
+                  f"git -C '{self.root}' checkout -q {historical} -- manifests")
+        for when in ("STUB_DURING_GET", "STUB_DURING_RUN"):
+            for args in self.FRESH + (self.CHECKS if when == "STUB_DURING_GET" else ()):
+                with self.subTest(when=when, args=args):
+                    before = self.tree()
+                    result, seen = self.replay(*args, **{when: switch})
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("now selects", result.stderr)
+                    self.assertEqual(len(seen), when == "STUB_DURING_RUN")
+                    self.assertEqual([name for name in self.REPORTS if (out / name).exists()], [])
+                    after = self.tree()
+                    for name in [n for n in after if n.startswith("manifests/") or n not in before]:
+                        after.pop(name)
+                    self.assertEqual({k: v for k, v in before.items() if k in after}, after)
+                    self.assertFalse((self.layout / "drc-report.json").exists())
+                    self.assertFalse((self.root / f"lvs/{TOP}.lvs.report.json.gz").exists())
+                    self.git("reset", "-q", "--hard", selected)
+                    (out / f"{TOP}.gds").unlink(missing_ok=True)
+
+    def test_fetch_does_not_write_through_a_link(self):
+        data = noise(LIMIT + 1)
+        out = self.publish_and_select(data)
+        selection = self.invoke("revision.py", "selected").stdout
+        stream, tracked = out / f"{TOP}.gds", self.historical.read_bytes()
+        stream.symlink_to(self.historical)
+        result = self.invoke("revision.py", "fetch", selection)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("by a symbolic link", result.stderr)
+        self.assertTrue(stream.is_symlink())
+        self.assertEqual(self.historical.read_bytes(), tracked)
+        # A directory on the way is no different.
+        stream.unlink()
+        moved = out.with_name("elsewhere")
+        out.rename(moved)
+        out.symlink_to(moved, target_is_directory=True)
+        self.assertEqual(self.invoke("revision.py", "fetch", selection).returncode, 1)
+        self.assertFalse((moved / stream.name).exists())
+        out.unlink()
+        moved.rename(out)
+        self.assertEqual(self.invoke("revision.py", "fetch", selection).returncode, 0)
+        self.assertEqual(stream.read_bytes(), data)
+        # Nor is the request written through one to the committed template.
+        template = self.layout / "drc-request.json"
+        shutil.copy2(ROOT / "layout/drc-request.json", template)
+        held = template.read_bytes()
+        (out / template.name).symlink_to(template)
+        self.assertEqual(self.invoke("revision.py", "request", "layout/drc-request.json", selection).returncode, 0)
+        self.assertEqual(template.read_bytes(), held)
+        self.assertFalse((out / template.name).is_symlink())
+
+    def test_stored_stream_in_layout_out_is_replayed_from_there(self):
+        self.add_replays()
+        self.git("rm", "-r", "-q", "--", "layout/out")
+        self.commit("drop the historical run")
+        data = noise(LIMIT + 1)
+        overrides = dict(FFT256_PNR_OUT=self.out, STUB_STREAM=self.stream(data))
+        result = self.invoke("run.sh", "--attach", self.submit(**overrides), **overrides)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        digest = hashlib.sha256(data).hexdigest()
+        self.select({"file": "manifests/item2-attestation.json",
+                     "artifact_manifest": "layout/out/artifacts.manifest.json"},
+                    f"layout/out/{TOP}.gds", f"sha256:{digest}")
+        self.commit("select it")
+        for args in self.FRESH + self.CHECKS:
+            with self.subTest(args=args):
+                result, [seen] = self.replay(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(seen["stream"], digest)
+        self.git("add", "--", "layout")
+        held = self.git("ls-files", "--", "layout/out").splitlines()
+        for name in (*self.REPORTS, "drc-request.json", f"{TOP}.lvs.request.json"):
+            self.assertIn(f"layout/out/{name}", held)
+        self.assertNotIn(f"layout/out/{TOP}.gds", held)
+        # What belongs to the historical route is not written.
+        self.assertFalse((self.layout / "drc-report.json").exists())
+        self.assertEqual(self.git("status", "--porcelain", "--", "lvs", "erc"), "")
+
+    def test_drc_of_a_stream_over_the_upload_cap_reads_the_pinned_public_copy(self):
+        self.add_replays()
+        data = bytes((64 << 20) + 1)
+        out = self.publish_and_select(data)
+        digest = hashlib.sha256(data).hexdigest()
+        result, seen = self.replay("drc.sh")
+        self.assertEqual((result.returncode, seen), (1, []))
+        self.assertIn("FFT256_DRC_STREAM_URL", result.stderr)
+        url = f"https://example.invalid/releases/download/r1/{TOP}.gds"
+        result, [seen] = self.replay("drc.sh", FFT256_DRC_STREAM_URL=url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((seen["url"], seen["stream"]), (url, digest))
+        self.assertEqual(seen["client"], "klayout-tools==0.10.18")
+        self.assertLess(seen["uploaded"], 1 << 20)
+        request = json.loads((out / "drc-request.json").read_text())
+        self.assertEqual((request["file"], request["expect_input_hash"]), (url, f"sha256:{digest}"))
+        self.assertEqual(self.replay("drc.sh", "--check")[0].returncode, 0)
+
+    def test_drc_of_a_tracked_stream_takes_no_url(self):
+        self.add_replays()
+        result, seen = self.replay("drc.sh", FFT256_DRC_STREAM_URL="https://example.invalid/x.gds")
+        self.assertEqual((result.returncode, seen), (1, []))
+        self.assertIn("is in Git", result.stderr)
+
+    def test_tracked_stream_is_replayed_without_the_store(self):
+        self.add_replays()
+        self.calls.write_text("")
+        digest = hashlib.sha256(self.historical.read_bytes()).hexdigest()
+        for args in self.REPLAYS[1:]:
+            with self.subTest(args=args):
+                result, [seen] = self.replay(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(seen["stream"], digest)
+        self.assertEqual(self.calls.read_text(), "")
+        for report in ("layout/drc-report.json", f"lvs/{TOP}.lvs.report.json.gz", f"erc/{TOP}.erc.report.json.gz"):
+            self.assertTrue((self.root / report).is_file(), report)
+        self.historical.write_bytes(b"rewritten")
+        for args in self.REPLAYS:
+            result, seen = self.replay(*args, FFT256_LVS_FORCE="1", FFT256_ERC_FORCE="1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(seen, [])
+
+
 class StubStore(StoredLayoutCases, RouteFixture):
     """The stub `klt artifact put`: runs wherever the flow scripts do."""
 
@@ -963,6 +1277,23 @@ class StubStore(StoredLayoutCases, RouteFixture):
         del self.store_env["STUB_PUT_FAIL"]
 
     stop_store = break_uploads
+
+    def break_downloads(self):
+        self.store_env["STUB_GET_FAIL"] = "1"
+
+    def mend_downloads(self):
+        del self.store_env["STUB_GET_FAIL"]
+
+    def test_bytes_klt_reports_as_verified_are_checked_again(self):
+        data = noise(LIMIT + 1)
+        out = self.publish_and_select(data)
+        stored = self.store / "objects" / self.entry(out)["uri"].removeprefix("artifact:")
+        stored.write_bytes(b"other bytes")
+        selection = self.invoke("revision.py", "selected").stdout
+        result = self.invoke("revision.py", "fetch", selection, STUB_GET_UNCHECKED="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("did not deliver the bytes", result.stderr)
+        self.assertFalse((out / f"{TOP}.gds").exists())
 
 
 class TestStore(StoredLayoutCases, RouteFixture):
@@ -995,6 +1326,11 @@ class TestStore(StoredLayoutCases, RouteFixture):
 
     def mend_uploads(self):
         (self.store / "faults.json").unlink()
+
+    def break_downloads(self):
+        (self.store / "faults.json").write_text(json.dumps({"refuse": {"status": 403, "ops": ["get"]}}))
+
+    mend_downloads = mend_uploads
 
     def test_published_entry_verifies_against_the_store_and_is_marked_as_a_test(self):
         result, out = self.collect("r1", noise(LIMIT + 1))

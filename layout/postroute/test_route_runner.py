@@ -14,11 +14,24 @@ from postroute import ROOT, TOP
 
 SAME_GEOMETRY = "sha256:" + "a" * 64
 
-# `klt artifact put` as the stub `klt` answers it when no real one is named:
-# one object under $STUB_STORE_DIR/objects/<key> and a one-entry manifest.
+# `klt artifact put` and `get` as the stub `klt` answers them when no real one is
+# named: one object under $STUB_STORE_DIR/objects/<key> and a one-entry manifest.
 STUB_PUT = r"""
 import argparse, hashlib, json, os, shutil, sys
 from pathlib import Path
+if sys.argv[2] == "get":
+    _, _, ref, _, out, _, _ = sys.argv[1:]  # artifact get MANIFEST#NAME -o OUT --format json
+    manifest, name = ref.split("#", 1)
+    [entry] = [e for e in json.loads(Path(manifest).read_text())["entries"] if e["name"] == name]
+    stored = Path(os.environ["STUB_STORE_DIR"], "objects", entry["uri"].removeprefix("artifact:"))
+    if os.environ.get("STUB_GET_FAIL") or not stored.is_file():
+        sys.exit('{"error": {"command": "artifact get", "code": "broker_refused"}}')
+    data = stored.read_bytes()
+    if hashlib.sha256(data).hexdigest() != entry["sha256"] and not os.environ.get("STUB_GET_UNCHECKED"):
+        sys.exit('{"error": {"command": "artifact get", "code": "hash_mismatch"}}')
+    Path(out).write_bytes(data)
+    print(json.dumps({"schema_version": 1, "status": "verified", "sha256": entry["sha256"], "output": out}))
+    sys.exit()
 ap = argparse.ArgumentParser()
 ap.add_argument("verb", choices=["put"])
 ap.add_argument("file", type=Path)
@@ -46,7 +59,8 @@ print(json.dumps({"schema_version": 1, "status": "stored", "manifest": args.mani
 
 # Loaded by every python3 the flow starts. Each hook is a shell command run once:
 # $STUB_BEFORE_BUILD when the response has been checked and nothing is written yet,
-# $STUB_DURING_BUILD when the stream is about to be compressed or uploaded, and
+# $STUB_DURING_BUILD when the stream is about to be compressed or uploaded,
+# $STUB_DURING_GET once a stored stream has been downloaded, and
 # $STUB_BEFORE_PUBLISH just before the rename that publishes $FFT256_PNR_OUT.
 SITE_HOOK = r"""
 import os, subprocess, tempfile
@@ -62,7 +76,10 @@ def hooked_rename(src, dst, **kwargs):
 def hooked_run(argv, *args, **kwargs):
     if argv[0] == "gzip" or argv[:3] == ["klt", "artifact", "put"]:
         hook("STUB_DURING_BUILD")
-    return run(argv, *args, **kwargs)
+    result = run(argv, *args, **kwargs)
+    if argv[:3] == ["klt", "artifact", "get"]:
+        hook("STUB_DURING_GET")
+    return result
 def hooked_mkdtemp(suffix=None, prefix=None, dir=None):
     if ".collecting." in (prefix or ""):
         hook("STUB_BEFORE_BUILD")

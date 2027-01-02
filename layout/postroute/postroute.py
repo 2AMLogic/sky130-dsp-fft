@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract parasitics from a verified rerun of the route, time the committed
+"""Extract parasitics from a verified rerun of the selected route, time its
 as-built netlist with them at the three signoff corners, and write one SDF per
 corner (issue #342). See layout/README.md, "Extracted parasitics and SDF".
 
@@ -7,12 +7,16 @@ corner (issue #342). See layout/README.md, "Extracted parasitics and SDF".
 
 STAGE_DIR is the directory `layout/run.sh` staged the rerun in, after
 `--attach` collected it. Nothing is read from it until its stream and as-built
-netlist have been shown identical to the committed ones, and the reference
-files in layout/out to the blobs at HEAD. WORK_DIR receives the
+netlist have been shown identical to those of the route item 2 of the block
+manifest selects, and the reference files of that route to the blobs at HEAD.
+WORK_DIR receives the
 SPEF, SDF files, Tcl and logs (not committed); FILE receives the compact record
-(default layout/postroute/evidence.json).
+(default layout/postroute/evidence.json for the route in layout/out, and
+postroute-evidence.json beside the stream for a later revision).
 
-Standard library only; needs `openroad` and `klt` on PATH.
+Standard library only; needs `openroad` and `klt` on PATH. A selected stream
+that the artifact store holds is fetched and verified first, which also needs
+KLT_ARTIFACT_BROKER.
 """
 
 import argparse
@@ -25,14 +29,15 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import revision  # noqa: E402  which stream the record selects
 
 ROOT = Path(__file__).resolve().parents[2]
 TOP = "fft256_stream"
 CORNERS = ("ss_100C_1v60", "tt_025C_1v80", "ff_n40C_1v95")
 CLOCK_PORT, CLOCK_NS = "clk", 20.0
-ASBUILT = ROOT / f"layout/out/{TOP}.asbuilt.v"
-GDS = ROOT / f"layout/out/{TOP}.gds.gz"
-BASELINE = ROOT / "layout/out/pnr_response.json"
 # The DATE header is the only run-dependent line in either file; it is pinned so
 # that the recorded hashes are a property of the inputs.
 FIXED_DATE = "1970-01-01T00:00:00Z"
@@ -58,13 +63,46 @@ def geometry_digest(path):
     return json.loads(output(["klt", "stats", "--geometry-digest", "--format", "json", str(path)]))["geometry_digest"]
 
 
+class Route(NamedTuple):
+    """The selected route's files and where the records made from it go."""
+    stream: Path
+    tracked: bool  # whether Git holds the stream; else the artifact store does
+    asbuilt: Path
+    response: Path
+    evidence: Path
+    smoke: Path
+    sha256: str = ""  # of the stream
+
+
+def selected_route(root, fetch=False):
+    """The route item 2 of the block manifest selects; with FETCH its stream is
+    on disk and verified. The records in layout/postroute describe the historical
+    route and stay with it; any other keeps its own beside its stream."""
+    info = revision.fetch(root) if fetch else revision.selected(root)
+    stream = root / info["path"]
+    run, records, prefix = stream.parent, stream.parent, "postroute-"
+    if info["path"] == revision.HISTORICAL:
+        records, prefix = root / "layout/postroute", ""
+    return Route(stream, info["storage"] == "git", run / f"{TOP}.asbuilt.v", run / "pnr_response.json",
+                 records / f"{prefix}evidence.json", records / f"{prefix}smoke.json", info["sha256"])
+
+
+def require_selected(root, route):
+    """Fail unless the record still selects ROUTE, which was read before the run."""
+    if selected_route(root) != route:
+        die(f"the record no longer selects {route.stream.relative_to(root)} (sha256:{route.sha256}); run this again")
+
+
 def require_committed(root, paths):
     """Fail unless each working copy is byte for byte the blob at HEAD.
     layout/out is also where layout/run.sh collects by default, so what is on
     disk there may be the rerun itself."""
     for path in paths:
         rel = path.relative_to(root).as_posix()
-        want = output(["git", "-C", str(root), "rev-parse", "--verify", f"HEAD:{rel}"])
+        try:
+            want = output(["git", "-C", str(root), "rev-parse", "--verify", f"HEAD:{rel}"])
+        except subprocess.CalledProcessError:
+            die(f"{rel} is not committed in Git, so the rerun has no reference to be compared with")
         if output(["git", "-C", str(root), "hash-object", "--no-filters", str(path)]) != want:
             die(f"{rel} differs from the committed file; restore it (git checkout HEAD -- {rel}) "
                 "and collect the rerun elsewhere with FFT256_PNR_SCRATCH=1 and FFT256_PNR_OUT")
@@ -79,18 +117,22 @@ def pdk():
     return pin, base
 
 
-def verify_identity(stage):
+def verify_identity(stage, route):
     run = stage / ".klt/place-and-route"
     files = {k: run / f"{TOP}.{k}" for k in ("def", "gds", "v")}
     for path in files.values():
         if not path.is_file():
             die(f"the rerun is missing {path.name}; collect it with layout/run.sh --attach first")
-    require_committed(ROOT, (GDS, ASBUILT, BASELINE))
+    # A stream the store holds has no blob at HEAD: selected_route verified it.
+    require_selected(ROOT, route)
+    if sha256(route.stream) != route.sha256:
+        die(f"{route.stream} is no longer the selected stream, sha256:{route.sha256}")
+    require_committed(ROOT, (*([route.stream] if route.tracked else []), route.asbuilt, route.response))
     ident = {
         "committed": {
-            "gds_gz_sha256": sha256(GDS),
-            "gds_geometry_digest": geometry_digest(GDS),
-            "asbuilt_netlist_sha256": sha256(ASBUILT),
+            f"gds_{'gz_' if route.stream.suffix == '.gz' else ''}sha256": sha256(route.stream),
+            "gds_geometry_digest": geometry_digest(route.stream),
+            "asbuilt_netlist_sha256": sha256(route.asbuilt),
         },
         "rerun": {
             "gds_geometry_digest": geometry_digest(files["gds"]),
@@ -385,15 +427,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("stage", type=Path)
     ap.add_argument("work", type=Path)
-    ap.add_argument("--evidence", type=Path, default=ROOT / "layout/postroute/evidence.json")
+    ap.add_argument("--evidence", type=Path)
     args = ap.parse_args()
     work = args.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
 
-    def_path, identity = verify_identity(args.stage.resolve())
+    route = selected_route(ROOT, fetch=True)
+    evidence = args.evidence or route.evidence
+    def_path, identity = verify_identity(args.stage.resolve(), route)
     print("rerun identity matches the committed stream and netlist", flush=True)
-    estimates = {c["name"]: c for c in json.loads(BASELINE.read_text())["corners"]}
-    timed = time_route(work, def_path, ASBUILT, estimates)
+    estimates = {c["name"]: c for c in json.loads(route.response.read_text())["corners"]}
+    timed = time_route(work, def_path, route.asbuilt, estimates)
 
     record = {
         "issue": 342,
@@ -407,12 +451,13 @@ def main():
             **timed["spef"],
         },
         "constraints": timed["constraints"],
-        "netlist": {"file": str(ASBUILT.relative_to(ROOT)), "sha256": identity["committed"]["asbuilt_netlist_sha256"]},
+        "netlist": {"file": str(route.asbuilt.relative_to(ROOT)), "sha256": identity["committed"]["asbuilt_netlist_sha256"]},
         "coverage": timed["coverage"],
         "corners": timed["corners"],
     }
-    publish(args.evidence, record)
-    print(f"wrote {args.evidence}")
+    require_selected(ROOT, route)
+    publish(evidence, record)
+    print(f"wrote {evidence}")
 
 
 if __name__ == "__main__":

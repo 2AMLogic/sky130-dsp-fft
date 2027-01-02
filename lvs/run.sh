@@ -19,22 +19,39 @@
 # The fresh compare is one single-threaded KLayout run: about 47 minutes on a
 # GitHub-hosted runner. Both signal and power must match to publish a report.
 # Each failing report is kept in its own scratch directory for diagnosis.
+#
+# The stream is the one item 2 of the block manifest selects when this starts. A
+# report is checked or published only if it is of that stream and its as-built
+# netlist and the record still selects them. For the historical route,
+# layout/out/fft256_stream.gds.gz, the request and report are the ones in this
+# directory. For any other the as-built netlist, request and report are the ones
+# beside its stream; if the artifact store holds the stream, both forms first
+# fetch and verify it (`klt` on PATH, KLT_ARTIFACT_BROKER) and stop if they cannot.
 set -eu
 cd "$(dirname "$0")/.."
 
-REQUEST=lvs/fft256_stream.lvs.request.json
+SELECTION=$(python3 layout/revision.py selected)
+STREAM=$(python3 layout/revision.py field "$SELECTION" path)
 REPORT=lvs/fft256_stream.lvs.report.json.gz
+[ "$STREAM" = layout/out/fft256_stream.gds.gz ] || REPORT="${STREAM%/*}/${REPORT##*/}"
 PIN="klayout-tools==0.10.12"
 export PDK_ROOT="${PDK_ROOT:-$HOME/.ciel}"
 
 if [ "${1:-}" = "--check" ]; then
-    exec uvx --from "$PIN" klt lvs --check "$REPORT" --format json
+    python3 layout/revision.py fetch "$SELECTION" > /dev/null
+    python3 layout/revision.py bound "$REPORT" "$SELECTION"
+    # Name the inputs: klt would otherwise re-hash whichever files the report names.
+    exec uvx --from "$PIN" klt lvs --check "$REPORT" --layout "$STREAM" \
+        --reference "${STREAM%/*}/fft256_stream.asbuilt.v" --format json
 fi
 
 if [ -e "$REPORT" ] && [ "${FFT256_LVS_FORCE:-0}" != 1 ]; then
     echo "error: $REPORT exists; move it aside or set FFT256_LVS_FORCE=1" >&2
     exit 1
 fi
+
+python3 layout/revision.py fetch "$SELECTION" > /dev/null
+REQUEST=$(python3 layout/revision.py request lvs/fft256_stream.lvs.request.json "$SELECTION")
 
 tmpdir=$(mktemp -d lvs/.run-lvs.XXXXXX)
 candidate="$tmpdir/${REPORT##*/}"
@@ -69,6 +86,7 @@ if (signal, power) != ("match", "match"):
     sys.exit(3)
 PY
 fi
+[ "$rc" -ne 0 ] || python3 layout/revision.py bound "$candidate" "$SELECTION" || rc=$?
 
 if [ "$rc" -ne 0 ]; then
     if [ -f "$candidate" ]; then
