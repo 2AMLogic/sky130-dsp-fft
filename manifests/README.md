@@ -236,8 +236,8 @@ uvx --from "klayout-tools==0.9.0" klt signoff --attest 1 \
     --check manifests/item1-attestation-10.json
 ```
 
-Item 9 is cited from `item9-attestation-19.json`, generated from
-`item9-inventory-19.json` (the cocotb streaming-FFT bench and its negative
+Item 9 is cited from `item9-attestation-20.json`, generated from
+`item9-inventory-20.json` (the cocotb streaming-FFT bench and its negative
 control, the `pipeline=2` and `pipeline=3` parameter files exercised by that
 bench, plus the model, reference, amplitude-sweep, schedule-sweep and
 per-size model benches, the shared schedule definitions, the tests of the
@@ -257,11 +257,11 @@ this envelope was generated with (see the pin note in "Regenerate"):
 
 ```console
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-19.json \
-    -o manifests/item9-attestation-19.json
+    --inventory manifests/item9-inventory-20.json \
+    -o manifests/item9-attestation-20.json
 uvx --from "klayout-tools==0.8.0" klt signoff --attest 9 \
-    --inventory manifests/item9-inventory-19.json \
-    --check manifests/item9-attestation-19.json
+    --inventory manifests/item9-inventory-20.json \
+    --check manifests/item9-attestation-20.json
 ```
 
 ## Which RTL each record describes
@@ -298,10 +298,12 @@ look current; each successor is a new file.
 | `spec/fft-rows.json` Storage row; `measurements/fft-characterization.md` rows citing `synth/fft256.synth.report.json`, `synth/fft256.clk20ns.synth.report.json` or the post-route reports | the earlier mappings and their route |
 | `item1-attestation-9.json` and earlier | the earlier sources and netlists |
 
-**Item 9** (`item9-attestation-19.json`) binds the bench files, not an RTL.
-They are unchanged and its hashes still match; the outcome it records is from
-before issue #374. The same `fft-bench` and `fft-bench-negctl` targets are
-what item 10's current run and `rtl-ci.yml` execute on the current RTL.
+**Item 9** (the pair named under "Current verdict") binds the bench files,
+not an RTL. Issue #365 changed the streaming bench, so that pair was generated
+after issue #374 and the cold-start outcome it records is a run on the current
+RTL; `item9-attestation-19.json` and earlier record outcomes from before it.
+The same `fft-bench` and `fft-bench-negctl` targets are what item 10's
+current run and `rtl-ci.yml` execute on the current RTL.
 
 Items 2, 3, 4 and 11 still grade `met`: each is bound to the stream's hash,
 and the stream is unchanged. They are evidence about the routed design, which
