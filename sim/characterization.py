@@ -315,7 +315,6 @@ class StaCornerEntry:
     source_path: str
     locator: str
     design_revision: str
-    netlist_path: str
     top: str
     corner: str
     binding_signoff: bool
@@ -1737,7 +1736,6 @@ def _ingest_sta_reports(
     for label, rel in (
         ("baseline (16 corners)", "timing/fft256.sta.all-corners.report.json"),
         ("clk20ns (16 corners)", "timing/fft256.clk20ns.sta.report.json"),
-        ("baseline (3 signoff corners)", "timing/fft256.sta.report.json"),
     ):
         data = _load_json_optional(
             root, rel, f"pre-route STA timing/power context ({label})", missing_sources
@@ -1745,7 +1743,6 @@ def _ingest_sta_reports(
         if data is None:
             continue
         prov = data.get("provenance") or {}
-        net_path = (data.get("verilog_path") or {}).get("path", "unknown")
         net_hash = _short_sha((prov.get("input") or {}).get("content_hash"))
         rev = f"unknown (netlist `{net_hash}`, klt `{prov.get('klt_version', 'unknown')}`)"
         clock_mode = str(data.get("clock_mode", "unknown"))
@@ -1775,7 +1772,6 @@ def _ingest_sta_reports(
                     source_path=rel,
                     locator=f"corners[{cidx}] ({cname})",
                     design_revision=rev,
-                    netlist_path=net_path,
                     top=data.get("hdl_toplevel") or "unknown",
                     corner=cname,
                     binding_signoff=cname in SIGNOFF_CORNERS,
@@ -2772,49 +2768,6 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
 
     lines.append("### 6.3 Pre-route STA timing and power context")
     lines.append("")
-    all16_by_corner = {
-        e.corner: e
-        for e in report.sta_entries
-        if e.report_label == "baseline (16 corners)"
-    }
-    signoff3_by_corner = {
-        e.corner: e
-        for e in report.sta_entries
-        if e.report_label == "baseline (3 signoff corners)"
-    }
-    signoff3_matches_all16 = bool(
-        all16_by_corner
-        and signoff3_by_corner.keys() == set(SIGNOFF_CORNERS)
-        and all(
-            c in all16_by_corner
-            and s
-            == replace(
-                all16_by_corner[c],
-                report_label=s.report_label,
-                source_path=s.source_path,
-                locator=s.locator,
-            )
-            for c, s in signoff3_by_corner.items()
-        )
-    )
-    if signoff3_matches_all16:
-        signoff_note = (
-            "The 3-corner signoff report (`timing/fft256.sta.report.json`) matches the "
-            "three binding signoff rows of `timing/fft256.sta.all-corners.report.json`."
-        )
-    elif signoff3_by_corner and all16_by_corner:
-        signoff_note = (
-            "The 3-corner signoff report (`timing/fft256.sta.report.json`) differs from "
-            "`timing/fft256.sta.all-corners.report.json` and is listed separately below."
-        )
-    elif signoff3_by_corner:
-        signoff_note = (
-            "The available rows from `timing/fft256.sta.report.json` are listed below."
-        )
-    else:
-        signoff_note = (
-            "No corner records from `timing/fft256.sta.report.json` are available."
-        )
     if report.sta_entries:
         conditions = {
             e.report_label: (
@@ -2827,7 +2780,7 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
         lines.extend(conditions.values())
         lines.append("")
         lines.append(
-            f"{signoff_note} See `timing/README.md` for the timing limitations of the recorded netlists."
+            "See `timing/README.md` for the timing limitations of the recorded netlists."
         )
     else:
         lines.append("No pre-route STA corner records available.")
@@ -2839,8 +2792,6 @@ def render_markdown(root: Path | str = REPO_ROOT) -> str:
     )
     lines.append("|" + "---|" * 14)
     for st in report.sta_entries:
-        if signoff3_matches_all16 and st.report_label == "baseline (3 signoff corners)":
-            continue
         role = "binding signoff" if st.binding_signoff else "shipped (non-binding)"
         sv = "missing" if st.setup_violations is None else str(st.setup_violations)
         hv = "missing" if st.hold_violations is None else str(st.hold_violations)
