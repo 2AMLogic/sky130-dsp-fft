@@ -18,6 +18,11 @@ from sim import vectors
 
 ROOT = Path(__file__).resolve().parent.parent
 
+STA_REPORTS = (
+    "timing/fft256.sta.all-corners.report.json",
+    "timing/fft256.clk20ns.sta.report.json",
+)
+
 SOURCE_FILES = (
     "spec/fft-rows.json",
     "spec/decisions/0006-growth-schedule.md",
@@ -35,9 +40,7 @@ SOURCE_FILES = (
     "measurements/fft256-candidate.json",
     "measurements/fft256-smoke.json",
     "measurements/overflow-range.json",
-    "timing/fft256.sta.report.json",
-    "timing/fft256.sta.all-corners.report.json",
-    "timing/fft256.clk20ns.sta.report.json",
+    *STA_REPORTS,
     "synth/fft256.synth.report.json",
     "synth/fft256.clk20ns.synth.report.json",
     ch.POSTROUTE_STA_SOURCE,
@@ -274,8 +277,12 @@ class CharacterizationTests(unittest.TestCase):
             self.assertEqual(ovf.random_first_overflow, 0.93)
             self.assertEqual(ovf.tone_max_no_overflow, 1.0)
 
-        self.assertIn("timing/fft256.sta.all-corners.report.json", md)
-        self.assertIn("timing/fft256.clk20ns.sta.report.json", md)
+        for path in STA_REPORTS:
+            self.assertIn(path, md)
+        self.assertCountEqual(
+            [(e.source_path, e.corner) for e in report.sta_entries if e.binding_signoff],
+            [(path, corner) for path in STA_REPORTS for corner in ch.SIGNOFF_CORNERS],
+        )
         self.assertIn("synth/fft256.synth.report.json", md)
         self.assertIn("synth/fft256.clk20ns.synth.report.json", md)
         self.assertIn("ss_100C_1v60", md)
@@ -714,7 +721,6 @@ class CharacterizationTests(unittest.TestCase):
             tmp = Path(d)
             _copy_repo_sources(tmp)
             for rel in (
-                "timing/fft256.sta.report.json",
                 "timing/fft256.clk20ns.sta.report.json",
                 "synth/fft256.clk20ns.synth.report.json",
             ):
@@ -1155,9 +1161,7 @@ class CharacterizationTests(unittest.TestCase):
                 "measurements/overflow-range.json",
                 "measurements/fft256-candidate.json",
                 "measurements/model-sizes.json",
-                "timing/fft256.sta.report.json",
-                "timing/fft256.sta.all-corners.report.json",
-                "timing/fft256.clk20ns.sta.report.json",
+                *STA_REPORTS,
             ):
                 (tmp / rel).unlink()
 

@@ -64,11 +64,12 @@ def vector_set(name):
     if name not in _cache:
         z = vectors.generate_frames(name, n=P.size, width=P.input_width)
         re, im = z.real.astype(np.int64), z.imag.astype(np.int64)
+        # Stats accumulates across run() calls on the shared model, and
+        # res.stats is that same live object: take the total before the run
+        # as a number, so the difference is this set's count, not a running one.
+        before = sum(_MODEL.stats.overflow)
         res = _MODEL.run(re, im)
-        # score_set resets Stats before counting, so the shared model reports
-        # this set's overflow count rather than a running total.
-        count = fixedpoint_model.score_set(_MODEL, z)["overflow_components"]
-        _cache[name] = (re, im, res.re, res.im, int(count))
+        _cache[name] = (re, im, res.re, res.im, sum(res.stats.overflow) - before)
     return _cache[name]
 
 

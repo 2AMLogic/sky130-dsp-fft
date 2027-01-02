@@ -283,7 +283,12 @@ def marked(text, key):
 def time_route(work, def_path, netlist, estimates, extra_tcl=()):
     """Extract `def_path` and time `netlist` with the SPEF at the three corners.
     `estimates` holds the P&R response's per-corner entries; `extra_tcl` runs at
-    the end of each corner's session, its output in WORK/sta_<corner>.log."""
+    the end of each corner's session, its output in WORK/sta_<corner>.log.
+
+    Returns the results (`coverage`, `corners`) with what produced them, as the
+    fields of a record: `tools`, `pdk`, `constraints`, and the extraction in
+    two parts, `rc` (the interconnect corner and its input hashes) and `spef`,
+    so that a caller can place fields of its own between them."""
     pin, base = pdk()
     hd = base / "libs.ref/sky130_fd_sc_hd"
     lefs = [hd / "techlef/sky130_fd_sc_hd__nom.tlef", hd / "lef/sky130_fd_sc_hd.lef"]
@@ -358,8 +363,22 @@ def time_route(work, def_path, netlist, estimates, extra_tcl=()):
         print(f"{corner}: setup {corners[corner]['worst_setup_slack_ns']} ns, "
               f"hold {corners[corner]['worst_hold_slack_ns']} ns", flush=True)
 
-    return {"spef": spef, "coverage": coverage, "corners": corners,
-            "pin": pin, "lefs": lefs, "rules": rules}
+    return {
+        "tools": {
+            "openroad": output(["openroad", "-version"]).split()[0],
+            "klt": output(["klt", "--version"]).split()[-1],
+        },
+        "pdk": {"variant": pin["variant"], "revision": pin["revision"]},
+        "rc": {
+            "interconnect_corner": "nom, used at all three Liberty corners",
+            "inputs": {p.name: sha256(p) for p in [*lefs, rules]},
+        },
+        "spef": {"spef_bytes": spef.stat().st_size, "spef_sha256": sha256(spef)},
+        "constraints": {"clock_port": CLOCK_PORT, "clock_period_ns": CLOCK_NS, "propagated": True,
+                        "io_delays": None},
+        "coverage": coverage,
+        "corners": corners,
+    }
 
 
 def main():
@@ -375,30 +394,22 @@ def main():
     print("rerun identity matches the committed stream and netlist", flush=True)
     estimates = {c["name"]: c for c in json.loads(BASELINE.read_text())["corners"]}
     timed = time_route(work, def_path, ASBUILT, estimates)
-    spef, coverage, corners = timed["spef"], timed["coverage"], timed["corners"]
-    pin, lefs, rules = timed["pin"], timed["lefs"], timed["rules"]
 
     record = {
         "issue": 342,
         "identity": identity,
-        "tools": {
-            "openroad": output(["openroad", "-version"]).split()[0],
-            "klt": output(["klt", "--version"]).split()[-1],
-        },
-        "pdk": {"variant": pin["variant"], "revision": pin["revision"]},
+        "tools": timed["tools"],
+        "pdk": timed["pdk"],
         "extraction": {
             "engine": "OpenROAD extract_parasitics (OpenRCX)",
-            "interconnect_corner": "nom, used at all three Liberty corners",
-            "inputs": {p.name: sha256(p) for p in [*lefs, rules]},
+            **timed["rc"],
             "routed_def_sha256": identity["rerun"]["routed_def_sha256"],
-            "spef_bytes": spef.stat().st_size,
-            "spef_sha256": sha256(spef),
+            **timed["spef"],
         },
-        "constraints": {"clock_port": CLOCK_PORT, "clock_period_ns": CLOCK_NS, "propagated": True,
-                        "io_delays": None},
+        "constraints": timed["constraints"],
         "netlist": {"file": str(ASBUILT.relative_to(ROOT)), "sha256": identity["committed"]["asbuilt_netlist_sha256"]},
-        "coverage": coverage,
-        "corners": corners,
+        "coverage": timed["coverage"],
+        "corners": timed["corners"],
     }
     publish(args.evidence, record)
     print(f"wrote {args.evidence}")
